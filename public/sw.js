@@ -1,8 +1,8 @@
 /* SPPS Block 1 service worker: caches the app's own files so it opens offline.
    It never sees athlete records: those live in the page's local storage, not in network requests. */
-const VERSION = "spps-block1-v1.0.0";
+const VERSION = "spps-block1-v1.1.0";
 const SHELL = [
-  "./", "index.html", "manifest.webmanifest", "logo.webp", "favicon.svg",
+  "./", "index.html", "manifest.webmanifest", "logo.webp", "favicon.svg", "config.js", "vendor/supabase-2.119.2.js",
   "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "icons/apple-touch-icon.png", "icons/favicon-32.png",
   "fonts/poppins-latin-400-normal.woff2", "fonts/poppins-latin-500-normal.woff2",
   "fonts/poppins-latin-600-normal.woff2", "fonts/poppins-latin-700-normal.woff2"

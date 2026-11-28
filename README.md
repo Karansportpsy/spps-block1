@@ -1,12 +1,13 @@
 # SPPS Block 1 – Sport Psychology Practitioner Suite
 
-A private, **device-only** practice record for sport psychologists: athlete records, session notes and next steps, competitions and pre-competition plans, questionnaire results, progress tracking and consent-gated coach summaries.
+A private practice record for sport psychologists: athlete records, session notes and next steps, competitions and pre-competition plans, questionnaire results, progress tracking and consent-gated coach summaries. Practitioners sign in with email on any device; records are **end-to-end encrypted**.
 
 ## How data is handled
 
-- Every record is stored **only in the browser on the practitioner's device**. The server hosts the app's files and nothing else; the app makes no network requests with data (enforced by the `connect-src 'self'` security policy).
-- With a passcode set, all records are encrypted with AES-256-GCM using a key derived from the passcode (PBKDF2-SHA-256, 600,000 rounds). The key is held in memory only while unlocked.
-- Backups are files the practitioner downloads; with a passcode they are encrypted too. If the passcode is lost, records cannot be recovered by anyone.
+- **Sign-in:** email + password through Supabase Auth (project `spps-block1`, region Mumbai `ap-south-1`). Email addresses are confirmed by link; password resets are by link.
+- **Records passcode (separate from the sign-in password):** every record is encrypted in the browser with AES-256-GCM using a key derived from this passcode (PBKDF2-SHA-256, 600,000 rounds) **before** it is cached on the device or uploaded. The passcode never leaves the device. Supabase stores only the encrypted envelope; nobody with server access can read records. A forgotten passcode cannot be recovered.
+- **Sync:** one encrypted vault per account with an optimistic version check. If two devices change records before syncing, the app asks which version to keep instead of overwriting. Offline changes stay encrypted on the device and upload on reconnect. The server keeps the 20 previous versions for undo.
+- **Security policy:** `connect-src` allows only the app itself and the Supabase project URL. Only the publishable key ships in `public/config.js`; row-level security limits every row to its owner.
 - No questionnaire items are stored: only the names and scores the practitioner enters.
 
 ## Project layout
@@ -14,21 +15,26 @@ A private, **device-only** practice record for sport psychologists: athlete reco
 ```
 public/                 everything that is deployed
   index.html            the app (HTML, CSS and JavaScript in one file)
+  config.js             Supabase URL + publishable key (public by design)
+  vendor/               supabase-js 2.119.2, self-hosted (MIT, licence alongside)
   sw.js                 service worker: offline use and update prompt
   manifest.webmanifest  install settings
   icons/  fonts/  logo.webp  favicon.svg
 render.yaml             Render Blueprint: static site + security headers
 tests/                  automated checks (not deployed)
-  e2e.py                end-to-end tests under production headers
-  serve.py              local server applying render.yaml headers
+  e2e.py                end-to-end tests: sign-up, two devices, offline, conflict, history
+  mock_server.py        local server with render.yaml headers + in-memory Supabase stand-in
+  mock-supabase.js      test-only replacement for supabase-js
+  serve.py              plain local server applying render.yaml headers
   demo-fixture.js       fictional records for tests only
 ```
 
-## Run locally
+## Database (Supabase)
 
-```bash
-python3 tests/serve.py 8765     # then open http://127.0.0.1:8765
-```
+- `public.vaults` – one row per user: `envelope` (ciphertext JSON), `version`, `updated_at`, `updated_by_device`. RLS: owner only.
+- `public.vault_history` – last 20 envelopes per user, written by trigger. RLS: owner may read and delete.
+- `save_vault(p_envelope, p_expected_version, p_device)` – insert/update with version check; raises `version_conflict`.
+- `delete_my_account()` – deletes the caller's auth user (cascades to their data).
 
 ## Test
 
@@ -37,11 +43,10 @@ pip install playwright pyyaml && playwright install chromium
 python3 tests/e2e.py
 ```
 
-## Deploy on Render
+## Deploy
 
-1. In Render: **New → Blueprint**, choose this repository. Render reads `render.yaml` and creates the static site `spps-block1` with its security headers. No build step and no environment variables are needed.
-2. Custom domain: in the site's **Settings → Custom Domains**, add the subdomain (`app.winmindperform.com`, already listed in `render.yaml`). At your DNS provider add a `CNAME` record from that subdomain to the site's `onrender.com` address. Render issues the HTTPS certificate automatically.
-3. Every push to `main` redeploys automatically.
+1. Push to a branch, open a pull request, review, merge to `main`. Render redeploys `app.winmindperform.com` automatically.
+2. Supabase Auth settings (dashboard): Site URL `https://app.winmindperform.com`; Redirect URLs `https://app.winmindperform.com/**`; Confirm email on; custom SMTP via Resend.
 
 ## Releasing an update
 
@@ -51,4 +56,4 @@ python3 tests/e2e.py
 
 ## Licences
 
-Application code and the SPPS logo: © Karanbir Singh, all rights reserved. Poppins font: SIL Open Font License 1.1 (`public/fonts/OFL.txt`).
+Application code and the SPPS logo: © Karanbir Singh, all rights reserved. Poppins font: SIL Open Font License 1.1 (`public/fonts/OFL.txt`). supabase-js: MIT (`public/vendor/supabase-LICENSE.txt`).
