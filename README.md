@@ -40,7 +40,7 @@ python3 tests/e2e.py
 ## Deploy on Render
 
 1. In Render: **New → Blueprint**, choose this repository. Render reads `render.yaml` and creates the static site `spps-block1` with its security headers. No build step and no environment variables are needed.
-2. Custom domain: in the site's **Settings → Custom Domains**, add the subdomain (for example `block1.winmindperform.com`). At your DNS provider add a `CNAME` record from that subdomain to the site's `onrender.com` address. Render issues the HTTPS certificate automatically.
+2. Custom domain: in the site's **Settings → Custom Domains**, add the subdomain (`app.winmindperform.com`, already listed in `render.yaml`). At your DNS provider add a `CNAME` record from that subdomain to the site's `onrender.com` address. Render issues the HTTPS certificate automatically.
 3. Every push to `main` redeploys automatically.
 
 ## Releasing an update
