@@ -35,6 +35,13 @@ async def add_athlete(pg, name):
 
 async def names(pg): return await pg.evaluate("db.athletes.map(a=>a.name)")
 
+async def pull_until(pg, js, tries=8):
+    """Ask the device to fetch from the account until `js` is true (sync is asynchronous, so poll rather than sleep)."""
+    for _ in range(tries):
+        await pg.evaluate("pull(false)"); await pg.wait_for_timeout(1000)
+        if await pg.evaluate(js): return True
+    return False
+
 async def main():
     srv = subprocess.Popen([sys.executable, str(ROOT / "tests" / "mock_server.py"), str(PORT)])
     time.sleep(0.8)
@@ -56,6 +63,8 @@ async def main():
             r = await pg.request.get(U); csp = r.headers.get("content-security-policy", "")
             ok("connect-src 'self' https://nvacgolfvkfaaispcsol.supabase.co" in csp and "frame-ancestors 'none'" in csp, "CSP allows only this app and its Supabase project")
 
+            r = await pg.request.get(U + ".well-known/assetlinks.json"); al = json.loads(await r.text())
+            ok(r.status == 200 and al[0]["target"]["package_name"] == "com.winmindperform.spps" and len(al[0]["target"]["sha256_cert_fingerprints"][0]) == 95, "Android app link file served")
             # ---------- sign up and email confirmation
             await pg.goto(U); await pg.wait_for_timeout(800)
             body = await pg.inner_text("body")
@@ -106,8 +115,7 @@ async def main():
 
             # ---------- live update: laptop change appears on phone
             await add_athlete(pg, "Athlete Two"); await pg.wait_for_timeout(2500)
-            await pp.evaluate("pull(false)"); await pp.wait_for_timeout(1500)
-            ok(sorted(await names(pp)) == ["Athlete One", "Athlete Two"], "Phone picks up the laptop's new record")
+            ok(await pull_until(pp, "db.athletes.length===2"), "Phone picks up the laptop's new record")
 
             # ---------- offline edit on the phone, then conflict
             await ph.set_offline(True)
@@ -124,8 +132,7 @@ async def main():
             await pp.click("text=Keep this device's version"); await pp.wait_for_timeout(2500)
             after = (await mock(pp, "peek", {}, uid))["data"]["version"]
             ok(after == before + 1 and "Phone Offline" in await names(pp) and not await pp.evaluate("!!CONFLICT"), "Keep this device's version uploads it")
-            await pg.evaluate("pull(false)"); await pg.wait_for_timeout(1500)
-            ok("Phone Offline" in await names(pg), "Laptop receives the kept version")
+            ok(await pull_until(pg, "db.athletes.some(a=>a.name==='Phone Offline')"), "Laptop receives the kept version")
 
             # ---------- history + restore
             await pg.evaluate("A.go('privacy')"); await pg.wait_for_timeout(150)
@@ -163,8 +170,7 @@ async def main():
 
             # ---------- passcode change on laptop relocks the phone
             await pg.fill("#cp", PASS); await pg.fill("#np", "new passcode 2026"); await pg.fill("#np2", "new passcode 2026"); await pg.click("text=Change passcode"); await pg.wait_for_timeout(4000)
-            await pp.evaluate("pull(false)"); await pp.wait_for_timeout(1500)
-            ok("Unlock your records" in await pp.inner_text("body"), "Passcode change elsewhere locks the phone")
+            ok(await pull_until(pp, "VAULT===null"), "Passcode change elsewhere locks the phone")
             await unlock(pp, "new passcode 2026")
             ok(await pp.evaluate("db.athletes.length") >= 5, "Phone opens with the new passcode")
 

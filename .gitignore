@@ -6,3 +6,10 @@ tests/out/
 node_modules/
 *.zip
 spps-backup-*.json
+
+# Android signing material: never commit
+*.keystore
+*.jks
+*.apk
+*.aab
+signing-key-info.txt

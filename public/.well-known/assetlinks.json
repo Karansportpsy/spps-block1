@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "com.winmindperform.spps",
+        "sha256_cert_fingerprints": ["2B:B6:84:F6:C4:B6:B4:FD:FD:19:90:1B:2C:54:AA:78:40:6F:AC:7E:9F:BF:71:A4:1E:13:55:25:CA:08:72:8F"]
+      }
+    }]
