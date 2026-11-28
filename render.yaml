@@ -6,7 +6,8 @@ services:
     name: spps-block1
     buildCommand: echo "Static site - no build step"
     staticPublishPath: ./public
-    pullRequestPreviewsEnabled: false
+    previews:
+      generation: off
     domains:
       - app.winmindperform.com
     headers:
