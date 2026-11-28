@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SPPS – Sport Psychology Practitioner Suite</title>
+<meta name="theme-color" content="#0B2555">
+<script>try{var th=localStorage.getItem("spps_theme")||"dark";if(th==="system")th=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";document.documentElement.dataset.theme=th==="light"?"light":"dark";if(th==="light")document.querySelector('meta[name=theme-color]').content="#f2f5f9"}catch(e){}</script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="description" content="SPPS Block 1: a private, device-only practice record for sport psychologists.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SPPS">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preload" href="fonts/poppins-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/poppins-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:Poppins;font-style:normal;font-weight:400;font-display:swap;src:url(fonts/poppins-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:Poppins;font-style:normal;font-weight:500;font-display:swap;src:url(fonts/poppins-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:Poppins;font-style:normal;font-weight:600;font-display:swap;src:url(fonts/poppins-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:Poppins;font-style:normal;font-weight:700;font-display:swap;src:url(fonts/poppins-latin-700-normal.woff2) format("woff2")}
+/* SPPS brand palette: Signature Gold #D3A32D, Ocean Blue #1673A3, Navy #0B2555, Aqua Teal #29ABA7, Ocean Green #177D69, Flamingo Pink #EB829C */
+:root{--gold:#D3A32D;--ocean:#1673A3;--navy:#0B2555;--teal:#29ABA7;--green:#177D69;--pink:#EB829C;
+--brandgrad:linear-gradient(120deg,#0B2555 0%,#0d3f73 45%,#1673A3 70%,#29ABA7 100%);
+--bg:#061530;--panel:#0B2555;--card:#0c2350;--card2:#133063;--ink:#f3f7fc;--mute:#a6b6cf;--line:#1f3f73;
+--acc:#D3A32D;--acc-ink:#0B2555;--lime:#29ABA7;--g:#29ABA7;--pk:#EB829C;--bl:#1673A3;--pu:#29ABA7;--gr2:#177D69;
+--ok:#4fcfbf;--okbg:rgba(41,171,167,.17);--warn:#e7bd55;--warnbg:rgba(211,163,45,.17);--bad:#ff7b86;--badbg:rgba(255,107,120,.15);--info:#7cc0ea;--infobg:rgba(22,115,163,.28);
+--r:20px;--shadow:0 1px 0 rgba(255,255,255,.04) inset}
+[data-theme=light]{--bg:#f2f5f9;--card:#ffffff;--card2:#eef3f8;--ink:#0B2555;--mute:#4f6382;--line:#dbe3ee;
+--ok:#177D69;--okbg:#e2f4ef;--warn:#8a6410;--warnbg:#fbf1d9;--bad:#b4233c;--badbg:#fde7ea;--info:#1673A3;--infobg:#e4f1f8;--shadow:0 1px 2px rgba(11,37,85,.07)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{font:14.5px/1.5 Poppins,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+a{color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+/* ---------- shell */
+.app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
+.side{background:linear-gradient(180deg,#0B2555 0%,#0B2555 55%,#0d3a6b 100%);color:#fff;border-right:1px solid rgba(255,255,255,.06);padding:22px 14px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:6px}
+.brand{display:block;padding:0 4px 20px}.brand img{display:block;width:100%;max-width:196px;height:auto}
+.nb{display:flex;align-items:center;gap:12px;min-height:46px;padding:0 14px;border:0;border-radius:14px;background:none;cursor:pointer;color:rgba(255,255,255,.72);text-align:left;font-weight:500;width:100%}
+.nb svg{flex:none;width:20px;height:20px}
+.nb:hover{background:rgba(255,255,255,.08);color:#fff}
+.nb.on{background:rgba(255,255,255,.13);color:#fff;box-shadow:inset 3px 0 0 var(--gold)}
+.nb.on svg{color:var(--gold)}
+.side .sp{flex:1}
+.main{padding:20px clamp(14px,2.4vw,32px) 40px}
+.mlogo{display:none;width:132px;height:auto;margin:0 0 12px}
+.top{display:flex;align-items:center;gap:14px;margin-bottom:18px}
+.search{position:relative;flex:0 1 420px}
+.search input{width:100%;min-height:46px;border-radius:99px;border:1px solid var(--line);background:var(--card);padding:0 18px 0 44px}
+.search svg{position:absolute;left:16px;top:13px;width:20px;height:20px;color:var(--mute)}
+.sr{position:absolute;left:0;right:0;top:52px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px;z-index:20;box-shadow:0 12px 30px rgba(0,0,0,.35)}
+.sr:empty{display:none}
+.sr button{display:flex;gap:10px;align-items:center;width:100%;padding:8px 10px;border:0;background:none;border-radius:10px;cursor:pointer;text-align:left}
+.sr button:hover{background:var(--card2)}
+.top .sp{flex:1}
+.tt{position:relative;flex:none;display:inline-flex;align-items:center;width:84px;height:44px;padding:3px;border-radius:99px;border:1px solid var(--line);background:var(--card);cursor:pointer;color:var(--mute)}
+.tt::before{content:"";position:absolute;top:3px;left:3px;width:38px;height:36px;border-radius:99px;background:var(--gold);transition:transform .22s ease}
+[data-theme=dark] .tt::before{transform:translateX(38px)}
+.tt span{position:relative;z-index:1;flex:1;display:flex;align-items:center;justify-content:center;height:36px}
+.tt svg{width:19px;height:19px}
+[data-theme=light] .tt .ts,[data-theme=dark] .tt .tm{color:var(--navy)}
+html.theming,html.theming *{transition:background-color .25s ease,color .25s ease,border-color .25s ease,fill .25s ease,stroke .25s ease!important}
+@media(prefers-reduced-motion:reduce){.tt::before{transition:none}}
+.me{display:flex;align-items:center;gap:10px}
+.me b{display:block;font-size:13px;font-weight:600}.me div span{display:block;font-size:12px;color:var(--mute)}
+/* ---------- type + common */
+h1{font-size:clamp(24px,2.6vw,32px);font-weight:500;margin:0 0 4px;letter-spacing:-.01em}
+h2{font-size:16px;font-weight:600;margin:0 0 12px}
+h3{font-size:14px;font-weight:600;margin:16px 0 8px}
+p{margin:0 0 10px}
+.main>h1::after{content:"";display:block;width:56px;height:4px;border-radius:2px;background:var(--pink);margin-top:10px}
+.sub{color:var(--mute);margin:0 0 18px}
+.mute{color:var(--mute)}.small{font-size:12.5px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px;box-shadow:var(--shadow)}
+.stack>*+*{margin-top:16px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}.hd h2{margin:0}.hd .sp{flex:1}
+.b{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border:0;border-radius:12px;background:var(--acc);color:var(--acc-ink);font-weight:600;cursor:pointer;text-decoration:none;white-space:nowrap}
+.b.sec{background:var(--card2);color:var(--ink);border:1px solid var(--line)}
+.b.dng{background:var(--bad);color:#fff}
+.b.sm{min-height:34px;padding:0 12px;font-size:13px;border-radius:10px}
+.go{width:40px;height:40px;border-radius:50%;border:0;background:var(--teal);color:var(--navy);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
+.go svg{width:18px;height:18px}
+label.l{display:block;font-size:12.5px;color:var(--mute);margin:10px 0 4px}
+input.i,select.i,textarea.i{width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card2);font-size:15px}
+textarea.i{min-height:96px;resize:vertical}
+.f2{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+fieldset{border:1px solid var(--line);border-radius:16px;padding:6px 14px 14px;margin:0 0 14px}
+legend{font-size:12.5px;font-weight:600;padding:0 6px;color:var(--mute)}
+.tag{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:500;background:var(--infobg);color:var(--info);margin:2px 4px 2px 0}
+.tag.ok{background:var(--okbg);color:var(--ok)}.tag.warn{background:var(--warnbg);color:var(--warn)}.tag.bad{background:var(--badbg);color:var(--bad)}
+.empty{padding:22px;text-align:center;color:var(--mute);border:1px dashed var(--line);border-radius:16px}
+.banner{background:var(--warnbg);color:var(--warn);padding:12px 14px;border-radius:14px;margin-bottom:12px;font-size:13.5px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left;padding:11px 8px;border-bottom:1px solid var(--line);vertical-align:middle}th{color:var(--mute);font-weight:500;font-size:12px}
+.tw{overflow-x:auto}
+.av{flex:none;width:40px;height:40px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:600;font-size:14px;color:var(--navy)}
+.av.lg{width:72px;height:72px;font-size:24px}
+/* ---------- dashboard */
+.dash{display:grid;gap:18px;grid-template-columns:minmax(0,1fr) 310px;align-items:start}
+.stats{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.stat{position:relative;border-radius:var(--r);padding:16px 18px;color:var(--navy);overflow:hidden;min-height:122px;border:0;text-align:left;cursor:pointer}
+.stat .k{font-size:13.5px;font-weight:500}
+.stat .v{font-size:34px;font-weight:600;line-height:1.1;margin:6px 0 4px}
+.stat .lk{font-size:12px;text-decoration:underline}
+.stat svg.ill{position:absolute;right:-6px;bottom:-8px;width:96px;height:96px;opacity:.28}
+.s1{background:var(--teal)}.s2{background:var(--pink)}.s3{background:var(--ocean);color:#fff}.s4{background:var(--gold)}
+.g2{display:grid;gap:18px;grid-template-columns:minmax(0,1.7fr) minmax(260px,1fr)}
+.g2b{display:grid;gap:18px;grid-template-columns:minmax(220px,.8fr) minmax(0,1.6fr);align-items:start}
+.legend{display:flex;gap:18px;font-size:12px;color:var(--mute);margin-top:6px}
+.legend i{display:inline-block;width:22px;height:0;border-top:3px solid var(--pu);vertical-align:middle;margin-right:6px}
+.legend i.d{border-top:2px dashed var(--gold)}
+.chart svg{display:block;width:100%;height:auto}
+.chart text{font-size:11px;fill:var(--mute)}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+.cal .dw{font-size:11px;color:var(--mute);padding:4px 0}
+.cal button{position:relative;min-height:34px;border:0;border-radius:99px;background:none;cursor:pointer;font-size:12.5px}
+.cal button.out{color:var(--mute);opacity:.45}
+.cal button.ss::after{content:"";position:absolute;left:50%;bottom:3px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--pu)}
+.cal button.du{background:var(--acc);color:var(--acc-ink);font-weight:600}
+.cal button.td{box-shadow:inset 0 0 0 2px var(--ink)}
+.cal button.sel{background:var(--ink);color:var(--bg)}
+.bars{display:flex;gap:10px;align-items:flex-end;justify-content:space-between;height:170px;padding-top:24px}
+.bar{flex:1;display:flex;flex-direction:column;align-items:center;gap:8px;height:100%}
+.bar .tr{position:relative;flex:1;width:22px;border-radius:99px;background:var(--card2);display:flex;align-items:flex-end}
+.bar .fl{width:100%;border-radius:99px}
+.bar .tip{position:absolute;top:-24px;left:50%;transform:translateX(-50%);font-size:11px;background:var(--ink);color:var(--bg);padding:1px 7px;border-radius:6px;white-space:nowrap}
+.bar span{font-size:12px;color:var(--mute)}
+.list .it{display:flex;align-items:center;gap:12px;padding:10px;border-radius:16px;background:var(--card2);margin-bottom:8px}
+.list .it.hot{background:var(--brandgrad);color:#fff}
+.list .it.hot .mute{color:rgba(255,255,255,.85)}.list .it.hot .tag{background:rgba(255,255,255,.16);color:#fff}.list .it.hot .go{background:var(--gold)}
+.list .it .tx{flex:1}
+.list .it b{display:block;font-weight:600}
+.rp .kv{display:flex;justify-content:space-between;padding:6px 0;font-size:13px}
+.rp .kv b{font-weight:600}
+.meter{height:8px;border-radius:99px;background:var(--card2);overflow:hidden;margin:6px 0 12px}
+.meter i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--ocean),var(--teal))}
+.ring{position:relative;flex:none}
+.ring span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600}
+.caught{display:flex;gap:14px;align-items:center}
+.caught svg{flex:none;width:52px;height:52px}
+/* ---------- athlete */
+.ptabs{display:flex;gap:6px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:6px;margin:16px 0}
+.ptabs button{min-height:42px;padding:0 16px;border:0;border-radius:13px;background:none;cursor:pointer;color:var(--mute);font-weight:500}
+.ptabs button.on{background:var(--card2);color:var(--ink);box-shadow:inset 0 -3px 0 var(--acc)}
+.head{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.head .tx{flex:1 1 220px}
+.ck{list-style:none;margin:0;padding:0}
+.ck li{display:flex;gap:10px;align-items:center;padding:6px 0;font-size:13.5px}
+.ck i{flex:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--line);display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-size:11px}
+.ck li.y i{background:var(--teal);border-color:var(--teal);color:var(--navy)}
+.flagcard{border-radius:var(--r);padding:16px 18px;background:var(--green);color:#fff}
+.flagcard.bad{background:linear-gradient(120deg,#0B2555,#9b2240)}.flagcard.warn{background:linear-gradient(120deg,#0B2555,#8a6410)}
+.item{padding:12px 0;border-bottom:1px solid var(--line)}.item:last-child{border:0}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips label{position:relative}
+.chips input{position:absolute;opacity:0;pointer-events:none}
+.chips span{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--card2);cursor:pointer;font-size:13px}
+.chips input:checked+span{background:var(--acc);color:var(--acc-ink);border-color:var(--acc);font-weight:600}
+.chips input:focus-visible+span{outline:3px solid var(--acc);outline-offset:2px}
+.jg{font-size:12.5px;margin-top:6px}
+.lock{max-width:380px;margin:14vh auto}
+.sheet{background:#fff;color:#111;border-radius:14px;padding:30px;max-width:740px;margin:0 auto}
+.sheet .sl{display:block;width:150px;height:auto;margin-bottom:14px}
+.sheet h1{font-size:20px;font-weight:600;color:#0B2555;border-bottom:3px solid #D3A32D;padding-bottom:8px}
+.sheet h3{color:#111}
+.sheet .foot{margin-top:24px;border-top:1px solid #999;padding-top:10px;font-size:12px;color:#444}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(120px);background:var(--ink);color:var(--bg);padding:10px 12px 10px 18px;border-radius:14px;display:flex;gap:12px;align-items:center;z-index:50;transition:transform .2s;max-width:calc(100vw - 24px);box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.toast.on{transform:translateX(-50%)}
+.toast button{border:0;background:var(--acc);color:var(--acc-ink);border-radius:9px;min-height:34px;padding:0 12px;font-weight:600;cursor:pointer}
+.pri{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9px;font-weight:700;font-size:13px;flex:none}
+.pri.sm{width:24px;height:24px;font-size:11px;border-radius:7px;margin-right:4px;vertical-align:middle}
+.pA{background:var(--gold);color:var(--navy)}.pB{background:var(--teal);color:var(--navy)}.pC{background:var(--card2);color:var(--ink);border:1px solid var(--line)}
+.comp{padding:14px;border-radius:16px;background:var(--card2);margin-bottom:10px}
+.comp .plan{margin-top:10px;font-size:13.5px}
+.ifl{list-style:none;padding:0;margin:6px 0 0}.ifl li{padding:3px 0}
+.ifr{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;margin-bottom:8px}
+.ifr span{font-size:12.5px;color:var(--mute);white-space:nowrap}
+.cpf{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.cal button.cp{background:rgba(235,130,156,.3)}
+.frow{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1.1fr) minmax(0,1.1fr) minmax(0,1.3fr) auto;gap:8px;align-items:center;margin-bottom:8px}
+.frh{font-size:12px;color:var(--mute);margin-bottom:4px}
+.frow .x{width:44px;padding:0}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px}
+.tl{display:inline-flex;align-items:center;border-radius:12px;background:var(--card2);border:1px solid var(--line);overflow:hidden}
+.tl button{border:0;background:none;min-height:42px;padding:0 14px;cursor:pointer;font-weight:600;color:var(--ink)}
+.tl button+button{border-left:1px solid var(--line);font-weight:500;color:var(--mute);font-size:12.5px}
+.rgrp{border:1px solid var(--line);border-radius:14px;padding:6px 14px 12px;margin-bottom:12px}
+.rrow{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.rrow:last-child{border-bottom:0}
+.rrow .nm b{display:block;font-weight:600}
+.rrow .hint{font-size:12px;color:var(--mute);min-height:16px}
+.hc{display:flex;align-items:center;gap:12px;flex:none}
+@media(max-width:760px){.frow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.frow input{grid-column:1/-1}.frow .x{justify-self:end}.rrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.rrow .nm{grid-column:1/-1}}
+@media(max-width:640px){.top .me{display:none}.top{gap:10px}}
+@media(max-width:640px){.stk tr:first-child{display:none}.stk tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:10px 0;border-bottom:1px solid var(--line)}.stk td{border:0;padding:0}.stk td:nth-child(2){grid-column:1/-1;order:-1;font-weight:600}.stk td:nth-child(1){color:var(--mute);font-size:12.5px}.stk td:nth-child(3){font-weight:600;text-align:right}.stk td:nth-child(4){grid-column:1/-1;margin-top:4px}}
+@media(max-width:640px){.head .av.lg{width:56px;height:56px;font-size:20px}.head h1{font-size:24px!important}.hc{flex:1 1 100%;padding-top:12px;border-top:1px solid var(--line)}.ptabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.ptabs::-webkit-scrollbar{display:none}.ptabs button{flex:none}}
+@media(max-width:640px){.ifr{grid-template-columns:auto minmax(0,1fr)}}
+@media(max-width:1180px){.dash{grid-template-columns:minmax(0,1fr)}.rp{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}.rp>*+*{margin-top:0}}
+@media(max-width:900px){.app{grid-template-columns:76px minmax(0,1fr)}.side{padding:18px 10px}.brand{padding:0 0 14px}.nb{justify-content:center;padding:0}.nb span{display:none}.g2,.g2b{grid-template-columns:minmax(0,1fr)}.me div{display:none}}
+@media(max-width:640px){.app{grid-template-columns:minmax(0,1fr)}.side{position:fixed;top:auto;bottom:0;left:0;right:0;height:auto;flex-direction:row;padding:6px;z-index:30;border-right:0;border-top:1px solid rgba(255,255,255,.08);justify-content:space-around;background:#0B2555}.nb.on{box-shadow:inset 0 -3px 0 var(--gold)}.brand,.side .sp,.side .lockb{display:none}.nb{min-height:52px;width:auto;flex:1}.main{padding-bottom:90px}.mlogo{display:block}.toast{bottom:80px}}
+.cuein{display:none}
+@media(max-width:640px){.duet .thr{display:none}.duet tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:12px 0;border-bottom:1px solid var(--line)}.duet td{border:0;padding:0}.duet .cuec{display:none}.duet .cuein{display:block}.duet td:first-child .av{display:none}.duet td:nth-child(2){grid-column:1/-1}}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+@media print{.side,.top,.noprint,.ptabs,.toast{display:none!important}.app{display:block}body{background:#fff;color:#111}.main{padding:0}.sheet{padding:0;border-radius:0}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastBtn" hidden>Undo</button></div>
+<script>
+"use strict";
+/* ================= Storage (same key as v1: existing records load unchanged) ================= */
+const KEY="spps_block1_v1";
+const LOGO="logo.webp";
+const APP_VERSION="1.0.0";
+const blank=()=>({athletes:[],sessions:[],assessments:[],shares:[],log:[],drafts:{},comps:[],tools:[],results:[],settings:{practitioner:"",staleDays:21,moodLow:2,changePct:10,passHash:"",passSalt:"",autoLock:15,theme:"dark",lastAthlete:"",lastBackup:""}});
+/* Earlier builds stored item-level questionnaire answers; keep the scores as results and drop the item answers */
+const migrateForms=d=>{if(d&&Array.isArray(d.forms)&&d.forms.length){d.results=d.results||[];d.forms.forEach(fm=>{const rows=(d.assessments||[]).filter(x=>x.formId===fm.id);if(!rows.length)return;
+  d.results.push({id:fm.id,athleteId:fm.athleteId,toolId:"",tool:rows[0].instrument.split(" · ")[0],date:fm.date,compId:fm.compId||"",note:"",values:rows.map(r=>({name:(r.instrument.split(" · ")[1]||r.instrument).replace(/\s*\(.*\)$/,""),level:"sub",type:"raw",dir:r.dir,value:r.score}))});
+  rows.forEach(r=>{r.resultId=fm.id;r.stype="raw";delete r.formId})})}if(d)delete d.forms;return d};
+const hydrate=d=>d?Object.assign(blank(),migrateForms(d),{settings:Object.assign(blank().settings,d.settings||{}),drafts:d.drafts||{},comps:d.comps||[],tools:d.tools||[],results:d.results||[]}):blank();
+const readRaw=()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch(e){return null}};
+/* Encrypted mode: the stored copy is an AES-GCM envelope; the key exists in memory only while unlocked */
+let ENC=(()=>{const r=readRaw();return !!(r&&r.enc)})();
+let VAULT=null,vaultSalt="";
+let db=ENC?blank():hydrate(readRaw());
+let saveQ=Promise.resolve();
+const save=()=>{if(ENC&&!VAULT)return;/* locked: never overwrite the encrypted copy */
+  if(VAULT){const s=JSON.stringify(db),k=VAULT,salt=vaultSalt;saveQ=saveQ.then(async()=>{const iv=crypto.getRandomValues(new Uint8Array(12));const ct=await crypto.subtle.encrypt({name:"AES-GCM",iv},k,enc(s));localStorage.setItem(KEY,JSON.stringify({enc:1,v:3,alg:"AES-256-GCM; PBKDF2-SHA-256 600000",salt,iv:b64e(iv),ct:b64e(ct)}))}).catch(()=>toast("Could not save: browser storage is full or blocked."));return}
+  try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){toast("Could not save: browser storage is full or blocked.")}};
+const uid=()=>Math.random().toString(36).slice(2,10);
+/* Local dates (v1 used toISOString, which gives yesterday's date before 05:30 in India) */
+const iso=x=>`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}-${String(x.getDate()).padStart(2,"0")}`;
+const today=()=>iso(new Date());
+const addDays=(d,n)=>{const x=new Date(d+"T00:00:00");x.setDate(x.getDate()+n);return iso(x)};
+const days=(a,b)=>Math.round((new Date(b+"T00:00:00")-new Date(a+"T00:00:00"))/864e5);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=d=>d?new Date(d+"T00:00:00").toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"}):"";
+const fmtS=d=>d?new Date(d+"T00:00:00").toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"}):"";
+function log(action,athleteId){db.log.unshift({ts:new Date().toISOString(),action,athlete:athleteId?(ath(athleteId)||{}).name||"":""});db.log=db.log.slice(0,300);save()}
+const ath=id=>db.athletes.find(a=>a.id===id);
+const sess=id=>db.sessions.filter(s=>s.athleteId===id).sort((a,b)=>a.date.localeCompare(b.date));
+const asmt=id=>db.assessments.filter(s=>s.athleteId===id).sort((a,b)=>a.date.localeCompare(b.date));
+const $=id=>document.getElementById(id);
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
+const enc=t=>new TextEncoder().encode(t);
+const sha=async t=>hex(await crypto.subtle.digest("SHA-256",enc(t)));
+const pbk=async(p,salt)=>{const k=await crypto.subtle.importKey("raw",enc(p),"PBKDF2",false,["deriveBits"]);return hex(await crypto.subtle.deriveBits({name:"PBKDF2",salt:enc(salt),iterations:210000,hash:"SHA-256"},k,256))};
+const b64e=buf=>{const u=new Uint8Array(buf);let s="";for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)};
+const b64d=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u};
+const rnd=n=>b64e(crypto.getRandomValues(new Uint8Array(n)));
+const deriveKey=async(p,salt)=>{const k=await crypto.subtle.importKey("raw",enc(p),"PBKDF2",false,["deriveKey"]);return crypto.subtle.deriveKey({name:"PBKDF2",salt:b64d(salt),iterations:600000,hash:"SHA-256"},k,{name:"AES-GCM",length:256},false,["encrypt","decrypt"])};
+const openEnv=async(env,key)=>JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:b64d(env.iv)},key,b64d(env.ct))));
+const locked=()=>(ENC&&!VAULT)||(!ENC&&!!db.settings.passHash&&!S.unlocked);
+/* ================= State ================= */
+let S={view:"home",id:null,tab:"overview",unlocked:false,edit:null,pending:null,cal:null,calDay:null,showAll:false,addOpen:false,tb:null,re:null,cp:null,restore:null};
+let lastAct=Date.now();
+/* ================= Icons ================= */
+const I={
+home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
+users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c2 .7 3.2 2.4 3.6 5.2"/>',
+shield:'<path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
+gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+brain:'<path d="M12 5a3 3 0 0 0-5.6-1.5A3 3 0 0 0 4 8.5a3 3 0 0 0 .6 5.4A3.5 3.5 0 0 0 9 19a3 3 0 0 0 3-2z"/><path d="M12 5a3 3 0 0 1 5.6-1.5A3 3 0 0 1 20 8.5a3 3 0 0 1-.6 5.4A3.5 3.5 0 0 1 15 19a3 3 0 0 1-3-2z"/>',
+lock:'<rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/>',
+search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+arrow:'<path d="M5 12h14M13 6l6 6-6 6"/>',
+check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+cal:'<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+flag:'<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/>',
+moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>'};
+const ic=(k,c="")=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${c}>${I[k]}</svg>`;
+const AVC=["#29ABA7","#EB829C","#7cc0ea","#D3A32D","#5fc2a6","#f3b5c4","#e5c56a"];
+const av=(n,lg)=>{let h=0;for(const ch of String(n))h=(h*31+ch.charCodeAt(0))>>>0;const w=String(n).trim().split(/\s+/).filter(Boolean);const ini=((w[0]||"?")[0]+(w.length>1?w[w.length-1][0]:"")).toUpperCase();return `<span class="av${lg?" lg":""}" style="background:${AVC[h%AVC.length]}" aria-hidden="true">${esc(ini)}</span>`};
+/* ================= Logic ================= */
+function lastSession(id){const s=sess(id);return s[s.length-1]}
+function openSteps(id){return sess(id).filter(s=>s.nextStep&&!s.done)}
+function seriesBy(id){const out={};asmt(id).forEach(a=>{(out[a.instrument]=out[a.instrument]||[]).push(a)});return out}
+function change(list){
+  if(list.length<2)return null;
+  const base=list.find(x=>x.baseline)||list[0];const last=list[list.length-1];
+  if(base===last)return null;
+  const diff=last.score-base.score;const pct=base.score!==0?diff/Math.abs(base.score)*100:0;
+  const good=last.dir==="lower"?-diff:diff;const st=STYPES[last.stype]||null;
+  const small=st&&st.step!=null?Math.abs(diff)<st.step:Math.abs(pct)<db.settings.changePct;
+  const verdict=small?"steady":last.dir==="none"?"changed":(good>0?"improved":"worse");
+  return {base,last,diff,pct,verdict,n:list.length};
+}
+const stepTxt=x=>{const st=STYPES[x&&x.stype];return st&&st.step!=null?`Changes smaller than ${st.step} ${st.unit} are called steady.`:`Changes under ${db.settings.changePct}% are called steady.`};
+const dirTxt=d=>d==="lower"?"lower is better":d==="none"?"no better direction on its own":"higher is better";
+function attention(a){
+  const r=[];const s=sess(a.id),ls=s[s.length-1],t=today();
+  openSteps(a.id).filter(x=>x.due&&x.due<t).forEach(x=>r.push({lvl:"bad",txt:"Overdue next step: "+x.nextStep+" (due "+fmt(x.due)+")"}));
+  if(!ls)r.push({lvl:"warn",txt:"No session recorded yet"});
+  else if(days(ls.date,t)>db.settings.staleDays)r.push({lvl:"warn",txt:"No session for "+days(ls.date,t)+" days"});
+  const moods=s.filter(x=>x.mood);
+  if(moods.length){const m=moods[moods.length-1].mood;if(m<=db.settings.moodLow)r.push({lvl:"bad",txt:"Latest mood rating is "+m+"/5"});
+    if(moods.length>1&&moods[moods.length-2].mood-m>=2)r.push({lvl:"warn",txt:"Mood rating dropped from "+moods[moods.length-2].mood+" to "+m})}
+  Object.entries(seriesBy(a.id)).forEach(([n,l])=>{const c=change(l);if(c&&c.verdict==="worse")r.push({lvl:"warn",txt:n+" is worse than baseline ("+c.base.score+" → "+c.last.score+")"})});
+  comps(a.id).filter(c=>c.date>=t).forEach(c=>{const dd=days(t,c.date);
+    if(dd<=7&&!c.plan)r.push({lvl:c.priority==="A"?"bad":"warn",txt:c.name+" "+cdLabel(c.date)+": no pre-competition plan"});
+    if(dd<=7&&c.plan&&c.plan.readiness&&c.plan.readiness<=2)r.push({lvl:"bad",txt:"Readiness "+c.plan.readiness+"/5 before "+c.name});
+    if(dd<=14&&(!ls||days(ls.date,t)>14))r.push({lvl:"warn",txt:c.name+" "+cdLabel(c.date)+"; last session "+(ls?days(ls.date,t)+" days ago":"never")})});
+  comps(a.id).filter(c=>c.date<t&&!c.review&&days(c.date,t)<=30).forEach(c=>r.push({lvl:"info",txt:"Post-competition review pending: "+c.name}));
+  if(!asmt(a.id).some(x=>x.baseline))r.push({lvl:"info",txt:"No baseline assessment saved"});
+  if(!a.consent||!a.consent.recorded)r.push({lvl:"info",txt:"Sharing rules not recorded"});
+  return r;
+}
+const score=r=>r.filter(q=>q.lvl==="bad").length*3+r.filter(q=>q.lvl==="warn").length;
+function complete(a){const s=sess(a.id);const st=[["Record created",true],["Goals written",(a.goals||[]).length>0],["Sharing rules recorded",!!(a.consent&&a.consent.recorded)],["Baseline score saved",asmt(a.id).some(x=>x.baseline)],["First session recorded",s.length>0],["Next step agreed",s.some(x=>x.nextStep)]];return {st,pct:Math.round(st.filter(x=>x[1]).length/st.length*100)}}
+/* ================= Competitions ================= */
+const comps=id=>(db.comps||[]).filter(c=>c.athleteId===id).sort((a,b)=>a.date.localeCompare(b.date));
+const cdLabel=d=>{const n=days(today(),d);return n===0?"today":n===1?"tomorrow":n>1?"in "+n+" days":(-n)+" day"+(n===-1?"":"s")+" ago"};
+/* ================= Questionnaire results (practitioner-defined layouts; no item content) ================= */
+const STYPES={raw:{l:"Raw score",s:"raw",step:null},percentile:{l:"Percentile",s:"percentile",min:0,max:100,step:10,unit:"percentile points"},z:{l:"z-score",s:"z",min:-5,max:5,step:0.5,unit:"(half a standard deviation)"},t:{l:"T-score",s:"T",min:0,max:100,step:5,unit:"T points (half a standard deviation)"},sten:{l:"Sten",s:"sten",min:1,max:10,step:1,unit:"sten"}};
+STYPES.z.unit="z (half a standard deviation)";
+const STARTERS={
+ csai2:["CSAI-2",[["Cognitive anxiety","sub","raw","lower"],["Somatic anxiety","sub","raw","none"],["Self-confidence","sub","raw","higher"]]],
+ sms28:["SMS-28",[["Intrinsic motivation: to know","sub","raw","higher"],["Intrinsic motivation: to accomplish","sub","raw","higher"],["Intrinsic motivation: stimulation","sub","raw","higher"],["Identified regulation","sub","raw","higher"],["Introjected regulation","sub","raw","none"],["External regulation","sub","raw","none"],["Amotivation","sub","raw","lower"]]],
+ sas2:["SAS-2",[["Total anxiety","primary","raw","lower"],["Somatic anxiety","sub","raw","lower"],["Worry","sub","raw","lower"],["Concentration disruption","sub","raw","lower"]]],
+ acsi28:["ACSI-28",[["Personal coping resources (total)","primary","raw","higher"],["Coping with adversity","sub","raw","higher"],["Coachability","sub","raw","higher"],["Concentration","sub","raw","higher"],["Confidence and achievement motivation","sub","raw","higher"],["Goal setting and mental preparation","sub","raw","higher"],["Peaking under pressure","sub","raw","higher"],["Freedom from worry","sub","raw","higher"]]]};
+const blankFactor=()=>({name:"",level:"sub",type:"raw",dir:"higher"});
+const instName=(tool,name,type)=>`${tool} · ${name} (${STYPES[type].s})`;
+/* normal curve helpers, for an approximate percentile beside z, T and sten scores */
+const phi=z=>{const s=z<0?-1:1,x=Math.abs(z)/Math.SQRT2,t=1/(1+0.3275911*x),y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x);return 0.5*(1+s*y)};
+const toZ=(type,v)=>type==="z"?v:type==="t"?(v-50)/10:type==="sten"?(v-5.5)/2:null;
+const ord=n=>{const k=n%100;return n+((k>10&&k<14)?"th":({1:"st",2:"nd",3:"rd"}[n%10]||"th"))};
+function scoreHint(type,v){if(v===""||v==null||isNaN(v))return"";const st=STYPES[type];if(st.min!=null&&(v<st.min||v>st.max))return `<span style="color:var(--bad)">Outside the usual ${st.l} range (${st.min} to ${st.max})</span>`;
+  const z=toZ(type,+v);if(z==null)return type==="percentile"?`Scored higher than about ${Math.round(v)}% of the norm group`:"";const p=Math.min(99,Math.max(1,Math.round(phi(z)*100)));return `About the ${ord(p)} percentile if the norms are normally distributed`}
+const ring=(pct,sz=48,col="var(--g)")=>{const r=sz/2-5,c=2*Math.PI*r;return `<span class="ring" style="width:${sz}px;height:${sz}px"><svg width="${sz}" height="${sz}" aria-hidden="true"><circle cx="${sz/2}" cy="${sz/2}" r="${r}" fill="none" stroke="var(--card2)" stroke-width="5"/><circle cx="${sz/2}" cy="${sz/2}" r="${r}" fill="none" stroke="${col}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(c*pct/100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 ${sz/2} ${sz/2})"/></svg><span>${pct}%</span></span>`};
+/* Plain-language check for coach-facing text */
+const JARGON={"arousal":"energy level","cognitive":"thinking","somatic":"body tension","self-efficacy":"confidence","rumination":"going over things again and again","catastrophi":"expecting the worst","maladaptive":"unhelpful","intervention":"plan","psychometric":"questionnaire","cbt":"(name the skill, not the therapy)","visualisation":"mental rehearsal","imagery":"mental rehearsal","attentional":"focus","efficacy":"confidence"};
+const SENSITIVE=["diagnos","disorder","depress","trauma","suicid","self-harm","self harm","eating","medication","panic attack","abuse","therapy"];
+function jargonHits(t){t=(t||"").toLowerCase();const j=Object.keys(JARGON).filter(k=>new RegExp("\\b"+k).test(t));const s=SENSITIVE.filter(k=>t.includes(k));return {j,s,w:(t.match(/\S+/g)||[]).length}}
+function jargonHTML(t,limit){const h=jargonHits(t);let o="";if(h.j.length)o+=`<span class="tag warn">Jargon: ${h.j.map(k=>esc(k)+" → "+esc(JARGON[k])).join("; ")}</span>`;if(h.s.length)o+=`<span class="tag bad">Sensitive: ${h.s.map(esc).join(", ")}. Is this within what the athlete agreed to share?</span>`;if(limit&&h.w>limit)o+=`<span class="tag warn">${h.w} words. Aim for ${limit} or fewer.</span>`;return o||(t?'<span class="tag ok">Plain language</span>':"")}
+/* ================= Charts ================= */
+const ws=d=>{const x=new Date(d+"T00:00:00");x.setDate(x.getDate()-((x.getDay()+6)%7));return iso(x)};
+function smooth(p,lo,hi){if(p.length<2)return"";let d=`M${p[0][0].toFixed(1)} ${p[0][1].toFixed(1)}`;const cl=v=>Math.max(hi,Math.min(lo,v));for(let i=0;i<p.length-1;i++){const a=p[i-1]||p[i],b=p[i],c=p[i+1],e=p[i+2]||c;d+=` C${(b[0]+(c[0]-a[0])/6).toFixed(1)} ${cl(b[1]+(c[1]-a[1])/6).toFixed(1)},${(c[0]-(e[0]-b[0])/6).toFixed(1)} ${cl(c[1]-(e[1]-b[1])/6).toFixed(1)},${c[0].toFixed(1)} ${c[1].toFixed(1)}`}return d}
+function weekly(){const w0=ws(today());const wk=[];for(let i=11;i>=0;i--)wk.push(addDays(w0,-7*i));const cnt=(arr)=>wk.map(w=>arr.filter(d=>d>=w&&d<addDays(w,7)).length);
+  return {wk,a:cnt(db.sessions.map(s=>s.date)),b:cnt(db.sessions.filter(s=>s.nextStep).map(s=>s.date))}}
+function lineChart(){const {wk,a,b}=weekly();const W=640,H=230,L=34,R=12,T=14,B=30;const mx=Math.max(2,...a,...b);const top=Math.ceil(mx/2)*2;
+  const x=i=>L+i*(W-L-R)/(wk.length-1),y=v=>H-B-v/top*(H-T-B);
+  let g="";for(let k=0;k<=4;k++){const v=top*k/4,yy=y(v);g+=`<line x1="${L}" x2="${W-R}" y1="${yy}" y2="${yy}" stroke="var(--line)"/><text x="${L-8}" y="${yy+4}" text-anchor="end">${Number.isInteger(v)?v:v.toFixed(1)}</text>`}
+  wk.forEach((w,i)=>{if(i%2===1||i===wk.length-1)g+=`<text x="${x(i)}" y="${H-8}" text-anchor="middle">${new Date(w+"T00:00:00").toLocaleDateString(undefined,{day:"numeric",month:"short"})}</text>`});
+  const pa=a.map((v,i)=>[x(i),y(v)]),pb=b.map((v,i)=>[x(i),y(v)]);
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Sessions and next steps per week, last 12 weeks">${g}<defs><linearGradient id="ar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#29ABA7" stop-opacity=".35"/><stop offset="1" stop-color="#29ABA7" stop-opacity="0"/></linearGradient></defs><path d="${smooth(pa,y(0),y(top))} L${x(wk.length-1)} ${y(0)} L${x(0)} ${y(0)}Z" fill="url(#ar)"/><path d="${smooth(pb,y(0),y(top))}" fill="none" stroke="var(--gold)" stroke-width="2" stroke-dasharray="5 5"/><path d="${smooth(pa,y(0),y(top))}" fill="none" stroke="var(--pu)" stroke-width="3.5" stroke-linecap="round"/>${pa.map((p,i)=>`<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="var(--pu)"><title>Week of ${esc(fmt(wk[i]))}: ${a[i]} sessions, ${b[i]} next steps</title></circle>`).join("")}</svg>`}
+function spark(pts,opts={}){
+  if(pts.length<1)return"";const W=340,H=110,p=24;const vs=pts.map(x=>x.v);let lo=opts.min!=null?opts.min:Math.min(...vs),hi=opts.max!=null?opts.max:Math.max(...vs);if(lo===hi){lo-=1;hi+=1}
+  const x=i=>p+(pts.length===1?(W-2*p)/2:i*(W-2*p)/(pts.length-1)),y=v=>H-p-(v-lo)/(hi-lo)*(H-2*p);
+  const path=pts.map((q,i)=>(i?"L":"M")+x(i).toFixed(1)+" "+y(q.v).toFixed(1)).join(" ");const bl=pts.find(q=>q.base);
+  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Trend chart">
+  <line x1="${p}" y1="${H-p}" x2="${W-p}" y2="${H-p}" stroke="var(--line)"/>${bl?`<line x1="${p}" x2="${W-p}" y1="${y(bl.v)}" y2="${y(bl.v)}" stroke="var(--mute)" stroke-dasharray="3 4"/><text x="${W-p}" y="${y(bl.v)-5}" text-anchor="end">baseline</text>`:""}
+  <path d="${path}" fill="none" stroke="var(--pu)" stroke-width="2.5"/>
+  ${pts.map((q,i)=>`<circle cx="${x(i)}" cy="${y(q.v)}" r="${q.base?5.5:4}" fill="${q.base?"var(--card)":"var(--pu)"}" stroke="var(--pu)" stroke-width="2"><title>${esc(fmt(q.date))}: ${q.v}${q.base?" (baseline)":""}</title></circle><text x="${x(i)}" y="${y(q.v)-9}" text-anchor="middle" style="fill:var(--ink)">${q.v}</text>`).join("")}
+  <text x="${p}" y="${H-6}">${esc(fmt(pts[0].date))}</text><text x="${W-p}" y="${H-6}" text-anchor="end">${esc(fmt(pts[pts.length-1].date))}</text></svg></div>`}
+function donut(parts){const tot=parts.reduce((s,p)=>s+p[1],0)||1,r=52,c=2*Math.PI*r;let off=0;
+  return `<svg viewBox="0 0 140 140" width="140" height="140" role="img" aria-label="Sharing status">${parts.map(([l,v,col])=>{const len=c*v/tot;const s=`<circle cx="70" cy="70" r="${r}" fill="none" stroke="${col}" stroke-width="22" stroke-dasharray="${len.toFixed(2)} ${(c-len).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 70 70)"><title>${esc(l)}: ${v}</title></circle>`;off+=len;return s}).join("")}<text x="70" y="66" text-anchor="middle" style="fill:var(--ink);font-size:22px;font-weight:600">${db.athletes.length}</text><text x="70" y="86" text-anchor="middle" style="fill:var(--mute);font-size:11px">athletes</text></svg>`}
+/* ================= Toast + undo ================= */
+let tTimer;function toast(msg,undo,label){const t=$("toast"),b=$("toastBtn");$("toastMsg").textContent=msg;b.hidden=!undo;b.textContent=label||"Undo";b.onclick=undo?()=>{undo();t.classList.remove("on")}:null;t.classList.add("on");clearTimeout(tTimer);tTimer=setTimeout(()=>t.classList.remove("on"),label==="Reload"?60000:undo?6500:3200)}
+function undoable(label,fn,msg){const prev=JSON.stringify(db);fn();save();render();toast(msg||label,()=>{const keep=db.log;db=JSON.parse(prev);db.log=keep;log("Undid: "+label);render();toast("Undone")})}
+/* ================= Actions ================= */
+let draftT;
+const A={
+ go(v,id,tab){S.view=v;if(id!==undefined)S.id=id;S.tab=tab||"overview";S.edit=null;S.pending=null;S.addOpen=false;if(v==="athlete"&&S.id){db.settings.lastAthlete=S.id;save()}render();window.scrollTo(0,0)},
+ tab(t){S.tab=t;S.edit=null;S.pending=null;S.tb=null;S.re=null;render()},
+ async unlock(e){e.preventDefault();const p=$("pw").value,b=$("unb");if(b){b.disabled=true;b.textContent="Unlocking…"}
+  try{if(ENC){const env=readRaw();const k=await deriveKey(p,env.salt);const obj=await openEnv(env,k);db=hydrate(obj);VAULT=k;vaultSalt=env.salt;S.unlocked=true;lastAct=Date.now();applyTheme();log("Unlocked app");render();return}
+   const s=db.settings;const ok=s.passSalt?(await pbk(p,s.passSalt))===s.passHash:(await sha(p))===s.passHash;
+   if(ok){vaultSalt=rnd(16);VAULT=await deriveKey(p,vaultSalt);ENC=true;s.passHash="";s.passSalt="";S.unlocked=true;lastAct=Date.now();log("Unlocked app; records now encrypted");render();toast("Your records are now encrypted on this device.");return}
+  }catch(err){}
+  if(b){b.disabled=false;b.textContent="Unlock"}$("lockerr").textContent="Wrong passcode."},
+ async lock(reason){log(reason||"Locked");await saveQ;if(ENC){VAULT=null;db=blank();applyTheme()}S={...S,unlocked:false,view:"home",id:null,tb:null,re:null,cp:null,restore:null,pending:null,edit:null};render()},
+ addAthlete(e){e.preventDefault();const f=new FormData(e.target);const a={id:uid(),name:f.get("name").trim(),sport:f.get("sport").trim(),level:f.get("level").trim(),start:f.get("start")||today(),goals:[],presenting:"",consent:{recorded:false,coach:false,coachName:"",fields:{goals:true,concerns:false,readiness:true,support:true},date:"",note:""}};
+  if(!a.name)return;db.athletes.push(a);log("Created athlete record",a.id);persistStorage();A.go("athlete",a.id,"record");toast("Record created. Next: goals and sharing rules.")},
+ saveRecord(e){e.preventDefault();const a=ath(S.id),f=new FormData(e.target);a.name=f.get("name").trim();a.sport=f.get("sport").trim();a.level=f.get("level").trim();a.start=f.get("start");a.presenting=f.get("presenting");
+  a.goals=f.get("goals").split("\n").map(x=>x.trim()).filter(Boolean);log("Edited record",a.id);render();toast("Record saved")},
+ saveConsent(e){e.preventDefault();const a=ath(S.id),f=new FormData(e.target);
+  a.consent={recorded:true,coach:f.get("coach")==="yes",coachName:f.get("coachName").trim(),date:f.get("date")||today(),note:f.get("note").trim(),fields:{goals:!!f.get("f_goals"),concerns:!!f.get("f_concerns"),readiness:!!f.get("f_readiness"),support:!!f.get("f_support")}};
+  log("Updated sharing rules",a.id);render();toast("Sharing rules saved")},
+ draft(form){clearTimeout(draftT);draftT=setTimeout(()=>{const f=new FormData(form);const d={date:f.get("date"),mood:f.get("mood")||"",note:f.get("note"),nextStep:f.get("nextStep"),cue:f.get("cue"),due:f.get("due")};
+  if(d.note||d.nextStep||d.cue){db.drafts[S.id]={...d,ts:new Date().toISOString()}}else delete db.drafts[S.id];save();const m=$("dmsg");if(m)m.textContent=db.drafts[S.id]?"Draft saved on this device "+new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):""},400)},
+ discardDraft(){delete db.drafts[S.id];save();render();toast("Draft discarded")},
+ due(n){const i=document.querySelector('input[name=due]');if(i){i.value=addDays(today(),n);A.draft(i.form)}},
+ pickStep(t){const i=document.querySelector('input[name=nextStep]');if(i){i.value=t;i.focus();A.draft(i.form)}},
+ addSession(e){e.preventDefault();const f=new FormData(e.target);const s={id:uid(),athleteId:S.id,date:f.get("date")||today(),note:f.get("note"),mood:f.get("mood")?+f.get("mood"):null,nextStep:f.get("nextStep").trim(),cue:(f.get("cue")||"").trim(),due:f.get("due"),done:false};
+  if(s.nextStep&&!s.due){toast("Add a due date for the next step");e.target.querySelector('input[name=due]').focus();return}
+  db.sessions.push(s);delete db.drafts[S.id];log("Added session note",S.id);S.edit=null;render();toast(s.nextStep?"Session saved. Next step due "+fmtS(s.due)+".":"Session saved.")},
+ doneStep(id){const s=db.sessions.find(x=>x.id===id);undoable("Mark next step done",()=>{s.done=true;s.doneDate=today();log("Marked next step done",s.athleteId)},"Marked done: "+s.nextStep)},
+ delSession(id){const s=db.sessions.find(x=>x.id===id);undoable("Delete session note",()=>{db.sessions=db.sessions.filter(x=>x.id!==id);log("Deleted session note",s.athleteId)},"Session note deleted")},
+ addAssess(e){e.preventDefault();const f=new FormData(e.target);const sc=parseFloat(f.get("score"));if(isNaN(sc)){toast("Enter a numeric score.");return}
+  const inst=f.get("instrument").trim();const has=asmt(S.id).some(x=>x.instrument===inst);
+  db.assessments.push({id:uid(),athleteId:S.id,date:f.get("date")||today(),instrument:inst,score:sc,dir:f.get("dir"),baseline:f.get("baseline")==="on"||!has});
+  log("Added assessment score",S.id);render();toast("Score saved"+(has?"":" as baseline"))},
+ delAssess(id){const x=db.assessments.find(q=>q.id===id);undoable("Delete assessment score",()=>{db.assessments=db.assessments.filter(q=>q.id!==id);log("Deleted assessment score",x.athleteId)},"Score deleted")},
+ setBase(id){const x=db.assessments.find(q=>q.id===id);db.assessments.forEach(q=>{if(q.athleteId===x.athleteId&&q.instrument===x.instrument)q.baseline=false});x.baseline=true;log("Changed baseline",x.athleteId);render()},
+ jg(el,limit){const o=$("jg_"+el.name);if(o)o.innerHTML=jargonHTML(el.value,limit)},
+ previewShare(e){e.preventDefault();const f=new FormData(e.target);S.pending={concerns:f.get("concerns")||"",readiness:f.get("readiness")||"",support:f.get("support")||"",how:f.get("how")};S.edit="preview";render();window.scrollTo(0,0)},
+ editShare(){S.edit=null;render()},
+ confirmShare(){const a=ath(S.id),p=S.pending,cf=a.consent.fields;
+  const snap={goals:cf.goals?a.goals.slice():null,concerns:cf.concerns&&p.concerns?p.concerns:null,readiness:cf.readiness&&p.readiness?+p.readiness:null,support:cf.support&&p.support?p.support:null};
+  db.shares.unshift({id:uid(),athleteId:S.id,date:today(),to:a.consent.coachName||"Coach",snap,how:p.how});log("Coach summary shared ("+p.how+")",S.id);S.pending=null;S.edit="sheet:"+db.shares[0].id;render();toast("Summary logged as shared")},
+ openShare(id){S.edit="sheet:"+id;render()},
+ print(){window.print()},
+ /* ---- questionnaires */
+ /* ---- questionnaire layouts and results */
+ tbOpen(id){const tl=id?db.tools.find(x=>x.id===id):null;S.re=null;S.tb={id:id||null,name:tl?tl.name:"",note:tl?tl.note||"":"",factors:tl?tl.factors.map(x=>({...x})):[blankFactor(),blankFactor(),blankFactor()]};render();setTimeout(()=>{const i=$("tbn");i&&i.focus()},0)},
+ tbClose(){S.tb=null;render()},
+ tbSync(form){const fd=new FormData(form);S.tb.name=fd.get("tname")||"";S.tb.note=fd.get("tnote")||"";S.tb.factors=S.tb.factors.map((x,i)=>({name:fd.get("fn"+i)||"",level:fd.get("fl"+i)||"sub",type:fd.get("ft"+i)||"raw",dir:fd.get("fd"+i)||"higher"}))},
+ tbAdd(){A.tbSync($("tbform"));S.tb.factors.push(blankFactor());render();setTimeout(()=>{const i=document.querySelector(`input[name=fn${S.tb.factors.length-1}]`);i&&i.focus()},0)},
+ tbDel(i){A.tbSync($("tbform"));S.tb.factors.splice(i,1);if(!S.tb.factors.length)S.tb.factors.push(blankFactor());render()},
+ tbStarter(sel){const k=sel.value;if(!k)return;A.tbSync($("tbform"));const used=S.tb.factors.some(x=>x.name.trim());if(used&&!confirm("Replace the factors you have entered with this layout?")){sel.value="";return}
+  const [nm,fs]=STARTERS[k];if(!S.tb.name.trim())S.tb.name=nm;S.tb.factors=fs.map(([name,level,type,dir])=>({name,level,type,dir}));render()},
+ tbSave(e){e.preventDefault();A.tbSync(e.target);const name=S.tb.name.trim(),fs=S.tb.factors.filter(x=>x.name.trim()).map(x=>({...x,name:x.name.trim()}));
+  if(!name){toast("Give the questionnaire a name.");$("tbn").focus();return}if(!fs.length){toast("Add at least one factor.");return}
+  const names=fs.map(x=>x.name.toLowerCase());if(new Set(names).size!==names.length){toast("Two factors have the same name.");return}
+  let tl=S.tb.id&&db.tools.find(x=>x.id===S.tb.id);if(tl){tl.name=name;tl.note=S.tb.note.trim();tl.factors=fs}else{tl={id:uid(),name,note:S.tb.note.trim(),factors:fs};db.tools.push(tl)}
+  log((S.tb.id?"Edited":"Created")+" questionnaire layout: "+name);S.tb=null;S.re={toolId:tl.id};render();toast("Layout saved. You can now add "+name+" results.")},
+ tbDelete(){const tl=db.tools.find(x=>x.id===S.tb.id);if(!tl)return;undoable("Delete questionnaire layout",()=>{db.tools=db.tools.filter(x=>x.id!==tl.id);S.tb=null;log("Deleted questionnaire layout: "+tl.name)},"Layout deleted. Results already saved are kept.")},
+ reOpen(id){S.tb=null;S.re={toolId:id};render();setTimeout(()=>{const i=document.querySelector("#reform input[name^=v]");i&&i.focus()},0)},
+ reClose(){S.re=null;render()},
+ reHint(e){const el=e.target;if(!el.name)return;const m=el.name.match(/^[vt](\d+)$/);if(!m)return;const i=m[1],form=el.form;const v=form.querySelector(`input[name=v${i}]`).value,ty=form.querySelector(`select[name=t${i}]`).value,h=$("h"+i);if(h)h.innerHTML=v===""?"":scoreHint(ty,+v)},
+ saveResult(e){e.preventDefault();const tl=db.tools.find(x=>x.id===S.re.toolId),fd=new FormData(e.target),vals=[];
+  for(let i=0;i<tl.factors.length;i++){const raw=(fd.get("v"+i)||"").trim();if(raw==="")continue;const v=+raw,ty=fd.get("t"+i)||tl.factors[i].type,st=STYPES[ty];
+   if(isNaN(v)){toast(tl.factors[i].name+": enter a number.");return}
+   if(st.min!=null&&(v<st.min||v>st.max)){toast(tl.factors[i].name+": a "+st.l+" is normally between "+st.min+" and "+st.max+".");e.target.querySelector(`input[name=v${i}]`).focus();return}
+   vals.push({name:tl.factors[i].name,level:tl.factors[i].level,type:ty,dir:tl.factors[i].dir,value:v})}
+  if(!vals.length){toast("Enter at least one score.");return}
+  const date=fd.get("date")||today(),compId=fd.get("comp")||"",rid=uid();
+  db.results.push({id:rid,athleteId:S.id,toolId:tl.id,tool:tl.name,date,compId,note:(fd.get("note")||"").trim(),values:vals});
+  vals.forEach(x=>{const inst=instName(tl.name,x.name,x.type);const has=asmt(S.id).some(a=>a.instrument===inst);db.assessments.push({id:uid(),athleteId:S.id,date,instrument:inst,score:x.value,dir:x.dir,stype:x.type,baseline:!has,resultId:rid,compId})});
+  log(tl.name+" results added",S.id);S.re=null;render();toast(`${tl.name} saved. ${vals.length} score${vals.length===1?"":"s"} added to Progress.`)},
+ delResult(id){const r=db.results.find(x=>x.id===id);undoable("Delete "+r.tool+" results",()=>{db.results=db.results.filter(x=>x.id!==id);db.assessments=db.assessments.filter(x=>x.resultId!==id);log("Deleted "+r.tool+" results",r.athleteId)},r.tool+" results deleted")},
+ /* ---- competitions */
+ addComp(e){e.preventDefault();const f=new FormData(e.target);const c={id:uid(),athleteId:S.id,name:(f.get("cname")||"").trim(),date:f.get("cdate"),priority:f.get("prio")||"B",plan:null,review:null};
+  if(!c.name||!c.date){toast("Add a name and a date.");return}db.comps.push(c);log("Added competition",S.id);render();toast(c.name+" added, "+cdLabel(c.date)+".")},
+ compForm(id,mode){S.cp={id,mode};render();setTimeout(()=>{const el=document.querySelector("#cpform input:not([type=radio]),#cpform textarea");el&&el.focus()},0)},
+ closeCompForm(){S.cp=null;render()},
+ savePlan(e){e.preventDefault();const c=db.comps.find(x=>x.id===S.cp.id),f=new FormData(e.target);
+  c.plan={date:today(),focus:(f.get("focus")||"").trim(),routine:(f.get("routine")||"").trim(),ifs:[[f.get("if1"),f.get("then1")],[f.get("if2"),f.get("then2")]].filter(x=>(x[0]||"").trim()&&(x[1]||"").trim()).map(x=>({if:x[0].trim(),then:x[1].trim()})),readiness:f.get("ready")?+f.get("ready"):null};
+  log("Saved pre-competition plan",c.athleteId);S.cp=null;render();toast("Plan saved for "+c.name+".")},
+ saveReview(e){e.preventDefault();const c=db.comps.find(x=>x.id===S.cp.id),f=new FormData(e.target);
+  c.review={date:today(),rating:f.get("rating")?+f.get("rating"):null,well:(f.get("well")||"").trim(),adjust:(f.get("adjust")||"").trim()};
+  log("Saved post-competition review",c.athleteId);S.cp=null;render();toast("Review saved. It will be there when you plan the next one.")},
+ delComp(id){const c=db.comps.find(x=>x.id===id);undoable("Delete competition",()=>{db.comps=db.comps.filter(x=>x.id!==id);db.results.forEach(r=>{if(r.compId===id)r.compId=""});log("Deleted competition",c.athleteId)},c.name+" deleted")},
+ /* ---- backups */
+ async restorePick(inp){const fl=inp.files&&inp.files[0];if(!fl)return;try{const o=JSON.parse(await fl.text());if(o&&o.enc&&o.ct&&o.salt)S.restore={env:o,name:fl.name};else if(o&&Array.isArray(o.athletes))S.restore={plain:o,name:fl.name};else throw 0}catch(err){toast("That file is not an SPPS backup.");inp.value="";return}render()},
+ cancelRestore(){S.restore=null;render()},
+ async restoreGo(e){e.preventDefault();const Rs=S.restore;let obj=Rs.plain,key=null;
+  if(Rs.env){const btn=e.target.querySelector("button");btn.disabled=true;try{key=await deriveKey($("rp").value,Rs.env.salt);obj=await openEnv(Rs.env,key)}catch(err){btn.disabled=false;toast("Wrong passcode for this backup.");return}}
+  db=hydrate(obj);if(!VAULT&&key){VAULT=key;vaultSalt=Rs.env.salt;ENC=true}S.restore=null;log("Restored backup "+Rs.name);render();toast("Backup restored: "+db.athletes.length+" athlete record"+(db.athletes.length===1?"":"s")+".")},
+ async checkCurrent(){const c=$("cp"),v=c?c.value:"";try{await openEnv(readRaw(),await deriveKey(v,vaultSalt));return true}catch(err){toast("The current passcode is not correct.");return false}},
+ delAthlete(){const a=ath(S.id);const t=prompt("This permanently deletes "+a.name+" and everything recorded about them. Type the athlete's name to confirm.");if(t===null)return;if(t.trim()!==a.name.trim()){toast("Name did not match. Nothing deleted.");return}
+  db.sessions=db.sessions.filter(x=>x.athleteId!==a.id);db.assessments=db.assessments.filter(x=>x.athleteId!==a.id);db.shares=db.shares.filter(x=>x.athleteId!==a.id);db.comps=db.comps.filter(x=>x.athleteId!==a.id);db.results=db.results.filter(x=>x.athleteId!==a.id);db.assessments=db.assessments.filter(x=>x.athleteId!==a.id);delete db.drafts[a.id];db.athletes=db.athletes.filter(x=>x.id!==a.id);if(db.settings.lastAthlete===a.id)db.settings.lastAthlete="";log("Deleted athlete record: "+a.name);A.go("athletes");toast("Athlete record deleted")},
+ async exportAll(){db.settings.lastBackup=today();log(ENC?"Downloaded encrypted backup":"Downloaded unencrypted backup");await saveQ;const data=ENC?localStorage.getItem(KEY):JSON.stringify(db,null,2);
+  const blob=new Blob([data],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="spps-backup-"+(ENC?"encrypted-":"")+today()+".json";a.click();render();toast(ENC?"Encrypted backup downloaded. It opens only with your passcode.":"Backup downloaded. It is not encrypted; set a passcode to protect backups.")},
+ saveSettings(e){e.preventDefault();const f=new FormData(e.target);Object.assign(db.settings,{practitioner:f.get("practitioner").trim(),staleDays:+f.get("staleDays")||21,moodLow:+f.get("moodLow")||2,changePct:+f.get("changePct")||10,autoLock:+f.get("autoLock")||0 });A.setTheme(f.get("theme"),false);log("Changed settings");render();toast("Settings saved")},
+ setTheme(p,animate=true){try{localStorage.setItem(THEME_KEY,p)}catch(e){}db.settings.theme=p;save();applyTheme(animate);const s=document.querySelector("select[name=theme]");if(s)s.value=p},
+ async install(){if(!installEvt)return;installEvt.prompt();try{await installEvt.userChoice}catch(e){}installEvt=null;render()},
+ toggleTheme(){A.setTheme(resolvedTheme()==="dark"?"light":"dark")},
+ async setPass(e){e.preventDefault();const np=$("np").value,np2=$("np2").value;if(np.length<8){toast("Use at least 8 characters.");return}if(np!==np2){toast("The two passcodes do not match.");return}
+  if(ENC&&!(await A.checkCurrent()))return;const btn=e.target.querySelector("button");btn.disabled=true;
+  const first=!ENC;vaultSalt=rnd(16);VAULT=await deriveKey(np,vaultSalt);ENC=true;db.settings.passHash="";db.settings.passSalt="";S.unlocked=true;log(first?"Turned on encryption":"Changed passcode");await saveQ;render();
+  toast(first?"Encryption on. You will need this passcode to open your records.":"Passcode changed. Records re-encrypted.")},
+ async clearPass(){if(!(await A.checkCurrent()))return;if(!confirm("Turn off encryption? Your records will be stored readable in this browser."))return;
+  log("Turned off encryption");await saveQ;VAULT=null;ENC=false;vaultSalt="";S.unlocked=true;save();render();toast("Encryption off")},
+ async wipe(){if(prompt('Type DELETE to erase everything stored by this app on this device.')!=="DELETE")return;await saveQ;VAULT=null;ENC=false;vaultSalt="";localStorage.removeItem(KEY);db=blank();S={view:"home",id:null,tab:"overview",unlocked:true,edit:null,pending:null,cal:null,calDay:null,showAll:false,addOpen:false,tb:null,re:null,cp:null,restore:null};applyTheme();render()},
+ cal(n){const c=S.cal||{y:new Date().getFullYear(),m:new Date().getMonth()};let m=c.m+n,y=c.y;if(m<0){m=11;y--}if(m>11){m=0;y++}S.cal={y,m};S.calDay=null;render()},
+ calDay(d){S.calDay=S.calDay===d?null:d;render()},
+ showAll(){S.showAll=!S.showAll;render()},
+ toggleAdd(){S.addOpen=!S.addOpen;render();if(S.addOpen)setTimeout(()=>{const i=document.querySelector('input[name=name]');i&&i.focus()},0)},
+ search(v){const o=$("sr");if(!o)return;v=v.trim().toLowerCase();if(!v){o.innerHTML="";return}const r=db.athletes.filter(a=>(a.name+" "+a.sport+" "+a.level).toLowerCase().includes(v)).slice(0,6);
+  o.innerHTML=r.length?r.map(a=>`<button onclick="A.go('athlete','${a.id}')">${av(a.name)}<span><b>${esc(a.name)}</b><br><span class="mute small">${esc(a.sport)}</span></span></button>`).join(""):'<div class="mute small" style="padding:8px 10px">No athlete matches.</div>'},
+};
+/* ================= Views ================= */
+function shell(content){const v=S.view;const nb=(k,l,i)=>`<button class="nb ${v===k||(k==="athletes"&&v==="athlete")?"on":""}" onclick="A.go('${k}')" aria-label="${l}">${ic(i)}<span>${l}</span></button>`;
+ const p=db.settings.practitioner;
+ return `<div class="app"><nav class="side noprint" aria-label="Main"><a class="brand" href="#" onclick="A.go('home');return false" aria-label="SPPS home"><img src="${LOGO}" alt="SPPS – Sport Psychology Practitioner Suite"></a>${nb("home","Today","home")}${nb("athletes","Athletes","users")}${nb("privacy","Privacy & access","shield")}<div class="sp"></div>${nb("settings","Settings","gear")}${ENC?`<button class="nb lockb" onclick="A.lock()">${ic("lock")}<span>Lock</span></button>`:""}</nav>
+ <div class="main"><img class="mlogo noprint" src="${LOGO}" alt="SPPS"><div class="top noprint"><div class="search">${ic("search")}<input type="search" placeholder="Find an athlete…" aria-label="Find an athlete" oninput="A.search(this.value)" autocomplete="off"><div class="sr" id="sr"></div></div><div class="sp"></div>${themeBtn()}<div class="me"><div><b>${esc(p||"Practitioner")}</b><span>Stored on this device only</span></div>${av(p||"P")}</div></div>${content}</div></div>`}
+function vHome(){
+  const t=today();const rows=db.athletes.map(a=>({a,r:attention(a)}));
+  const need=rows.filter(x=>x.r.some(q=>q.lvl!=="info")).sort((x,y)=>score(y.r)-score(x.r));
+  const setup=rows.filter(x=>!x.r.some(q=>q.lvl!=="info")&&x.r.length);
+  const due=[];db.athletes.forEach(a=>openSteps(a.id).forEach(s=>{if(s.due&&days(t,s.due)<=7)due.push({a,s})}));due.sort((x,y)=>x.s.due.localeCompare(y.s.due));
+  const w0=ws(t),thisWeek=db.sessions.filter(s=>s.date>=w0&&s.date<addDays(w0,7));
+  const mon=t.slice(0,7),monthS=db.sessions.filter(s=>s.date.startsWith(mon)).length;
+  const urgent=need.filter(x=>x.r.some(q=>q.lvl==="bad")).length;
+  const hour=new Date().getHours(),greet=hour<12?"Good morning":hour<17?"Good afternoon":"Good evening";
+  if(!db.athletes.length){const steps=[["Add your name, shown on coach summaries",!!db.settings.practitioner,"A.go('settings')","Open Settings"],["Turn on encryption with a passcode",ENC,"A.go('settings')","Set a passcode"],["Add your first athlete",false,"A.go('athletes');A.toggleAdd()","Add athlete"],["Download your first backup",!!db.settings.lastBackup,"A.exportAll()","Back up"]];const done=steps.filter(x=>x[1]).length;
+   return `<h1>${greet}${db.settings.practitioner?", "+esc(db.settings.practitioner.split(" ")[0]):""}</h1><p class="sub">Welcome to SPPS. Everything you record stays private on this device.</p>
+   <div class="card" style="max-width:720px"><div class="hd"><h2>Get set up</h2><span class="sp"></span><span class="tag ${done?"ok":""}">${done} of ${steps.length} done</span></div><div class="meter"><i style="width:${Math.max(6,done/steps.length*100)}%"></i></div>
+   <ul class="ck" style="margin-top:6px">${steps.map(([l,ok,on,b],i)=>`<li class="${ok?"y":""}" style="justify-content:space-between;flex-wrap:wrap;gap:8px 12px;padding:10px 0;border-bottom:1px solid var(--line)"><span style="display:flex;gap:10px;align-items:center;flex:1 1 200px"><i>${ok?"✓":i+1}</i>${l}</span>${ok?'<span class="small mute">Done</span>':`<button class="b sm ${i===steps.findIndex(s=>!s[1])?"":"sec"}" onclick="${on}">${b}</button>`}</li>`).join("")}</ul>
+   <p class="small mute" style="margin:12px 0 0">Records never leave this device unless you download a backup. Use the same browser each time, and keep backups somewhere safe.</p></div>`}
+  /* stat cards */
+  const ill={a:'<circle cx="40" cy="36" r="18"/><path d="M8 92c4-22 16-32 32-32s28 10 32 32z"/>',b:'<path d="M20 90V12h52l-10 18 10 18H20z"/>',c:'<rect x="10" y="18" width="76" height="70" rx="10"/><rect x="10" y="18" width="76" height="20"/>',d:'<path d="M48 8l10 26h28L64 50l8 28-24-16-24 16 8-28L10 34h28z"/>'};
+  const st=(cls,k,v,link,on,svg)=>`<button class="stat ${cls}" onclick="${on}"><div class="k">${k}</div><div class="v">${v}</div><span class="lk">${link}</span><svg class="ill" viewBox="0 0 96 96" fill="currentColor">${svg}</svg></button>`;
+  /* weekly review on Mondays */
+  const isMon=new Date().getDay()===1;const notSeen14=db.athletes.filter(a=>{const l=lastSession(a.id);return !l||days(l.date,t)>=14}).length;
+  /* continue where you left off */
+  const drafts=Object.keys(db.drafts).map(id=>({a:ath(id),d:db.drafts[id]})).filter(x=>x.a);
+  const la=ath(db.settings.lastAthlete);
+  /* weekday bars */
+  const wd=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],wc=wd.map((_,i)=>thisWeek.filter(s=>s.date===addDays(w0,i)).length),wmax=Math.max(3,...wc);
+  const grad=["#4fd0cb,#29ABA7","#f6a8bb,#EB829C","#e9c463,#D3A32D","#2fa58a,#177D69","#3f9bd0,#1673A3","#f6a8bb,#EB829C","#4fd0cb,#29ABA7"];
+  const shown=S.showAll?need:need.slice(0,5);
+  const sh=[["Coach summary allowed",db.athletes.filter(a=>a.consent&&a.consent.recorded&&a.consent.coach).length,"var(--g)"],["Not shared",db.athletes.filter(a=>a.consent&&a.consent.recorded&&!a.consent.coach).length,"var(--bl)"],["Not recorded",db.athletes.filter(a=>!a.consent||!a.consent.recorded).length,"var(--pk)"]];
+  const comp=db.athletes.map(complete);const stepNames=comp[0].st.map(x=>x[0]).slice(1);
+  const radar=db.comps.filter(c=>c.date>=t&&days(t,c.date)<=21&&ath(c.athleteId)).sort((x,y)=>x.date.localeCompare(y.date));const comp7=radar.filter(c=>days(t,c.date)<=7).length;
+  const lb=db.settings.lastBackup,lbAge=lb?days(lb,t):null;
+  return `<h1>${greet}${db.settings.practitioner?", "+esc(db.settings.practitioner.split(" ")[0]):""}</h1><p class="sub">${fmtS(t)} · ${db.athletes.length} athlete record${db.athletes.length===1?"":"s"} · stored privately on this device</p>
+  <div class="dash"><div class="stack">
+  ${isMon?`<div class="card" style="border-color:var(--acc)"><div class="hd"><h2>New week: quick review</h2></div><p class="mute">${notSeen14} athlete${notSeen14===1?"":"s"} not seen in 14 days or more · ${due.length} next step${due.length===1?"":"s"} due within a week · ${comp7} competition${comp7===1?"":"s"} in the next 7 days · ${urgent} urgent flag${urgent===1?"":"s"}.</p></div>`:""}
+  <div class="stats">${st("s1","Active athletes",db.athletes.length,"View all athletes","A.go('athletes')",ill.a)}${st("s2","Need attention",need.length,urgent?urgent+" urgent":"See list below","document.getElementById('needs').scrollIntoView({behavior:'smooth'})",ill.b)}${st("s3","Due within 7 days",due.length,"See what is due","document.getElementById('dues').scrollIntoView({behavior:'smooth'})",ill.c)}${st("s4","Sessions this month",monthS,thisWeek.length+" this week","void 0",ill.d)}</div>
+  <div class="g2"><div class="card"><div class="hd"><h2>Activity</h2><span class="sp"></span><span class="tag">Last 12 weeks</span></div><div class="chart">${lineChart()}</div><div class="legend"><span><i></i>Sessions</span><span><i class="d"></i>Next steps agreed</span></div></div>
+  ${calCard()}</div>
+  <div class="g2b"><div class="card"><div class="hd"><h2>Sessions this week</h2></div><div class="bars">${wd.map((d,i)=>`<div class="bar"><div class="tr">${wc[i]?`<div class="fl" style="height:${wc[i]/wmax*100}%;background:linear-gradient(${grad[i]})"></div>`:""}${wc[i]&&wc[i]===Math.max(...wc)?`<span class="tip">${wc[i]}</span>`:""}</div><span>${d}</span></div>`).join("")}</div></div>
+  <div class="card" id="needs"><div class="hd"><h2>Needs attention (${need.length})</h2></div>
+   ${need.length?`<div class="list">${shown.map((x,i)=>{const bad=x.r.some(q=>q.lvl==="bad");return `<div class="it ${i===0&&bad?"hot":""}">${av(x.a.name)}<div class="tx"><b>${esc(x.a.name)}</b><span class="mute small">${esc(x.a.sport)}</span><div>${x.r.filter(q=>q.lvl!=="info").map(q=>`<span class="tag ${q.lvl==="bad"?"bad":"warn"}">${q.lvl==="bad"?"Urgent · ":"Watch · "}${esc(q.txt)}</span>`).join("")}</div></div><button class="go" onclick="A.go('athlete','${x.a.id}')" aria-label="Open ${esc(x.a.name)}">${ic("arrow")}</button></div>`}).join("")}</div>${need.length>5?`<button class="b sec sm" onclick="A.showAll()">${S.showAll?"Show top 5":"Show all "+need.length}</button>`:""}`
+   :`<div class="caught">${ic("check",'style="color:var(--ok)"')}<div><b>All caught up.</b><p class="mute small" style="margin:0">Nobody flagged. Flags come from overdue next steps, long gaps, low mood ratings and scores worse than baseline.</p></div></div>`}
+   ${setup.length?`<h3>Record setup <span class="mute small">(not alerts)</span></h3>${setup.map(x=>`<span class="tag">${esc(x.a.name)}: ${x.r.map(q=>esc(q.txt)).join(" · ")}</span>`).join("")}`:""}</div></div>
+  <div class="card" id="dues"><div class="hd"><h2>Next steps due within 7 days or overdue (${due.length})</h2></div>
+   ${due.length?`<div class="tw"><table class="duet"><tr class="thr"><th>Athlete</th><th>Next step</th><th>When / where</th><th>Due</th><th></th></tr>${due.map(x=>`<tr><td><div class="row">${av(x.a.name)}<a href="#" onclick="A.go('athlete','${x.a.id}');return false">${esc(x.a.name)}</a></div></td><td>${esc(x.s.nextStep)}${x.s.cue?`<div class="cuein small mute">when ${esc(x.s.cue)}</div>`:""}</td><td class="mute cuec">${esc(x.s.cue||"–")}</td><td><span class="tag ${x.s.due<t?"bad":"warn"}">${x.s.due<t?"Overdue · ":""}${fmtS(x.s.due)}</span></td><td><button class="b sm sec" onclick="A.doneStep('${x.s.id}')">Mark done</button></td></tr>`).join("")}</table></div>`:'<div class="empty">Nothing due this week.</div>'}</div>
+  </div>
+  <aside class="rp stack">
+   <div class="card"><div class="hd"><h2>Competition radar</h2><span class="sp"></span><span class="tag">Next 21 days</span></div>${radar.length?`<div class="list">${radar.map(c=>{const a=ath(c.athleteId),dd=days(t,c.date);return `<div class="it">${av(a.name)}<div class="tx"><b>${esc(c.name)}</b><span class="mute small">${esc(a.name)} · ${fmtS(c.date)}</span><div><span class="pri sm p${c.priority}" title="Priority ${c.priority}">${c.priority}</span><span class="tag ${dd<=7?"warn":""}">${cdLabel(c.date)}</span>${c.plan?'<span class="tag ok">Plan ready</span>':`<span class="tag ${dd<=7?(c.priority==="A"?"bad":"warn"):""}">No plan yet</span>`}</div></div><button class="go" onclick="A.go('athlete','${a.id}','comps')" aria-label="Open competitions for ${esc(a.name)}">${ic("arrow")}</button></div>`}).join("")}</div>`:`<div class="empty small">No competitions in the next three weeks. Add them from an athlete's Competitions tab.</div>`}</div>
+   ${drafts.length||la?`<div class="card"><div class="hd"><h2>Continue where you left off</h2></div><div class="list">${drafts.map(x=>`<div class="it">${av(x.a.name)}<div class="tx"><b>${esc(x.a.name)}</b><span class="mute small">Unsaved session draft</span></div><button class="go" onclick="A.go('athlete','${x.a.id}','sessions')" aria-label="Resume draft for ${esc(x.a.name)}">${ic("arrow")}</button></div>`).join("")}${la&&!drafts.some(x=>x.a.id===la.id)?`<div class="it">${av(la.name)}<div class="tx"><b>${esc(la.name)}</b><span class="mute small">Last opened</span></div><button class="go" onclick="A.go('athlete','${la.id}')" aria-label="Open ${esc(la.name)}">${ic("arrow")}</button></div>`:""}</div></div>`:""}
+   <div class="card"><div class="hd"><h2>Sharing status</h2></div><div class="row" style="flex-wrap:nowrap;gap:16px">${donut(sh)}<div class="small">${sh.map(([l,v,c])=>`<div style="margin:6px 0"><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${c};margin-right:6px"></i>${l}: <b>${v}</b></div>`).join("")}</div></div>
+   <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:8px"><div class="kv"><span>Session notes</span><b>${db.sessions.length}</b></div><div class="kv"><span>Assessment scores</span><b>${db.assessments.length}</b></div><div class="kv"><span>Summaries shared</span><b>${db.shares.length}</b></div><div class="kv"><span>Open next steps</span><b>${db.sessions.filter(s=>s.nextStep&&!s.done).length}</b></div></div></div>
+   <div class="card"><div class="hd"><h2>Data safety</h2></div><div class="kv"><span>Encryption</span>${ENC?'<span class="tag ok">On</span>':'<span class="tag warn">Off</span>'}</div><div class="kv"><span>Last backup</span>${lb?`<span class="tag ${lbAge>30?"warn":"ok"}">${lbAge===0?"Today":lbAge+" day"+(lbAge===1?"":"s")+" ago"}</span>`:'<span class="tag warn">Never</span>'}</div><div class="row" style="margin-top:10px">${ENC?"":`<button class="b sm" onclick="A.go('settings')">Turn on encryption</button>`}<button class="b sm ${ENC?"":"sec"}" onclick="A.exportAll()">Back up now</button></div></div>
+   <div class="card"><div class="hd"><h2>Caseload record completeness</h2></div>${stepNames.map((n,i)=>{const v=Math.round(comp.filter(c=>c.st[i+1][1]).length/comp.length*100);return `<div class="small">${n}<span style="float:right" class="mute">${v}%</span></div><div class="meter"><i style="width:${v}%"></i></div>`}).join("")}</div>
+  </aside></div>`;
+}
+function calCard(){const now=new Date();const c=S.cal||{y:now.getFullYear(),m:now.getMonth()};const first=new Date(c.y,c.m,1);const start=new Date(first);start.setDate(1-((first.getDay()+6)%7));const t=today();
+  const sd=new Set(db.sessions.map(s=>s.date)),dd=new Set(db.sessions.filter(s=>s.nextStep&&!s.done&&s.due).map(s=>s.due)),cpd=new Set(db.comps.map(c=>c.date));let cells="";
+  for(let i=0;i<42;i++){const x=new Date(start);x.setDate(start.getDate()+i);const d=iso(x);cells+=`<button class="${x.getMonth()!==c.m?"out ":""}${sd.has(d)?"ss ":""}${cpd.has(d)?"cp ":""}${dd.has(d)?"du ":""}${d===t?"td ":""}${S.calDay===d?"sel":""}" onclick="A.calDay('${d}')" aria-label="${fmt(d)}${sd.has(d)?", session":""}${dd.has(d)?", step due":""}${cpd.has(d)?", competition":""}">${x.getDate()}</button>`}
+  let det="";if(S.calDay){const ss=db.sessions.filter(s=>s.date===S.calDay),du=db.sessions.filter(s=>s.due===S.calDay&&s.nextStep&&!s.done),cc=db.comps.filter(c=>c.date===S.calDay&&ath(c.athleteId));det=`<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:8px" class="small"><b>${fmtS(S.calDay)}</b>${ss.map(s=>`<div>Session · <a href="#" onclick="A.go('athlete','${s.athleteId}','sessions');return false">${esc((ath(s.athleteId)||{}).name)}</a></div>`).join("")}${du.map(s=>`<div>Due · ${esc((ath(s.athleteId)||{}).name)}: ${esc(s.nextStep)}</div>`).join("")}${cc.map(c=>`<div>Competition · <a href="#" onclick="A.go('athlete','${c.athleteId}','comps');return false">${esc(ath(c.athleteId).name)}: ${esc(c.name)}</a></div>`).join("")}${!ss.length&&!du.length&&!cc.length?'<div class="mute">Nothing on this day.</div>':""}</div>`}
+  return `<div class="card"><div class="hd" style="flex-wrap:nowrap"><h2>Calendar</h2><span class="sp"></span><button class="b sec sm" style="padding:0;width:34px" onclick="A.cal(-1)" aria-label="Previous month">‹</button><span class="small" style="min-width:72px;text-align:center;white-space:nowrap">${first.toLocaleDateString(undefined,{month:"short",year:"numeric"})}</span><button class="b sec sm" style="padding:0;width:34px" onclick="A.cal(1)" aria-label="Next month">›</button></div>
+  <div class="cal">${["M","T","W","T","F","S","S"].map(d=>`<div class="dw">${d}</div>`).join("")}${cells}</div><div class="legend" style="margin-top:8px"><span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--pu);margin-right:6px"></span>Session</span><span><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--acc);margin-right:6px;vertical-align:-2px"></span>Step due</span><span><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:rgba(235,130,156,.55);margin-right:6px;vertical-align:-2px"></span>Competition</span></div>${det}</div>`}
+function vAthletes(){
+  return `<div class="hd"><div><h1>Athletes</h1><p class="sub" style="margin:0">One private record per athlete.</p></div><span class="sp"></span><button class="b" onclick="A.toggleAdd()">${S.addOpen?"Close":"+ Add athlete"}</button></div>
+  ${S.addOpen?`<div class="card" style="margin:14px 0"><h2>Add athlete</h2><form onsubmit="A.addAthlete(event)"><div class="f2"><div><label class="l">Name or code</label><input class="i" name="name" required></div><div><label class="l">Sport</label><input class="i" name="sport"></div><div><label class="l">Level</label><input class="i" name="level" placeholder="e.g. state, academy"></div><div><label class="l">Start date</label><input class="i" type="date" name="start" value="${today()}"></div></div><p style="margin-top:14px"><button class="b">Create record</button></p></form></div>`:""}
+  <div class="card" style="margin-top:14px">${db.athletes.length?`<div class="list">${db.athletes.map(a=>{const c=complete(a);const r=attention(a);const bad=r.some(q=>q.lvl==="bad");return `<div class="it">${av(a.name)}<div class="tx"><b>${esc(a.name)}</b><span class="mute small">${esc(a.sport)}${a.level?" · "+esc(a.level):""} · ${sess(a.id).length} session${sess(a.id).length===1?"":"s"}</span><div>${a.consent&&a.consent.recorded?(a.consent.coach?'<span class="tag ok">Coach summary allowed</span>':'<span class="tag">Not shared</span>'):'<span class="tag warn">Sharing not recorded</span>'}${bad?'<span class="tag bad">Urgent flag</span>':""}</div></div>${ring(c.pct,46)}<button class="go" onclick="A.go('athlete','${a.id}')" aria-label="Open ${esc(a.name)}">${ic("arrow")}</button></div>`}).join("")}</div>`:'<div class="empty">No athletes yet.</div>'}</div>`;
+}
+function vAthlete(){
+  const a=ath(S.id);if(!a){return vAthletes()}
+  const tabs=[["overview","Overview"],["sessions","Sessions"],["comps","Competitions"],["assess","Assessments"],["progress","Progress"],["summary","Coach summary"],["record","Record & sharing rules"]];
+  const body=S.tab==="overview"?tOverview(a):S.tab==="sessions"?tSessions(a):S.tab==="comps"?tComps(a):S.tab==="assess"?tAssess(a):S.tab==="progress"?tProgress(a):S.tab==="summary"?tSummary(a):tRecord(a);
+  const c=complete(a);
+  return `<div class="noprint"><a href="#" onclick="A.go('athletes');return false" class="small mute">← All athletes</a></div>
+  <div class="card noprint" style="margin-top:10px"><div class="head">${av(a.name,1)}<div class="tx"><h1 style="margin:0">${esc(a.name)}</h1><p class="mute" style="margin:0">${esc(a.sport)}${a.level?" · "+esc(a.level):""} · started ${fmt(a.start)}</p></div><div class="hc">${ring(c.pct,64)}<div class="small"><b>Record ${c.pct}% complete</b><br><span class="mute">${c.st.filter(x=>!x[1]).map(x=>x[0]).slice(0,2).join(", ")||"All setup steps done"}</span></div></div></div></div>
+  <div class="ptabs noprint" role="tablist">${tabs.map(t=>`<button role="tab" aria-selected="${S.tab===t[0]}" class="${S.tab===t[0]?"on":""}" onclick="A.tab('${t[0]}')">${t[1]}</button>`).join("")}</div>${body}`;
+}
+function tOverview(a){
+  const l=lastSession(a.id),ops=openSteps(a.id),att=attention(a),ser=seriesBy(a.id),c=complete(a),t=today();
+  const top=att.find(x=>x.lvl==="bad")||att.find(x=>x.lvl==="warn");const nc=comps(a.id).find(x=>x.date>=t);
+  return `<div class="dash"><div class="stack">
+  <div class="card"><div class="hd"><h2>Last session</h2><span class="sp"></span><button class="b sm" onclick="A.tab('sessions')">+ New session</button></div>${l?`<p><b>${fmt(l.date)}</b>${l.mood?` · mood ${l.mood}/5`:""}</p><p>${esc(l.note)||'<span class="mute">No note.</span>'}</p>`:'<div class="empty">No session recorded.</div>'}
+   <h3>Open next steps</h3>${ops.length?ops.map(s=>`<div class="item"><b>${esc(s.nextStep)}</b>${s.cue?`<div class="small mute">When ${esc(s.cue)} → ${esc(s.nextStep.charAt(0).toLowerCase()+s.nextStep.slice(1))}</div>`:""}<div class="row" style="margin-top:6px"><span class="tag ${s.due<t?"bad":""}">${s.due<t?"Overdue · ":"Due "}${fmt(s.due)}</span><button class="b sm sec" onclick="A.doneStep('${s.id}')">Mark done</button></div></div>`).join(""):'<span class="mute">None.</span>'}</div>
+  <div class="card"><div class="hd"><h2>Change from baseline</h2></div>${Object.keys(ser).length?Object.entries(ser).map(([n,li])=>{const ch=change(li);return `<div class="item"><b>${esc(n)}</b><br>${ch?`${ch.base.score} → ${ch.last.score} <span class="tag ${ch.verdict==="improved"?"ok":ch.verdict==="worse"?"bad":""}">${ch.verdict}</span> <span class="small mute">${dirTxt(li[li.length-1].dir)} · ${ch.n} scores${ch.n<3?" · provisional":""}</span>`:'<span class="mute">Baseline only; add a later score to see change.</span>'}</div>`}).join(""):'<div class="empty">No assessment scores yet.</div>'}</div>
+  </div><aside class="rp stack">
+  ${top?`<div class="flagcard ${top.lvl}"><div class="small" style="opacity:.85">${top.lvl==="bad"?"Urgent flag":"Watch"}</div><b style="font-size:16px">${esc(top.txt)}</b><p class="small" style="margin:6px 0 0;opacity:.9">${att.filter(x=>x.lvl!=="info").length} flag${att.filter(x=>x.lvl!=="info").length===1?"":"s"} in total. A prompt for your judgment, not a diagnosis.</p></div>`:`<div class="flagcard"><b>No flags</b><p class="small" style="margin:4px 0 0">Nothing needs action for this athlete right now.</p></div>`}
+  ${nc?`<div class="card"><div class="hd"><h2>Next competition</h2></div><div class="row" style="flex-wrap:nowrap"><span class="pri p${nc.priority}">${nc.priority}</span><div style="flex:1"><b>${esc(nc.name)}</b><div class="small mute">${fmtS(nc.date)} · ${cdLabel(nc.date)}</div></div></div><div style="margin-top:10px">${nc.plan?`<span class="tag ok">Plan ready${nc.plan.readiness?" · readiness "+nc.plan.readiness+"/5":""}</span>`:'<span class="tag warn">No pre-competition plan yet</span>'}</div><button class="b sm ${nc.plan?"sec":""}" style="margin-top:10px" onclick="A.tab('comps')">${nc.plan?"View plan":"Make the plan"}</button></div>`:""}
+  <div class="card"><div class="hd"><h2>Record setup</h2></div><ul class="ck">${c.st.map(([n,ok])=>`<li class="${ok?"y":""}"><i>${ok?"✓":""}</i>${n}</li>`).join("")}</ul>${c.pct<100?`<button class="b sec sm" style="margin-top:8px" onclick="A.tab('${!(a.goals||[]).length||!(a.consent&&a.consent.recorded)?"record":!asmt(a.id).some(x=>x.baseline)?"assess":"sessions"}')">Do the next step</button>`:""}</div>
+  ${att.filter(x=>x.lvl!=="info").length>1?`<div class="card"><h2>All flags</h2>${att.filter(x=>x.lvl!=="info").map(x=>`<span class="tag ${x.lvl==="bad"?"bad":"warn"}">${esc(x.txt)}</span>`).join("")}</div>`:""}
+  </aside></div>`;
+}
+function tSessions(a){
+  const list=sess(a.id).slice().reverse(),d=db.drafts[a.id]||{};
+  const recent=[...new Set(db.sessions.filter(s=>s.nextStep).sort((x,y)=>y.date.localeCompare(x.date)).map(s=>s.nextStep))].slice(0,4);
+  const moods=[["","Not rated"],["1","1 · Very low"],["2","2 · Low"],["3","3 · OK"],["4","4 · Good"],["5","5 · Very good"]];
+  return `<div class="card"><div class="hd"><h2>New session note</h2><span class="sp"></span><span class="small mute" id="dmsg">${d.ts?"Draft restored from "+new Date(d.ts).toLocaleString([], {day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):""}</span>${d.ts?'<button class="b sm sec" type="button" onclick="A.discardDraft()">Discard draft</button>':""}</div>
+  <form onsubmit="A.addSession(event)" oninput="A.draft(this)" onchange="A.draft(this)">
+  <fieldset><legend>1 · Session</legend><div class="f2"><div><label class="l" for="sdate">Date</label><input class="i" id="sdate" type="date" name="date" value="${esc(d.date||today())}"></div></div>
+   <label class="l">Mood rating today</label><div class="chips" role="radiogroup" aria-label="Mood rating">${moods.map(([v,l])=>`<label><input type="radio" name="mood" value="${v}" ${String(d.mood||"")===v?"checked":""}><span>${l}</span></label>`).join("")}</div></fieldset>
+  <fieldset><legend>2 · Note (private; never goes into the coach summary)</legend><textarea class="i" name="note" aria-label="Session note">${esc(d.note||"")}</textarea></fieldset>
+  <fieldset><legend>3 · Next step (optional)</legend><div class="f2"><div><label class="l" for="ns">What was agreed?</label><input class="i" id="ns" name="nextStep" value="${esc(d.nextStep||"")}" placeholder="e.g. Rehearse pre-event plan"></div><div><label class="l" for="cue">When / where will they do it?</label><input class="i" id="cue" name="cue" value="${esc(d.cue||"")}" placeholder="e.g. in the call room before each heat"></div></div>
+   ${recent.length?`<div class="chips" style="margin-top:8px"><span class="small mute" style="align-self:center">Recent:</span>${recent.map(r=>`<button type="button" class="b sm sec" onclick="A.pickStep(this.dataset.t)" data-t="${esc(r)}">${esc(r)}</button>`).join("")}</div>`:""}
+   <label class="l" for="due">Due date (needed if there is a next step)</label><div class="row"><input class="i" id="due" type="date" name="due" value="${esc(d.due||"")}" style="max-width:210px"><button type="button" class="b sm sec" onclick="A.due(3)">+3 days</button><button type="button" class="b sm sec" onclick="A.due(7)">+1 week</button><button type="button" class="b sm sec" onclick="A.due(14)">+2 weeks</button></div></fieldset>
+  <button class="b">Save session</button></form></div>
+  <div class="card" style="margin-top:16px"><h2>History (${list.length})</h2>${list.length?list.map(s=>`<div class="item"><div class="row"><b>${fmt(s.date)}</b>${s.mood?`<span class="tag">mood ${s.mood}/5</span>`:""}<span style="flex:1"></span><button class="b sm sec" onclick="A.delSession('${s.id}')">Delete</button></div><p style="margin:6px 0">${esc(s.note)||'<span class="mute">No note.</span>'}</p>${s.nextStep?`<span class="tag ${s.done?"ok":s.due<today()?"bad":""}">${s.done?"Done":"Next step"}: ${esc(s.nextStep)} · ${fmt(s.due)}</span>${s.cue?`<span class="small mute"> when ${esc(s.cue)}</span>`:""}${s.done?"":` <button class="b sm sec" onclick="A.doneStep('${s.id}')">Mark done</button>`}`:""}</div>`).join(""):'<div class="empty">No sessions yet.</div>'}</div>`;
+}
+function tAssess(a){
+  const list=asmt(a.id).slice().reverse();const insts=[...new Set(db.assessments.map(x=>x.instrument))];
+  return `${resultsCard(a)}
+  <div class="card"><div class="hd"><h2>Add another score</h2></div><form onsubmit="A.addAssess(event)"><div class="f2"><div><label class="l" for="ins">Measure</label><input class="i" id="ins" name="instrument" list="insts" required placeholder="e.g. Confidence (1-10)"><datalist id="insts">${insts.map(i=>`<option value="${esc(i)}">`).join("")}</datalist></div><div><label class="l" for="sc">Score</label><input class="i" id="sc" name="score" type="number" step="any" required></div><div><label class="l" for="dir">Better is…</label><select class="i" id="dir" name="dir"><option value="higher">Higher score</option><option value="lower">Lower score</option><option value="none">No better direction</option></select></div><div><label class="l" for="adate">Date</label><input class="i" id="adate" type="date" name="date" value="${today()}"></div></div>
+  <label class="small" style="display:flex;gap:8px;align-items:center;margin:12px 0"><input type="checkbox" name="baseline"> Mark as baseline (the first score for a measure is baseline automatically)</label><button class="b">Save score</button></form></div>
+  <div class="card" style="margin-top:16px"><h2>Scores (${list.length})</h2>${list.length?`<div class="tw"><table class="stk"><tr><th>Date</th><th>Measure</th><th>Score</th><th></th></tr>${list.map(x=>`<tr><td>${fmt(x.date)}</td><td>${esc(x.instrument)}</td><td>${x.score}</td><td><div class="row">${x.baseline?'<span class="tag ok">Baseline</span>':`<button class="b sm sec" onclick="A.setBase('${x.id}')">Set as baseline</button>`}<button class="b sm sec" onclick="A.delAssess('${x.id}')">Delete</button></div></td></tr>`).join("")}</table></div>`:'<div class="empty">No scores yet.</div>'}</div>`;
+}
+function tProgress(a){
+  const ser=seriesBy(a.id),moods=sess(a.id).filter(s=>s.mood).map(s=>({date:s.date,v:s.mood}));
+  const cards=Object.entries(ser).map(([n,li])=>{const c=change(li);const pts=li.map(x=>({date:x.date,v:x.score,base:x.baseline}));const lower=li[0].dir==="lower";
+   return `<div class="card"><div class="hd"><h2>${esc(n)}</h2>${c?`<span class="tag ${c.verdict==="improved"?"ok":c.verdict==="worse"?"bad":""}">${c.verdict}</span>`:""}</div>${spark(pts)}${c?`<p>${c.diff>=0?"Up":"Down"} <b>${STYPES[c.last.stype]&&STYPES[c.last.stype].step!=null?Math.round(Math.abs(c.diff)*100)/100+" "+STYPES[c.last.stype].s:Math.abs(c.pct).toFixed(0)+"%"}</b> from baseline (${c.base.score} → ${c.last.score}). ${li[0].dir==="none"?`This measure has no better direction on its own, so the change is <b>${c.verdict}</b>; read it with the athlete.`:`On this measure ${lower?"a lower":"a higher"} score is better, so this is <b>${c.verdict}</b>.`}</p><p class="small mute">Based on ${c.n} scores${c.n<3?"; with fewer than three, treat this as provisional":""}. ${stepTxt(c.last)} A score is a prompt for a conversation with the athlete, not a diagnosis.</p>`:'<p class="mute">Baseline only. Add a later score to see change.</p>'}</div>`}).join("");
+  return `<div class="g2" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">${cards}${moods.length?`<div class="card"><h2>Mood rating at sessions (1–5)</h2>${spark(moods,{min:1,max:5})}<p class="small mute">The athlete's own rating, as entered at each session.</p></div>`:""}</div>${!cards&&!moods.length?'<div class="empty">Nothing to chart yet. Add assessment scores or mood ratings.</div>':""}`;
+}
+function resultsCard(a){const t=today();
+  if(S.tb)return builderHTML();
+  if(S.re){const tl=db.tools.find(x=>x.id===S.re.toolId);if(tl)return entryHTML(a,tl)}
+  const mine=db.results.filter(x=>x.athleteId===a.id).sort((x,y)=>y.date.localeCompare(x.date));
+  const used=new Map();db.results.forEach(r=>used.set(r.toolId,(used.get(r.toolId)||0)+1));const tools=db.tools.slice().sort((x,y)=>(used.get(y.id)||0)-(used.get(x.id)||0));
+  return `<div class="card" style="margin-bottom:16px"><div class="hd"><h2>Questionnaire results</h2><span class="sp"></span><button class="b ${tools.length?"sec":""} sm" onclick="A.tbOpen()">+ New questionnaire layout</button></div>
+  <p class="small mute">Record the results of any standardised questionnaire you are licensed to use. Set up its layout once (name, total and sub-factors, and the kind of score you report), then add results for any athlete.</p>
+  ${tools.length?`<div class="tools">${tools.map(x=>`<span class="tl"><button onclick="A.reOpen('${x.id}')">+ ${esc(x.name)}</button><button onclick="A.tbOpen('${x.id}')" aria-label="Edit ${esc(x.name)} layout">Edit</button></span>`).join("")}</div>`:`<div class="empty small">No layouts yet. Create one for each questionnaire you use; it takes a minute and works for every athlete.</div>`}
+  ${mine.length?`<h3>Saved results (${mine.length})</h3>${mine.map(r=>{const c=db.comps.find(x=>x.id===r.compId);return `<div class="item"><div class="row"><b>${esc(r.tool)}</b><span class="mute small">${fmt(r.date)}${c?" · before "+esc(c.name):""}</span><span style="flex:1"></span><button class="b sm sec" onclick="A.delResult('${r.id}')">Delete</button></div><div style="margin-top:4px">${r.values.map(v=>`<span class="tag ${v.level==="primary"?"ok":""}">${esc(v.name)}: <b>${v.value}</b> ${STYPES[v.type].s}</span>`).join("")}</div>${r.note?`<div class="small mute" style="margin-top:4px">${esc(r.note)}</div>`:""}</div>`}).join("")}`:""}</div>`}
+function builderHTML(){const b=S.tb;const opt=(v,cur,l)=>`<option value="${v}" ${v===cur?"selected":""}>${l}</option>`;
+  const rows=b.factors.map((x,i)=>`<div class="frow"><input class="i" name="fn${i}" value="${esc(x.name)}" placeholder="${i===0?"e.g. Total score":"e.g. Worry"}" aria-label="Factor ${i+1} name">
+   <select class="i" name="fl${i}" aria-label="Factor ${i+1} level">${opt("primary",x.level,"Primary / total")}${opt("sub",x.level,"Sub-factor")}</select>
+   <select class="i" name="ft${i}" aria-label="Factor ${i+1} score type">${Object.entries(STYPES).map(([k,s])=>opt(k,x.type,s.l)).join("")}</select>
+   <select class="i" name="fd${i}" aria-label="Factor ${i+1} better direction">${opt("higher",x.dir,"Higher is better")}${opt("lower",x.dir,"Lower is better")}${opt("none",x.dir,"No better direction")}</select>
+   <button type="button" class="b sm sec x" onclick="A.tbDel(${i})" aria-label="Remove factor ${i+1}">✕</button></div>`).join("");
+  return `<div class="card" style="margin-bottom:16px;border-color:var(--acc)"><div class="hd"><h2>${b.id?"Edit questionnaire layout":"New questionnaire layout"}</h2><span class="sp"></span><button class="b sec sm" onclick="A.tbClose()">Cancel</button></div>
+  <form id="tbform" onsubmit="A.tbSave(event)" oninput="A.tbSync(this)" onchange="A.tbSync(this)">
+  <div class="f2"><div><label class="l" for="tbn">Questionnaire name</label><input class="i" id="tbn" name="tname" value="${esc(b.name)}" placeholder="e.g. ACSI-28, TOPS-3, your club's own form"></div>
+  <div><label class="l" for="tbs">Start from a common layout (factor names only)</label><select class="i" id="tbs" onchange="A.tbStarter(this)"><option value="">Choose…</option><option value="csai2">CSAI-2 · 3 subscales</option><option value="sms28">SMS-28 · 7 subscales</option><option value="sas2">SAS-2 · total + 3 subscales</option><option value="acsi28">ACSI-28 · total + 7 subscales</option></select></div></div>
+  <label class="l">Factors</label><div class="frh">Name · level · score type you report · which direction is better</div>${rows}
+  <button type="button" class="b sm sec" onclick="A.tbAdd()">+ Add factor</button>
+  <label class="l" for="tbo">Notes for yourself (optional)</label><input class="i" id="tbo" name="tnote" value="${esc(b.note)}" placeholder="e.g. Norms used, version, administration timing">
+  <div class="row" style="margin-top:14px"><button class="b">Save layout</button>${b.id?'<button type="button" class="b sec" onclick="A.tbDelete()">Delete layout</button>':""}</div></form>
+  <p class="small mute" style="margin:12px 0 0">Only names and score types are stored here, never questionnaire items. The layout is shared by all athletes; past results keep the names they were saved with.</p></div>`}
+function entryHTML(a,tl){const t=today(),near=comps(a.id).filter(c=>Math.abs(days(t,c.date))<=14);
+  const grp=(lvl,title)=>{const idx=tl.factors.map((x,i)=>i).filter(i=>tl.factors[i].level===lvl);if(!idx.length)return"";
+   return `<div class="rgrp"><div class="small mute" style="margin:6px 0 2px">${title}</div>${idx.map(i=>{const x=tl.factors[i];return `<div class="rrow"><div class="nm"><b>${esc(x.name)}</b><span class="small mute">${dirTxt(x.dir)}</span></div>
+    <div><input class="i" name="v${i}" type="number" step="any" inputmode="decimal" aria-label="${esc(x.name)} score"><div class="hint" id="h${i}"></div></div>
+    <select class="i" name="t${i}" aria-label="${esc(x.name)} score type">${Object.entries(STYPES).map(([k,s])=>`<option value="${k}" ${k===x.type?"selected":""}>${s.l}</option>`).join("")}</select></div>`}).join("")}</div>`};
+  return `<div class="card" style="margin-bottom:16px;border-color:var(--acc)"><div class="hd"><h2>Add ${esc(tl.name)} results</h2><span class="sp"></span><button class="b sec sm" onclick="A.tbOpen('${tl.id}')">Edit layout</button><button class="b sec sm" onclick="A.reClose()">Cancel</button></div>
+  ${tl.note?`<p class="small mute">${esc(tl.note)}</p>`:""}
+  <form id="reform" onsubmit="A.saveResult(event)" oninput="A.reHint(event)" onchange="A.reHint(event)" novalidate>
+  <div class="f2"><div><label class="l" for="rdate">Date completed</label><input class="i" id="rdate" type="date" name="date" value="${t}"></div>${near.length?`<div><label class="l" for="rcomp">Before or after a competition? (optional)</label><select class="i" id="rcomp" name="comp"><option value="">Not linked</option>${near.map(c=>`<option value="${c.id}">${esc(c.name)} · ${fmtS(c.date)}</option>`).join("")}</select></div>`:""}</div>
+  <p class="small mute" style="margin:12px 0 8px">Enter the scores from the questionnaire's own scoring or report. Leave a factor blank if it was not scored.</p>
+  ${grp("primary","Primary / total")}${grp("sub","Sub-factors")}
+  <label class="l" for="rnote">Administration note (optional, private)</label><input class="i" id="rnote" name="note" placeholder="e.g. Online version, norms for adult athletes">
+  <button class="b" style="margin-top:14px">Save results</button></form></div>`}
+function tComps(a){const t=today(),list=comps(a.id),up=list.filter(c=>c.date>=t),past=list.filter(c=>c.date<t).reverse();
+  const chips=(name,vals,cur)=>`<div class="chips">${vals.map(([v,l])=>`<label><input type="radio" name="${name}" value="${v}" ${String(cur??"")===String(v)?"checked":""}><span>${l}</span></label>`).join("")}</div>`;
+  const planForm=c=>{const p=c.plan||{ifs:[]};const f1=p.ifs[0]||{},f2=p.ifs[1]||{};return `<form id="cpform" class="cpf" onsubmit="A.savePlan(event)">
+   <label class="l" for="pf">Focus or cue word for this competition</label><input class="i" id="pf" name="focus" value="${esc(p.focus||"")}" placeholder="e.g. Smooth and strong">
+   <label class="l" for="pr">Pre-performance routine, in a few words</label><input class="i" id="pr" name="routine" value="${esc(p.routine||"")}" placeholder="e.g. Breath, cue word, set-up, go">
+   <label class="l">Plans for likely setbacks</label>
+   <div class="ifr"><span>If</span><input class="i" name="if1" value="${esc(f1.if||"")}" placeholder="e.g. I make an early mistake" aria-label="If, first plan"><span>then I will</span><input class="i" name="then1" value="${esc(f1.then||"")}" placeholder="e.g. take one breath and say my cue word" aria-label="Then, first plan"></div>
+   <div class="ifr"><span>If</span><input class="i" name="if2" value="${esc(f2.if||"")}" placeholder="e.g. the start is delayed" aria-label="If, second plan"><span>then I will</span><input class="i" name="then2" value="${esc(f2.then||"")}" placeholder="e.g. repeat my warm-up drills" aria-label="Then, second plan"></div>
+   <label class="l">Readiness to compete today (athlete's own rating)</label>${chips("ready",[[1,"1 · Not ready"],[2,"2"],[3,"3 · OK"],[4,"4"],[5,"5 · Fully ready"]],p.readiness)}
+   <div class="row" style="margin-top:14px"><button class="b">Save plan</button><button type="button" class="b sec" onclick="A.closeCompForm()">Cancel</button></div></form>`};
+  const reviewForm=c=>{const r=c.review||{};return `<form id="cpform" class="cpf" onsubmit="A.saveReview(event)">
+   <label class="l" for="rw">What went well? Start here.</label><textarea class="i" id="rw" name="well" style="min-height:70px">${esc(r.well||"")}</textarea>
+   <label class="l" for="ra">One thing to adjust next time</label><input class="i" id="ra" name="adjust" value="${esc(r.adjust||"")}">
+   <label class="l">Performance, athlete's own rating</label>${chips("rating",[[1,"1 · Poor"],[2,"2"],[3,"3 · As expected"],[4,"4"],[5,"5 · Best yet"]],r.rating)}
+   <div class="row" style="margin-top:14px"><button class="b">Save review</button><button type="button" class="b sec" onclick="A.closeCompForm()">Cancel</button></div></form>`};
+  const card=c=>{const fut=c.date>=t,dd=days(t,c.date),open=S.cp&&S.cp.id===c.id,linked=db.results.filter(x=>x.compId===c.id);
+   const plan=c.plan?`<div class="plan">${c.plan.focus?`<div><span class="mute">Focus:</span> ${esc(c.plan.focus)}</div>`:""}${c.plan.routine?`<div><span class="mute">Routine:</span> ${esc(c.plan.routine)}</div>`:""}${c.plan.ifs.length?`<ul class="ifl">${c.plan.ifs.map(x=>`<li><span class="mute">If</span> ${esc(x.if)} <span class="mute">→ then</span> ${esc(x.then)}</li>`).join("")}</ul>`:""}</div>`:"";
+   const status=fut?(c.plan?`<span class="tag ok">Plan ready${c.plan.readiness?" · readiness "+c.plan.readiness+"/5":""}</span>`:`<span class="tag ${dd<=7?(c.priority==="A"?"bad":"warn"):""}">No pre-competition plan yet</span>`):(c.review?`<span class="tag ok">Reviewed${c.review.rating?" · "+c.review.rating+"/5":""}</span>`:'<span class="tag">Review not done</span>');
+   const rev=!fut&&c.review?`<div class="plan">${c.review.well?`<div><span class="mute">Went well:</span> ${esc(c.review.well)}</div>`:""}${c.review.adjust?`<div><span class="mute">Adjust:</span> ${esc(c.review.adjust)}</div>`:""}</div>`:"";
+   return `<div class="comp"><div class="row" style="flex-wrap:nowrap"><span class="pri p${c.priority}" title="Priority ${c.priority}">${c.priority}</span><div style="flex:1"><b>${esc(c.name)}</b><div class="small mute">${fmtS(c.date)} · ${cdLabel(c.date)}</div></div></div>
+    <div style="margin-top:8px">${status}${linked.length?`<span class="tag">${linked.map(x=>esc(x.tool)).join(", ")} linked</span>`:""}</div>${plan}${rev}
+    ${open?(S.cp.mode==="plan"?planForm(c):reviewForm(c)):`<div class="row" style="margin-top:10px">${fut?`<button class="b sm ${c.plan?"sec":""}" onclick="A.compForm('${c.id}','plan')">${c.plan?"Edit plan":"Make the plan"}</button>`:`<button class="b sm ${c.review?"sec":""}" onclick="A.compForm('${c.id}','review')">${c.review?"Edit review":"Add review"}</button>`}<button class="b sm sec" onclick="A.delComp('${c.id}')">Delete</button></div>`}</div>`};
+  return `<div class="card" style="margin-bottom:16px"><div class="hd"><h2>Add a competition</h2></div><form onsubmit="A.addComp(event)"><div class="f2"><div><label class="l" for="cn">Event</label><input class="i" id="cn" name="cname" required placeholder="e.g. State championships"></div><div><label class="l" for="cdt">Date</label><input class="i" id="cdt" type="date" name="cdate" required value="${addDays(t,14)}"></div></div>
+   <label class="l">Priority</label>${chips("prio",[["A","A · main target"],["B","B · important"],["C","C · practice event"]],"B")}<p style="margin-top:14px"><button class="b">Add competition</button></p></form></div>
+  <div class="g2" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))"><div class="card"><h2>Coming up (${up.length})</h2>${up.length?up.map(card).join(""):'<div class="empty">No upcoming competitions.</div>'}</div>
+  <div class="card"><h2>Past (${past.length})</h2>${past.length?past.map(card).join(""):'<div class="empty">None yet.</div>'}</div></div>`}
+function restoreCard(){const Rs=S.restore;if(!Rs)return"";
+  return `<form class="card" style="margin-top:14px;border-color:var(--acc)" onsubmit="A.restoreGo(event)"><h3 style="margin-top:0">Restore ${esc(Rs.name)}?</h3>${Rs.plain?`<p>This backup holds ${Rs.plain.athletes.length} athlete record${Rs.plain.athletes.length===1?"":"s"} and ${(Rs.plain.sessions||[]).length} session notes.</p>`:"<p>This backup is encrypted. Enter the passcode that was in use when it was made.</p>"}
+  <p class="small" style="color:var(--warn)">Restoring replaces everything on this device now (${db.athletes.length} athlete records, ${db.sessions.length} session notes). Download a backup first if you may need the current data.</p>
+  ${Rs.env?'<input class="i" id="rp" type="password" autocomplete="off" aria-label="Backup passcode" style="max-width:300px">':""}<div class="row" style="margin-top:10px"><button class="b">Replace with this backup</button><button type="button" class="b sec" onclick="A.cancelRestore()">Cancel</button></div></form>`}
+function sheetHTML(a,n,date){return `<div class="sheet"><img class="sl" src="${LOGO}" alt="SPPS"><h1>Coach summary: ${esc(a.name)}</h1><p class="small">${esc(a.sport)} · prepared ${fmt(date)}${db.settings.practitioner?" by "+esc(db.settings.practitioner):""}</p>
+    ${n.goals&&n.goals.length?`<h3>Goals the athlete is working on</h3><ul>${n.goals.map(g=>`<li>${esc(g)}</li>`).join("")}</ul>`:""}
+    ${n.readiness?`<h3>Readiness to train or compete</h3><p><b>${n.readiness}/5</b> (practitioner's rating)</p>`:""}
+    ${n.concerns?`<h3>Specific concerns</h3><p>${esc(n.concerns).replace(/\n/g,"<br>")}</p>`:""}
+    ${n.support?`<h3>How to support or talk to the athlete</h3><p>${esc(n.support).replace(/\n/g,"<br>")}</p>`:""}
+    <div class="foot"><b>Shared with the athlete's consent.</b> Confidential; for the named coach only. Not for selection or playing-time decisions, and not to be passed on without the athlete's agreement. Session content and assessment scores are not included. If you are worried about an athlete's safety, contact the practitioner directly.</div></div>`}
+function tSummary(a){
+  const c=a.consent;
+  if(S.edit&&String(S.edit).startsWith("sheet:")){const sh=db.shares.find(x=>x.id===S.edit.slice(6));if(!sh)return"";
+    return `<div class="row noprint" style="margin-bottom:12px"><button class="b" onclick="A.print()">Print / save as PDF</button><button class="b sec" onclick="A.tab('summary')">Back</button></div>${sheetHTML(a,sh.snap,sh.date)}`}
+  if(S.edit==="preview"&&S.pending){const p=S.pending,cf=c.fields;const n={goals:cf.goals?a.goals:null,concerns:cf.concerns?p.concerns:null,readiness:cf.readiness&&p.readiness?+p.readiness:null,support:cf.support?p.support:null};const chk=jargonHTML((p.concerns||"")+" "+(p.support||""));
+    return `<div class="card noprint" style="margin-bottom:14px;border-color:var(--acc)"><div class="hd"><h2>Check before it is logged as shared</h2></div><p class="small mute">This is exactly what ${esc(c.coachName||"the coach")} will read, shared by: ${esc(p.how)}. Once logged, it stays in the share log.</p><div style="margin-bottom:12px">${chk}</div><div class="row"><button class="b" onclick="A.confirmShare()">Confirm and log as shared</button><button class="b sec" onclick="A.editShare()">Edit</button></div></div>${sheetHTML(a,n,today())}`}
+  const f=c&&c.fields||{};const shares=db.shares.filter(x=>x.athleteId===a.id);const p=S.pending||{};
+  if(!c||!c.recorded||!c.coach)return `<div class="card"><div class="banner">No coach summary can be made yet. Record the athlete's sharing rules first and choose "Yes, a one-page summary".</div><button class="b" onclick="A.tab('record')">Open sharing rules</button></div>`+shareHist(shares);
+  return `<div class="card"><div class="hd"><h2>One-page summary for ${esc(c.coachName||"the coach")}</h2></div>
+  <p class="small mute">Allowed fields: ${["goals","concerns","readiness","support"].filter(k=>f[k]).map(k=>`<span class="tag ok">${k}</span>`).join("")||"none"}. You write what the coach will read. Session notes and scores are never included.</p>
+  <form onsubmit="A.previewShare(event)">
+  ${f.goals?`<p class="small"><b>Goals</b> come from the athlete record: ${a.goals.length?a.goals.map(esc).join("; "):'<span class="mute">none entered. Add goals in Record.</span>'}</p>`:""}
+  ${f.readiness?`<label class="l" for="rd">Readiness to train or compete (1–5)</label><select class="i" id="rd" name="readiness" style="max-width:240px"><option value="">Leave out</option>${[1,2,3,4,5].map(n=>`<option ${String(p.readiness)===String(n)?"selected":""}>${n}</option>`).join("")}</select>`:""}
+  ${f.concerns?`<label class="l" for="cc">Specific concerns the coach should know</label><textarea class="i" id="cc" name="concerns" oninput="A.jg(this,80)">${esc(p.concerns||"")}</textarea><div class="jg" id="jg_concerns">${jargonHTML(p.concerns||"",80)}</div>`:""}
+  ${f.support?`<label class="l" for="sp">How the coach can support or talk to the athlete</label><textarea class="i" id="sp" name="support" oninput="A.jg(this,80)" placeholder="Plain and practical. Offer choices, give the reason, notice effort: e.g. 'Ask which cue she wants before the start; one cue only.'">${esc(p.support||"")}</textarea><div class="jg" id="jg_support">${jargonHTML(p.support||"",80)}</div>`:""}
+  <label class="l" for="how">How is it being shared?</label><select class="i" id="how" name="how" style="max-width:240px">${["Printed page","PDF","Told in conversation"].map(o=>`<option ${p.how===o?"selected":""}>${o}</option>`).join("")}</select>
+  <p style="margin-top:14px"><button class="b">Preview summary</button></p></form></div>`+shareHist(shares);
+}
+function shareHist(sh){return `<div class="card" style="margin-top:16px"><h2>Share log (${sh.length})</h2>${sh.length?sh.map(x=>`<div class="item row">${fmt(x.date)} · to ${esc(x.to)} · ${esc(x.how)}<span style="flex:1"></span><button class="b sm sec" onclick="A.openShare('${x.id}')">View</button></div>`).join(""):'<span class="mute">Nothing shared yet.</span>'}</div>`}
+function tRecord(a){
+  const c=a.consent||{fields:{}};const f=c.fields||{};
+  return `<div class="g2"><div class="card"><h2>Athlete record</h2><form onsubmit="A.saveRecord(event)"><div class="f2"><div><label class="l">Name or code</label><input class="i" name="name" value="${esc(a.name)}" required></div><div><label class="l">Sport</label><input class="i" name="sport" value="${esc(a.sport)}"></div><div><label class="l">Level</label><input class="i" name="level" value="${esc(a.level)}"></div><div><label class="l">Start date</label><input class="i" type="date" name="start" value="${esc(a.start)}"></div></div>
+  <label class="l">Why they came (private)</label><textarea class="i" name="presenting">${esc(a.presenting)}</textarea><label class="l">Goals, in the athlete's words (one per line)</label><textarea class="i" name="goals">${esc((a.goals||[]).join("\n"))}</textarea><p style="margin-top:12px"><button class="b">Save record</button></p></form></div>
+  <div class="card"><div class="hd"><h2>What may the coach see?</h2></div><form onsubmit="A.saveConsent(event)">
+  <label class="l">May a coach summary be shared?</label><select class="i" name="coach"><option value="no" ${c.coach?"":"selected"}>No, nothing is shared</option><option value="yes" ${c.coach?"selected":""}>Yes, a one-page summary</option></select>
+  <div class="f2"><div><label class="l">Coach's name</label><input class="i" name="coachName" value="${esc(c.coachName||"")}"></div><div><label class="l">Date the athlete agreed</label><input class="i" type="date" name="date" value="${esc(c.date||today())}"></div></div>
+  <label class="l">Fields the athlete has agreed to share</label><div class="chips"><label><input type="checkbox" name="f_goals" ${f.goals?"checked":""}><span>Goals</span></label><label><input type="checkbox" name="f_readiness" ${f.readiness?"checked":""}><span>Readiness</span></label><label><input type="checkbox" name="f_support" ${f.support?"checked":""}><span>How to support</span></label><label><input type="checkbox" name="f_concerns" ${f.concerns?"checked":""}><span>Specific concerns</span></label></div>
+  <label class="l">How consent was given (private note)</label><input class="i" name="note" value="${esc(c.note||"")}" placeholder="e.g. verbal in session, written form">
+  <p class="small mute" style="margin-top:10px">Sharing for safety reasons when an athlete may be at risk is your professional and legal decision, outside this app. Write it in your session note and record it in the share log.</p>
+  <button class="b">Save sharing rules</button></form></div></div>
+  <div class="card" style="margin-top:16px;border-color:var(--badbg)"><div class="hd"><h2>Delete this athlete</h2></div><p class="small mute">Permanently removes the record, sessions, scores, drafts and share log from this device. You will be asked to type the athlete's name.</p><button class="b dng" onclick="A.delAthlete()">Delete athlete…</button></div>`;
+}
+function vPrivacy(){
+  const n=k=>db[k].length;
+  return `<h1>Privacy &amp; access</h1><p class="sub">What is stored, where, and who can see it.</p>
+  <div class="card"><h2>Privacy card</h2><div class="tw"><table><tr><th>Question</th><th>Answer</th></tr>
+  <tr><td>Who can log in?</td><td>Only you. Athletes, coaches and others have no access.</td></tr>
+  <tr><td>Where is the data?</td><td>In this browser on this device only. Nothing is sent to a server by this file. The app makes no network requests with your data; fonts, logo and code are served from the app itself and kept for offline use.</td></tr>
+  <tr><td>What is stored?</td><td>${n("athletes")} athlete records, ${n("sessions")} session notes, ${n("assessments")} scores, ${n("shares")} shared summaries, ${Object.keys(db.drafts).length} unsaved drafts.</td></tr>
+  <tr><td>What can a coach receive?</td><td>Only the fields the athlete agreed to, on a one-page summary you write and preview. Session notes and scores are never included.</td></tr>
+  <tr><td>Encryption</td><td>${ENC?"On. Every record is encrypted with AES-256-GCM using a key made from your passcode (PBKDF2-SHA-256, 600,000 rounds). The key is held in memory only while the app is unlocked; locking clears it.":'Off. Records are stored readable in this browser. <a href="#" onclick="A.go(\'settings\');return false">Set a passcode</a> to encrypt them.'}</td></tr>
+  <tr><td>Lock</td><td>${ENC?`Passcode on${db.settings.autoLock?` · locks itself after ${db.settings.autoLock} min idle`:""}. If the passcode is forgotten, records cannot be recovered by anyone.`:"No passcode."}</td></tr>
+  <tr><td>Browser storage</td><td>${S.persisted?"Protected: this browser has agreed not to clear SPPS data on its own.":"Not yet protected. The browser may clear site data when the device is low on space. Installing SPPS (Settings) usually fixes this; keep regular backups either way."}</td></tr>
+  <tr><td>Questionnaire results</td><td>Only the scores you enter are stored, never questionnaire items. They stay in this record and are never included in a coach summary.</td></tr></table></div></div>
+  <div class="card" style="margin-top:16px"><h2>Backups</h2><p class="small mute">${ENC?"Backups are encrypted with your current passcode and open only with it.":"Backups are not encrypted until you set a passcode."} Clearing browser data erases everything stored here, so keep a recent backup. Last backup: <b style="color:var(--ink)">${db.settings.lastBackup?fmt(db.settings.lastBackup):"never"}</b>.</p>
+  <div class="row"><button class="b" onclick="A.exportAll()">Download a backup</button><label class="b sec" style="cursor:pointer">Restore from a backup…<input type="file" accept=".json,application/json" onchange="A.restorePick(this)" hidden></label></div>${restoreCard()}</div>
+  <div class="card" style="margin-top:16px"><h2>Access log (latest ${Math.min(db.log.length,100)})</h2>${db.log.length?`<div class="tw"><table><tr><th>When</th><th>What</th><th>Athlete</th></tr>${db.log.slice(0,100).map(l=>`<tr><td>${new Date(l.ts).toLocaleString()}</td><td>${esc(l.action)}</td><td>${esc(l.athlete)}</td></tr>`).join("")}</table></div>`:'<span class="mute">Empty.</span>'}</div>`;
+}
+function vSettings(){
+  const s=db.settings;
+  return `<h1>Settings</h1><p class="sub">Your name, flag rules, appearance and security.</p>
+  <div class="card"><form onsubmit="A.saveSettings(event)"><div class="f2"><div><label class="l">Your name (shown on coach summaries)</label><input class="i" name="practitioner" value="${esc(s.practitioner)}"></div><div><label class="l">Flag if no session for (days)</label><input class="i" type="number" name="staleDays" value="${s.staleDays}" min="1"></div><div><label class="l">Flag if mood rating is at or below</label><input class="i" type="number" name="moodLow" value="${s.moodLow}" min="1" max="5"></div><div><label class="l">Call a change real from (%)</label><input class="i" type="number" name="changePct" value="${s.changePct}" min="1"></div><div><label class="l">Auto-lock after idle (minutes, 0 = off)</label><input class="i" type="number" name="autoLock" value="${s.autoLock}" min="0"></div><div><label class="l">Theme</label><select class="i" name="theme">${[["dark","Dark"],["light","Light"],["system","Match this device"]].map(([v,l])=>`<option value="${v}" ${themePref()===v?"selected":""}>${l}</option>`).join("")}</select></div></div>
+  <div style="height:14px"></div><button class="b">Save</button></form></div>
+  <div class="card" style="margin-top:16px"><h2>Passcode and encryption</h2><p class="small mute">${ENC?"Encryption is on. Changing the passcode re-encrypts every record.":"Setting a passcode encrypts every record on this device. Without the passcode nobody can read them, including you."}</p><form onsubmit="A.setPass(event)"><div class="f2">${ENC?`<div><label class="l" for="cp">Current passcode</label><input class="i" id="cp" type="password" autocomplete="current-password"></div>`:""}<div><label class="l" for="np">${ENC?"New passcode":"Passcode"}</label><input class="i" id="np" type="password" autocomplete="new-password"></div><div><label class="l" for="np2">Type it again</label><input class="i" id="np2" type="password" autocomplete="new-password"></div></div><p class="row" style="margin-top:12px"><button class="b">${ENC?"Change passcode":"Turn on encryption"}</button>${ENC?'<button type="button" class="b sec" onclick="A.clearPass()">Turn off encryption…</button>':""}</p></form><p class="small mute">At least 8 characters. Write it down somewhere safe: it cannot be reset or recovered.</p></div>
+  <div class="card" style="margin-top:16px"><h2>Data</h2><div class="row"><button class="b sec" onclick="A.exportAll()">Download backup</button><button class="b dng" onclick="A.wipe()">Erase everything…</button></div></div>
+  <div class="card" style="margin-top:16px"><h2>Install on this device</h2>${standalone()?'<p class="small"><span class="tag ok">Installed</span> SPPS opens from your home screen or app list and works offline.</p>':installEvt?'<p class="small mute">Install SPPS to open it like an app, use it offline, and help the browser keep your records safe.</p><button class="b" onclick="A.install()">Install SPPS</button>':`<p class="small mute">${/iphone|ipad|ipod/i.test(navigator.userAgent)?"In Safari, tap Share, then Add to Home Screen.":"Use your browser menu and choose Install app or Add to Home screen."} Installed, SPPS works offline and the browser is less likely to clear your records.</p>`}</div>
+  <p class="small mute" style="margin-top:16px">SPPS Block 1 · version ${APP_VERSION} · records stored only on this device</p>`;
+}
+/* Theme: a per-device preference kept outside the encrypted record, so the lock screen follows it too */
+const THEME_KEY="spps_theme";
+const mqLight=window.matchMedia?matchMedia("(prefers-color-scheme: light)"):null;
+const themePref=()=>{let p=null;try{p=localStorage.getItem(THEME_KEY)}catch(e){}return p||db.settings.theme||"dark"};
+const resolvedTheme=()=>{const p=themePref();return p==="system"?(mqLight&&mqLight.matches?"light":"dark"):(p==="light"?"light":"dark")};
+function applyTheme(animate){const r=document.documentElement,th=resolvedTheme();
+  if(animate&&!(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches)){r.classList.add("theming");clearTimeout(applyTheme.t);applyTheme.t=setTimeout(()=>r.classList.remove("theming"),400)}
+  r.dataset.theme=th;const m=document.querySelector("meta[name=theme-color]");if(m)m.content=th==="light"?"#f2f5f9":"#0B2555";
+  document.querySelectorAll(".tt").forEach(b=>{b.setAttribute("aria-checked",String(th==="dark"));b.title=th==="dark"?"Switch to light theme":"Switch to dark theme"})}
+const themeBtn=()=>{const dk=resolvedTheme()==="dark";return `<button type="button" class="tt noprint" role="switch" aria-checked="${dk}" aria-label="Dark theme" title="${dk?"Switch to light theme":"Switch to dark theme"}" onclick="A.toggleTheme()"><span class="ts">${ic("sun")}</span><span class="tm">${ic("moon")}</span></button>`};
+if(mqLight){const f=()=>{if(themePref()==="system")applyTheme(true)};mqLight.addEventListener?mqLight.addEventListener("change",f):mqLight.addListener(f)}
+function render(){
+  const r=$("root");
+  if(locked()){r.innerHTML=`<div class="lock card"><img src="${LOGO}" alt="SPPS – Sport Psychology Practitioner Suite" style="display:block;width:100%;max-width:300px;margin:0 auto 14px"><h2>Practitioner record</h2><p class="sub">${ENC?"Your records are encrypted. Enter your passcode to open them.":"Enter your passcode."}</p><form onsubmit="A.unlock(event)"><input class="i" id="pw" type="password" autofocus autocomplete="current-password" aria-label="Passcode"><p id="lockerr" style="color:var(--bad)"></p><button class="b" id="unb" style="width:100%">Unlock</button></form><div class="row" style="justify-content:center;margin-top:14px">${themeBtn()}</div><p class="small mute" style="margin:14px 0 0">Forgotten it? Records cannot be recovered without the passcode. You can <a href="#" onclick="A.wipe();return false">erase this device's data</a> and then restore an older backup.</p></div>`;setTimeout(()=>{const p=$("pw");p&&p.focus()},0);return}
+  let v="";try{v=S.view==="home"?vHome():S.view==="athletes"?vAthletes():S.view==="athlete"?vAthlete():S.view==="privacy"?vPrivacy():vSettings()}catch(e){console.error(e);v=`<div class="card">Something went wrong: ${esc(e.message)}</div>`}
+  r.innerHTML=shell(v);
+}
+/* Auto-lock after inactivity */
+["click","keydown","pointermove","touchstart"].forEach(ev=>document.addEventListener(ev,()=>{lastAct=Date.now()},{passive:true}));
+setInterval(()=>{const m=db.settings.autoLock;if(m>0&&Date.now()-lastAct>m*60000&&((ENC&&VAULT)||(!ENC&&db.settings.passHash&&S.unlocked)))A.lock("Auto-locked after inactivity")},30000);
+document.addEventListener("click",e=>{if(!e.target.closest(".search")){const o=$("sr");if(o)o.innerHTML=""}});
+/* ---- Keep records from being cleared, installation, offline and updates */
+let installEvt=null;
+const standalone=()=>(window.matchMedia&&matchMedia("(display-mode: standalone)").matches)||navigator.standalone===true;
+async function persistStorage(){try{if(navigator.storage&&navigator.storage.persist){S.persisted=(await navigator.storage.persisted())||(await navigator.storage.persist())}}catch(e){}}
+(async()=>{try{if(navigator.storage&&navigator.storage.persisted)S.persisted=await navigator.storage.persisted()}catch(e){}})();
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();installEvt=e;if(S.view==="settings"&&!locked())render()});
+window.addEventListener("appinstalled",()=>{installEvt=null;persistStorage();toast("SPPS installed on this device.")});
+if("serviceWorker" in navigator&&(location.protocol==="https:"||["localhost","127.0.0.1"].includes(location.hostname))){
+  let wantReload=false;
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{if(wantReload)location.reload()});
+  navigator.serviceWorker.register("sw.js").then(reg=>{
+    const ask=w=>toast("A new version of SPPS is ready.",()=>{wantReload=true;w.postMessage("skipWaiting")},"Reload");
+    if(reg.waiting&&navigator.serviceWorker.controller)ask(reg.waiting);
+    reg.addEventListener("updatefound",()=>{const w=reg.installing;if(w)w.addEventListener("statechange",()=>{if(w.state==="installed"&&navigator.serviceWorker.controller)ask(w)})});
+    setInterval(()=>reg.update().catch(()=>{}),3600000)}).catch(()=>{})}
+applyTheme();render();
+</script>
+</body>
+</html>

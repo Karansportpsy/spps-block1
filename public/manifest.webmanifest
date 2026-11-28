@@ -1,0 +1,19 @@
+{
+  "name": "SPPS – Sport Psychology Practitioner Suite",
+  "short_name": "SPPS",
+  "description": "A private, device-only practice record for sport psychologists.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0B2555",
+  "theme_color": "#0B2555",
+  "lang": "en-IN",
+  "categories": ["health", "productivity", "sports"],
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

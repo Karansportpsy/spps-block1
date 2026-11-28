@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+tests/out/
+node_modules/
+*.zip
+spps-backup-*.json
