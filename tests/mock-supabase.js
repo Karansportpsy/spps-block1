@@ -11,10 +11,10 @@
       onAuthStateChange(cb){subs.push(cb);setTimeout(()=>cb("INITIAL_SESSION",session),0);return {data:{subscription:{unsubscribe(){}}}}},
       async getSession(){return {data:{session}}},
       async signInWithPassword({email,password}){const r=await call("signin",{email,password});if(r.error)return {error:err(r.error)};session={user:r.user,access_token:"t"};localStorage.setItem(SK,JSON.stringify(session));emit("SIGNED_IN");return {data:{session},error:null}},
-      async signUp({email,password}){const r=await call("signup",{email,password});return r.error?{error:err(r.error)}:{data:{},error:null}},
+      async signUp({email,password,options}){const r=await call("signup",{email,password,data:options&&options.data});return r.error?{error:err(r.error)}:{data:{},error:null}},
       async resend(){return {error:null}},
       async resetPasswordForEmail(){return {error:null}},
-      async updateUser({password}){const r=await call("setpw",{password},uid());if(r.error)return {error:err(r.error)};emit("USER_UPDATED");return {error:null}},
+      async updateUser({password,data}){const r=await call("setpw",{password,data},uid());if(r.error)return {data:null,error:err(r.error)};session={...session,user:r.user};localStorage.setItem(SK,JSON.stringify(session));emit("USER_UPDATED");return {data:{user:r.user},error:null}},
       async signOut(){session=null;localStorage.removeItem(SK);emit("SIGNED_OUT");return {error:null}}
     };
     const wrap=p=>p.then(r=>r.error?{data:null,error:err(r.error)}:{data:r.data===undefined?null:r.data,error:null}).catch(e=>({data:null,error:err("Failed to fetch")}));
@@ -24,9 +24,11 @@
         select(){return b},order(){return b},limit(){return b},
         eq(k,v){q.filters[k]=v;return b},
         delete(){q.mode="delete";return b},
+        insert(row){q.mode="insert";q.row=row;return b},
         maybeSingle(){if(table==="vaults")return wrap(call("get_vault",{},uid()));return wrap(call("history_one",{id:q.filters.id},uid()))},
         then(res,rej){let p;
-          if(q.mode==="delete")p=wrap(call("delete_vault",{},uid()));
+          if(q.mode==="insert"&&table==="legal_acceptances")p=wrap(call("legal_insert",q.row,uid()));
+          else if(q.mode==="delete")p=wrap(call("delete_vault",{},uid()));
           else if(table==="vault_history")p=wrap(call("history",{},uid()));
           else p=wrap(call("get_vault",{},uid()));
           return p.then(res,rej)}

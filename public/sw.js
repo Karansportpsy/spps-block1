@@ -1,8 +1,9 @@
 /* SPPS Block 1 service worker: caches the app's own files so it opens offline.
    It never sees athlete records: those live in the page's local storage, not in network requests. */
-const VERSION = "spps-block1-v1.1.0";
+const VERSION = "spps-block1-v1.2.0";
 const SHELL = [
   "./", "index.html", "manifest.webmanifest", "logo.webp", "favicon.svg", "config.js", "vendor/supabase-2.119.2.js",
+  "legal/terms.html", "legal/privacy.html", "legal/clinical-disclaimer.html", "legal/legal.css",
   "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "icons/apple-touch-icon.png", "icons/favicon-32.png",
   "fonts/poppins-latin-400-normal.woff2", "fonts/poppins-latin-500-normal.woff2",
   "fonts/poppins-latin-600-normal.woff2", "fonts/poppins-latin-700-normal.woff2"
@@ -23,8 +24,10 @@ self.addEventListener("fetch", e => {
   if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
   if (req.mode === "navigate") {
     /* Pages: network first so updates arrive, cached copy when offline */
-    e.respondWith(fetch(req).then(res => { const copy = res.clone(); caches.open(VERSION).then(c => c.put("index.html", copy)); return res; })
-      .catch(() => caches.match("index.html")));
+    /* Only the app itself is stored as index.html; other pages (legal) are cached under their own address */
+    const path = new URL(req.url).pathname, isApp = path === "/" || path === "/index.html";
+    e.respondWith(fetch(req).then(res => { if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(isApp ? "index.html" : req, copy)); } return res; })
+      .catch(() => caches.match(isApp ? "index.html" : req, { ignoreSearch: true }).then(hit => hit || caches.match("index.html"))));
     return;
   }
   /* Files: cached first, then network */

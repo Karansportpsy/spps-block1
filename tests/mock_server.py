@@ -8,24 +8,27 @@ cfg = yaml.safe_load((ROOT / "render.yaml").read_text())["services"][0]
 HEADERS = cfg.get("headers", [])
 MOCK_CLIENT = (ROOT / "tests" / "mock-supabase.js").read_bytes()
 LOCK = threading.Lock()
-DB = {"users": {}, "vaults": {}, "history": [], "hid": 0}
+DB = {"users": {}, "vaults": {}, "history": [], "hid": 0, "legal": []}
 now = lambda: datetime.datetime.now(datetime.timezone.utc).isoformat()
 
 def op(name, body, uid):
     u = DB["users"]
     if name == "signup":
         if body["email"] in u: return {"error": "User already registered"}
-        u[body["email"]] = {"id": str(uuid.uuid4()), "password": body["password"], "confirmed": False}; return {"ok": True}
+        u[body["email"]] = {"id": str(uuid.uuid4()), "password": body["password"], "confirmed": False, "meta": body.get("data") or {}}; return {"ok": True}
     if name == "confirm":  # test helper: stands in for clicking the email link
         u[body["email"]]["confirmed"] = True; return {"ok": True}
     if name == "signin":
         x = u.get(body["email"])
         if not x or x["password"] != body["password"]: return {"error": "Invalid login credentials"}
         if not x["confirmed"]: return {"error": "Email not confirmed"}
-        return {"user": {"id": x["id"], "email": body["email"]}}
+        return {"user": {"id": x["id"], "email": body["email"], "user_metadata": x["meta"]}}
     if name == "setpw":
         for e, x in u.items():
-            if x["id"] == uid: x["password"] = body["password"]; return {"ok": True}
+            if x["id"] == uid:
+                if body.get("password"): x["password"] = body["password"]
+                if body.get("data"): x["meta"] = {**x["meta"], **body["data"]}
+                return {"user": {"id": x["id"], "email": e, "user_metadata": x["meta"]}}
         return {"error": "not_authenticated"}
     if not uid: return {"error": "not_authenticated"}
     if name == "get_vault":
@@ -49,9 +52,13 @@ def op(name, body, uid):
     if name == "delete_vault":
         DB["vaults"].pop(uid, None); DB["history"] = [h for h in DB["history"] if h["user_id"] != uid]; return {"ok": True}
     if name == "delete_account":
-        op("delete_vault", {}, uid)
+        op("delete_vault", {}, uid); DB["legal"] = [r for r in DB["legal"] if r["user_id"] != uid]
         for e in [e for e, x in u.items() if x["id"] == uid]: del u[e]
         return {"ok": True}
+    if name == "legal_insert":
+        DB["legal"].append({**{k: body.get(k) for k in ("doc_version", "accepted_at", "device")}, "user_id": uid, "recorded_at": now()}); return {"ok": True}
+    if name == "legal_peek":
+        return {"data": [r for r in DB["legal"] if r["user_id"] == uid]}
     if name == "peek":  # test helper: what the server actually stores
         return {"data": DB["vaults"].get(uid)}
     return {"error": "unknown op " + name}
