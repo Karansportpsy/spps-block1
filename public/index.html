@@ -233,7 +233,7 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 /* ================= Storage (same key as v1: existing records load unchanged) ================= */
 const KEY="spps_block1_v1";
 const LOGO="logo.webp";
-const APP_VERSION="1.1.0";
+const APP_VERSION="1.2.0"; const LEGAL_VERSION="2026-11-29";
 const blank=()=>({athletes:[],sessions:[],assessments:[],shares:[],log:[],drafts:{},comps:[],tools:[],results:[],settings:{practitioner:"",staleDays:21,moodLow:2,changePct:10,passHash:"",passSalt:"",autoLock:15,theme:"dark",lastAthlete:"",lastBackup:""}});
 /* Earlier builds stored item-level questionnaire answers; keep the scores as results and drop the item answers */
 const migrateForms=d=>{if(d&&Array.isArray(d.forms)&&d.forms.length){d.results=d.results||[];d.forms.forEach(fm=>{const rows=(d.assessments||[]).filter(x=>x.formId===fm.id);if(!rows.length)return;
@@ -293,7 +293,7 @@ async function pull(quiet){
   try{const obj=await openEnv(r.envelope,VAULT);db=hydrate(obj);REMOTE_V=r.version;writeCache(r.envelope,false);SYNC={state:"saved",at:new Date()};render();toast("Updated with changes from your "+(r.updated_by_device||"other device")+".")}catch(e){}}
 function relock(remote){VAULT=null;db=blank();CONFLICT=null;PENDING={cache:null,remote,offline:false};localStorage.removeItem(cacheKey());S.vaultState="locked";render()}
 async function loadVault(){
-  S.vaultState="loading";render();
+  S.vaultState="loading";render();recordAcceptance();
   const cache=readCache();let remote=null,offline=false;
   try{remote=await fetchRemote()}catch(e){offline=true}
   PENDING={cache,remote,offline};
@@ -305,7 +305,8 @@ async function boot(){
   SB.auth.onAuthStateChange((ev,session)=>{
     if(ev==="PASSWORD_RECOVERY"){S.recovery=true}
     const u=session&&session.user;
-    if(u&&(!USER||USER.id!==u.id)){USER={id:u.id,email:u.email};S.auth="in";if(location.hash&&/access_token|type=/.test(location.hash))history.replaceState(null,"",location.pathname);setTimeout(loadVault,0)}
+    if(u&&USER&&USER.id===u.id)USER.meta=u.user_metadata||{};
+    if(u&&(!USER||USER.id!==u.id)){USER={id:u.id,email:u.email,meta:u.user_metadata||{}};S.auth="in";if(location.hash&&/access_token|type=/.test(location.hash))history.replaceState(null,"",location.pathname);setTimeout(loadVault,0)}
     else if(!u&&USER){signedOutReset();S.auth="out";render()}
     else if(!u&&S.auth!=="out"){S.auth="out";render()}
     else if(ev==="PASSWORD_RECOVERY"||ev==="USER_UPDATED")render()});
@@ -470,10 +471,15 @@ const A={
  async signUp(e){e.preventDefault();const f=new FormData(e.target),email=(f.get("email")||"").trim(),p=f.get("password")||"",p2=f.get("password2")||"";
   if(p.length<8){authMsg({err:true,t:"Use at least 8 characters for your password."});return}
   if(p!==p2){authMsg({err:true,t:"The two passwords do not match."});return}
-  const btn=e.target.querySelector("button");btn.disabled=true;
-  const {error}=await SB.auth.signUp({email,password:p,options:{emailRedirectTo:location.origin+"/"}});btn.disabled=false;
+  if(!f.get("agree")){authMsg({err:true,t:"Please agree to the Terms of Use, Privacy Policy and Clinical Disclaimer to create an account."});return}
+  const btn=e.target.querySelector("button[type=submit]")||e.target.querySelector("button");btn.disabled=true;
+  const {error}=await SB.auth.signUp({email,password:p,options:{emailRedirectTo:location.origin+"/",data:legalData()}});btn.disabled=false;
   if(error){authMsg({err:true,t:error.message});return}
   S.authView="sent";S.authMsg={t:"We sent a confirmation link to "+email+". Open it on any device, then sign in here.",email,resend:true};render()},
+ async acceptLegal(e){e.preventDefault();if(!new FormData(e.target).get("agree")){authMsg({err:true,t:"Please tick the box to agree before continuing."});return}
+  const btn=e.target.querySelector("button");btn.disabled=true;const {data,error}=await SB.auth.updateUser({data:legalData()});btn.disabled=false;
+  if(error){authMsg({err:true,t:navigator.onLine?error.message:"You're offline. Connect to the internet to accept and continue."});return}
+  USER.meta=(data&&data.user&&data.user.user_metadata)||{...USER.meta,...legalData()};recordAcceptance();render()},
  async resend(){const em=S.authMsg&&S.authMsg.email;if(!em)return;const {error}=await SB.auth.resend({type:"signup",email:em,options:{emailRedirectTo:location.origin+"/"}});toast(error?error.message:"Confirmation link sent again to "+em+".")},
  async forgot(e){e.preventDefault();const email=(new FormData(e.target).get("email")||"").trim();const btn=e.target.querySelector("button");btn.disabled=true;
   const {error}=await SB.auth.resetPasswordForEmail(email,{redirectTo:location.origin+"/"});btn.disabled=false;
@@ -843,6 +849,7 @@ function vPrivacy(){
   const n=k=>db[k].length;
   return `<h1>Privacy &amp; access</h1><p class="sub">What is stored, where, and who can see it.</p>
   <div class="card"><h2>Privacy card</h2><div class="tw"><table><tr><th>Question</th><th>Answer</th></tr>
+  <tr><td>Policies</td><td>${LEGAL_DOCS.map(([k,l])=>legalLink(k,l)).join(" · ")}</td></tr>
   <tr><td>Who can sign in?</td><td>Only you, with your email and password (${esc(USER?USER.email:"")}). Athletes, coaches and others have no access.</td></tr>
   <tr><td>Where is the data?</td><td>Encrypted on this device, and the same encrypted copy saved to your account on Supabase servers in Mumbai, India. The server never receives your passcode or anything readable; nobody, including SPPS administrators, can open your records.</td></tr>
   <tr><td>What is stored?</td><td>${n("athletes")} athlete records, ${n("sessions")} session notes, ${n("assessments")} scores, ${n("shares")} shared summaries, ${Object.keys(db.drafts).length} unsaved drafts.</td></tr>
@@ -866,6 +873,7 @@ function vSettings(){
   <div class="card" style="margin-top:16px"><h2>Records passcode</h2><p class="small mute">This passcode encrypts your records and is never sent anywhere. It is separate from your sign-in password. Changing it re-encrypts everything; your other devices will ask for the new one.</p><form onsubmit="A.setPass(event)"><div class="f2"><div><label class="l" for="cp">Current passcode</label><input class="i" id="cp" type="password" autocomplete="current-password"></div><div><label class="l" for="np">New passcode</label><input class="i" id="np" type="password" autocomplete="new-password"></div><div><label class="l" for="np2">Type it again</label><input class="i" id="np2" type="password" autocomplete="new-password"></div></div><p class="row" style="margin-top:12px"><button class="b">Change passcode</button></p></form><p class="small mute">At least 8 characters. Write it down somewhere safe: it cannot be reset or recovered.</p></div>
   <div class="card" style="margin-top:16px"><h2>Data</h2><div class="row"><button class="b sec" onclick="A.exportAll()">Download backup</button><button class="b dng" onclick="A.deleteAccount()">Delete account and all records…</button></div></div>
   <div class="card" style="margin-top:16px"><h2>Install on this device</h2>${standalone()?'<p class="small"><span class="tag ok">Installed</span> SPPS opens from your home screen or app list and works offline.</p>':installEvt?'<p class="small mute">Install SPPS to open it like an app, use it offline, and help the browser keep your records safe.</p><button class="b" onclick="A.install()">Install SPPS</button>':`<p class="small mute">${/iphone|ipad|ipod/i.test(navigator.userAgent)?"In Safari, tap Share, then Add to Home Screen.":"Use your browser menu and choose Install app or Add to Home screen."} Installed, SPPS works offline and the browser is less likely to clear your records.</p>`}</div>
+  <div class="card" style="margin-top:16px"><h2>Legal</h2><p class="small">${LEGAL_DOCS.map(([k,l])=>legalLink(k,l)).join(" · ")}</p><p class="small mute" style="margin:0">You agreed to version ${esc(USER&&USER.meta&&USER.meta.legal_version||"")}${USER&&USER.meta&&USER.meta.legal_accepted_at?" on "+new Date(USER.meta.legal_accepted_at).toLocaleDateString():""}. SPPS is a record-keeping tool; it does not diagnose or give clinical advice and is not an emergency service.</p></div>
   <p class="small mute" style="margin-top:16px">SPPS Block 1 · version ${APP_VERSION} · end-to-end encrypted</p>`;
 }
 /* Theme: a per-device preference kept outside the encrypted record, so the lock screen follows it too */
@@ -879,7 +887,16 @@ function applyTheme(animate){const r=document.documentElement,th=resolvedTheme()
   document.querySelectorAll(".tt").forEach(b=>{b.setAttribute("aria-checked",String(th==="dark"));b.title=th==="dark"?"Switch to light theme":"Switch to dark theme"})}
 const themeBtn=()=>{const dk=resolvedTheme()==="dark";return `<button type="button" class="tt noprint" role="switch" aria-checked="${dk}" aria-label="Dark theme" title="${dk?"Switch to light theme":"Switch to dark theme"}" onclick="A.toggleTheme()"><span class="ts">${ic("sun")}</span><span class="tm">${ic("moon")}</span></button>`};
 if(mqLight){const f=()=>{if(themePref()==="system")applyTheme(true)};mqLight.addEventListener?mqLight.addEventListener("change",f):mqLight.addListener(f)}
-const authShell=inner=>`<div class="auth"><img src="${LOGO}" alt="SPPS – Sport Psychology Practitioner Suite" style="display:block;width:100%;max-width:300px;margin:0 auto 18px"><div class="card">${inner}</div><div class="row" style="justify-content:center;margin-top:14px">${themeBtn()}</div></div>`;
+const legalData=()=>({legal_version:LEGAL_VERSION,legal_accepted_at:new Date().toISOString()});
+const legalOk=()=>!!(USER&&USER.meta&&USER.meta.legal_version===LEGAL_VERSION);
+const LEGAL_DOCS=[["terms","Terms of Use"],["privacy","Privacy Policy"],["clinical-disclaimer","Clinical Disclaimer"]];
+const legalLink=(k,l)=>`<a href="/legal/${k}.html" target="_blank" rel="noopener">${l}</a>`;
+const legalLinks=()=>`<p class="small mute" style="text-align:center;margin:14px 0 0">${LEGAL_DOCS.map(([k,l])=>legalLink(k,l)).join(" · ")}</p>`;
+const agreeBox=()=>`<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin:14px 0 0"><input type="checkbox" name="agree" style="margin-top:3px"> <span>I am 18 or older and agree to the ${legalLink("terms","Terms of Use")}, and I have read the ${legalLink("privacy","Privacy Policy")} and the ${legalLink("clinical-disclaimer","Clinical Disclaimer")}.</span></label>`;
+/* Server-side record of acceptance (append-only table); best effort, once per version per device */
+async function recordAcceptance(){if(!USER||!legalOk())return;const k="spps_legal_"+USER.id+"_"+LEGAL_VERSION;try{if(localStorage.getItem(k))return}catch(e){}
+  try{const {error}=await SB.from("legal_acceptances").insert({doc_version:LEGAL_VERSION,accepted_at:USER.meta.legal_accepted_at||null,device:deviceLabel()});if(!error)localStorage.setItem(k,"1")}catch(e){}}
+const authShell=inner=>`<div class="auth"><img src="${LOGO}" alt="SPPS – Sport Psychology Practitioner Suite" style="display:block;width:100%;max-width:300px;margin:0 auto 18px"><div class="card">${inner}</div><div class="row" style="justify-content:center;margin-top:14px">${themeBtn()}</div>${legalLinks()}</div>`;
 const msgInner=()=>S.authMsg?`<p class="msg ${S.authMsg.err?"err":"ok"}" role="status">${esc(S.authMsg.t)}${S.authMsg.resend?` <a href="#" onclick="A.resend();return false">Send the link again</a>`:""}</p>`:"";
 const msgHTML=()=>`<div id="authmsg">${msgInner()}</div>`;
 function authMsg(m){S.authMsg=m;const el=$("authmsg");if(el)el.innerHTML=msgInner();else render()}
@@ -888,10 +905,12 @@ function gateHTML(){
   if(S.auth==="loading"||S.vaultState==="loading")return authShell(`<h2>Opening SPPS…</h2><div class="meter"><i style="width:40%"></i></div>`);
   if(S.recovery)return authShell(`<h2>Choose a new sign-in password</h2><form onsubmit="A.newPassword(event)"><label class="l" for="rp1">New password</label><input class="i" id="rp1" name="password" type="password" autocomplete="new-password" required minlength="8"><label class="l" for="rp2">Type it again</label><input class="i" id="rp2" name="password2" type="password" autocomplete="new-password" required><button class="b" style="width:100%;margin-top:14px">Save new password</button></form><p class="small mute" style="margin:12px 0 0">This changes how you sign in. Your records passcode stays the same.</p>`);
   if(S.auth!=="in"){const v=S.authView;
-    if(v==="signup")return authShell(`<h2>Create your account</h2><form onsubmit="A.signUp(event)"><label class="l" for="se">Email</label><input class="i" id="se" name="email" type="email" autocomplete="email" required><label class="l" for="sp1">Sign-in password</label><input class="i" id="sp1" name="password" type="password" autocomplete="new-password" required minlength="8"><label class="l" for="sp2">Type it again</label><input class="i" id="sp2" name="password2" type="password" autocomplete="new-password" required><button class="b" style="width:100%;margin-top:14px">Create account</button></form>${msgHTML()}<p class="small mute" style="margin:12px 0 0">We'll email you a link to confirm your address. No codes.</p><div class="alt"><a href="#" onclick="A.authView('signin');return false">I already have an account</a></div>`);
+    if(v==="signup")return authShell(`<h2>Create your account</h2><form onsubmit="A.signUp(event)"><label class="l" for="se">Email</label><input class="i" id="se" name="email" type="email" autocomplete="email" required><label class="l" for="sp1">Sign-in password</label><input class="i" id="sp1" name="password" type="password" autocomplete="new-password" required minlength="8"><label class="l" for="sp2">Type it again</label><input class="i" id="sp2" name="password2" type="password" autocomplete="new-password" required>${agreeBox()}<button class="b" type="submit" style="width:100%;margin-top:14px">Create account</button></form>${msgHTML()}<p class="small mute" style="margin:12px 0 0">We'll email you a link to confirm your address. No codes.</p><div class="alt"><a href="#" onclick="A.authView('signin');return false">I already have an account</a></div>`);
     if(v==="forgot")return authShell(`<h2>Reset your sign-in password</h2><form onsubmit="A.forgot(event)"><label class="l" for="fe">Email</label><input class="i" id="fe" name="email" type="email" autocomplete="email" required><button class="b" style="width:100%;margin-top:14px">Email me a reset link</button></form>${msgHTML()}<p class="small mute" style="margin:12px 0 0">This resets how you sign in. A forgotten records passcode cannot be reset by anyone.</p><div class="alt"><a href="#" onclick="A.authView('signin');return false">Back to sign in</a></div>`);
     if(v==="sent")return authShell(`<h2>Check your email</h2>${msgHTML()}<div class="alt"><a href="#" onclick="A.authView('signin');return false">Back to sign in</a></div>`);
     return authShell(`<h2>Sign in</h2><form onsubmit="A.signIn(event)"><label class="l" for="ie">Email</label><input class="i" id="ie" name="email" type="email" autocomplete="email" required value="${esc(S.authMsg&&S.authMsg.email||"")}"><label class="l" for="ip">Password</label><input class="i" id="ip" name="password" type="password" autocomplete="current-password" required><button class="b" style="width:100%;margin-top:14px">Sign in</button></form>${msgHTML()}<div class="alt"><a href="#" onclick="A.authView('signup');return false">Create an account</a><a href="#" onclick="A.authView('forgot');return false">Forgot password?</a></div>`)}
+  if(!legalOk()){const upd=USER.meta&&USER.meta.legal_version;
+    return authShell(`<h2>${upd?"We've updated our terms":"Before you continue"}</h2><p class="small mute">${upd?"Please read the updated documents and agree to continue using SPPS.":"Please read and agree to these documents to use SPPS."}</p><ul class="small" style="margin:8px 0 0;padding-left:20px">${LEGAL_DOCS.map(([k,l])=>`<li>${legalLink(k,l)}</li>`).join("")}</ul><form onsubmit="A.acceptLegal(event)">${agreeBox()}<button class="b" style="width:100%;margin-top:14px">Agree and continue</button></form>${msgHTML()}<div class="alt"><span class="small mute">${esc(USER.email)}</span><a href="#" onclick="A.signOut();return false">Sign out</a></div>`)}
   if(S.vaultState==="offline-new")return authShell(`<h2>You're offline</h2><p class="small mute">Connect to the internet once so SPPS can fetch your encrypted records for this device.</p><button class="b" onclick="loadVault()">Try again</button>`);
   if(S.vaultState==="none"){const lg=legacyRaw();
     return authShell(`<h2>Set your records passcode</h2><p class="small mute">This passcode encrypts everything before it leaves this device. It is separate from your sign-in password, and you'll use it on every device.</p><form onsubmit="A.createVault(event)"><label class="l" for="np">Records passcode</label><input class="i" id="np" name="np" type="password" autocomplete="new-password" required minlength="8"><label class="l" for="np2">Type it again</label><input class="i" id="np2" name="np2" type="password" autocomplete="new-password" required>

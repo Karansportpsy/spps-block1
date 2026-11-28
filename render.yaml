@@ -47,6 +47,9 @@ services:
       - path: /manifest.webmanifest
         name: Cache-Control
         value: no-cache
+      - path: /legal/*
+        name: Cache-Control
+        value: no-cache
       - path: /fonts/*
         name: Cache-Control
         value: "public, max-age=31536000, immutable"

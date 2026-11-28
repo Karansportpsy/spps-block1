@@ -10,7 +10,9 @@ PORT = 8766
 U = f"http://127.0.0.1:{PORT}/"
 FIXTURE = (ROOT / "tests" / "demo-fixture.js").read_text()
 EMAIL, PW, PASS = "karan@example.test", "sign-in-pass-1", "correct horse battery"
-results = []
+results, warns = [], []
+def warn(cond, msg):
+    if not cond: warns.append(msg); print("WARN " + msg)
 def ok(cond, msg):
     results.append(bool(cond)); print(("PASS " if cond else "FAIL ") + msg)
 
@@ -65,6 +67,15 @@ async def main():
 
             r = await pg.request.get(U + ".well-known/assetlinks.json"); al = json.loads(await r.text())
             ok(r.status == 200 and al[0]["target"]["package_name"] == "com.winmindperform.spps" and len(al[0]["target"]["sha256_cert_fingerprints"][0]) == 95, "Android app link file served")
+            # ---------- legal documents
+            legal_v = re.search(r'LEGAL_VERSION="([^"]+)"', html).group(1)
+            for doc in ["terms", "privacy", "clinical-disclaimer"]:
+                r = await pg.request.get(U + f"legal/{doc}.html"); page = await r.text()
+                ok(r.status == 200 and f"data-legal-version>{legal_v}<" in page, f"legal/{doc}.html served at version {legal_v}")
+                warn('class="fill"' not in page, f"legal/{doc}.html still has details to fill in (release blocker)")
+            ok("Tele-MANAS" in (ROOT / "public/legal/clinical-disclaimer.html").read_text() and "112" in (ROOT / "public/legal/clinical-disclaimer.html").read_text(), "Clinical disclaimer gives emergency numbers")
+            ok("Patiala" in (ROOT / "public/legal/terms.html").read_text(), "Terms name Indian law and Patiala courts")
+
             # ---------- sign up and email confirmation
             await pg.goto(U); await pg.wait_for_timeout(800)
             body = await pg.inner_text("body")
@@ -73,7 +84,11 @@ async def main():
             await pg.click("text=Create an account"); await pg.fill("#se", EMAIL); await pg.fill("#sp1", PW); await pg.fill("#sp2", PW + "x")
             await pg.click("button:has-text('Create account')"); await pg.wait_for_timeout(200)
             ok("do not match" in await pg.inner_text("body"), "Sign-up catches mismatched passwords")
-            await pg.fill("#sp2", PW); await pg.click("button:has-text('Create account')"); await pg.wait_for_timeout(400)
+            for doc in ["terms", "privacy", "clinical-disclaimer"]:
+                ok(await pg.locator(f"a[href='/legal/{doc}.html']").count() >= 2, f"Sign-up screen links to {doc}")
+            await pg.fill("#sp2", PW); await pg.click("button:has-text('Create account')"); await pg.wait_for_timeout(300)
+            ok("Please agree" in await pg.inner_text("body"), "Sign-up requires agreeing to the documents")
+            await pg.check("input[name=agree]"); await pg.click("button:has-text('Create account')"); await pg.wait_for_timeout(400)
             ok("Check your email" in await pg.inner_text("body"), "Sign-up asks the user to confirm by email link")
             await pg.click("text=Back to sign in"); await sign_in(pg)
             ok("Confirm your email first" in await pg.inner_text("body"), "Unconfirmed email cannot sign in")
@@ -81,7 +96,10 @@ async def main():
             await pg.fill("#ip", "wrong-password"); await pg.click("button:has-text('Sign in')"); await pg.wait_for_timeout(400)
             ok("not correct" in await pg.inner_text("body"), "Wrong sign-in password is refused")
             await sign_in(pg)
-            ok("Set your records passcode" in await pg.inner_text("body"), "First sign-in asks for a records passcode")
+            ok("Set your records passcode" in await pg.inner_text("body"), "First sign-in asks for a records passcode (agreement already given at sign-up)")
+            await pg.wait_for_timeout(300)
+            rec = (await mock(pg, "legal_peek", {}, await pg.evaluate("USER.id")))["data"]
+            ok(len(rec) == 1 and rec[0]["doc_version"] == legal_v and rec[0]["accepted_at"], "Acceptance recorded on the server")
 
             # ---------- create encrypted record
             await pg.fill("#np", PASS); await pg.fill("#np2", PASS); await pg.click("button:has-text('Create my encrypted record')"); await pg.wait_for_timeout(300)
@@ -162,6 +180,7 @@ async def main():
             await pg.evaluate("A.go('settings')"); await pg.wait_for_timeout(150)
             body = await pg.inner_text("body")
             ok(f"version {appv}" in body and EMAIL in body, "Settings shows version and signed-in email")
+            ok(f"You agreed to version {legal_v}" in body, "Settings shows the accepted document version")
             dl = None
             async with pg.expect_download() as d: await pg.evaluate("A.exportAll()")
             dl = await d.value; txt = pathlib.Path(await dl.path()).read_text()
@@ -174,6 +193,14 @@ async def main():
             await unlock(pp, "new passcode 2026")
             ok(await pp.evaluate("db.athletes.length") >= 5, "Phone opens with the new passcode")
 
+            # ---------- legal pages in the installed app: readable, and they never replace the app in the offline cache
+            await pg.goto(U + "legal/privacy.html"); await pg.wait_for_timeout(500)
+            ok("Grievance Officer" in await pg.inner_text("body"), "Privacy Policy opens from the app's address")
+            await pg.goto(U); await pg.wait_for_timeout(1200)
+            cached = await pg.evaluate("caches.keys().then(k=>caches.open(k.find(x=>x.includes('spps')))).then(c=>c.match('index.html')).then(r=>r.text())")
+            ok("LEGAL_VERSION" in cached, "Visiting a legal page does not overwrite the cached app")
+            await unlock(pg, "new passcode 2026")
+
             # ---------- lock, auto-lock wiring, sign out
             await pg.evaluate("A.lock()"); await pg.wait_for_timeout(800)
             ok(await pg.evaluate("VAULT===null && db.athletes.length===0") and "Unlock your records" in await pg.inner_text("body"), "Lock clears the key and the decrypted records")
@@ -181,6 +208,25 @@ async def main():
             await pp.evaluate("A.signOut()"); await pp.wait_for_timeout(1200)
             left = await pp.evaluate("Object.keys(localStorage).filter(k=>k.startsWith('spps_vault_')||k==='spps_auth')")
             ok("Sign in" in await pp.inner_text("body") and not left, "Sign out removes the session and the device copy")
+
+            # ---------- an account that existed before the documents must agree before continuing
+            await mock(pg, "signup", {"email": "early@example.test", "password": PW}); await mock(pg, "confirm", {"email": "early@example.test"})
+            ec = await b.new_context(viewport={"width": 390, "height": 844}); ep = await ec.new_page(); errs3, foreign3 = [], []; watch(ep, errs3, foreign3)
+            await ep.goto(U); await ep.wait_for_timeout(600)
+            await ep.fill("#ie", "early@example.test"); await ep.fill("#ip", PW); await ep.click("button:has-text('Sign in')"); await ep.wait_for_timeout(700)
+            ok("Before you continue" in await ep.inner_text("body"), "Existing account is asked to agree before continuing")
+            await ep.click("button:has-text('Agree and continue')"); await ep.wait_for_timeout(300)
+            ok("Before you continue" in await ep.inner_text("body"), "Cannot continue without ticking the box")
+            await ep.check("input[name=agree]"); await ep.click("button:has-text('Agree and continue')"); await ep.wait_for_timeout(900)
+            ok("Set your records passcode" in await ep.inner_text("body"), "Agreeing continues to the records passcode")
+            rec = (await mock(ep, "legal_peek", {}, await ep.evaluate("USER.id")))["data"]
+            ok(len(rec) == 1 and rec[0]["doc_version"] == legal_v, "Late acceptance recorded on the server")
+            await ep.goto(U + "legal/clinical-disclaimer.html"); await ep.wait_for_timeout(500)
+            ok(await ep.evaluate("document.documentElement.scrollWidth") <= 390, "Legal pages fit a phone")
+            out = ROOT / "tests" / "out"; out.mkdir(exist_ok=True)
+            await ep.screenshot(path=str(out / "phone-clinical-disclaimer.png"))
+            await ep.goto(U); await ep.wait_for_timeout(600); await ep.screenshot(path=str(out / "phone-agree.png"))
+            errs2 += errs3; foreign2 += foreign3
 
             csp_errs = [e for e in errs + errs2 if "Content Security Policy" in e or "Refused" in e]
             ok(not csp_errs, f"No security-policy violations {csp_errs[:2]}")
@@ -198,7 +244,7 @@ async def main():
             await b.close()
     finally:
         srv.terminate()
-    print(f"\n{sum(results)}/{len(results)} passed")
+    print(f"\n{sum(results)}/{len(results)} passed" + (f", {len(warns)} release warning(s)" if warns else ""))
     sys.exit(0 if all(results) else 1)
 
 asyncio.run(main())
