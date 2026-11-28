@@ -7,7 +7,7 @@ services:
     buildCommand: echo "Static site - no build step"
     staticPublishPath: ./public
     previews:
-      generation: off
+      generation: "off"
     domains:
       - app.winmindperform.com
     headers:
