@@ -58,6 +58,20 @@ button,input,select,textarea{font:inherit;color:inherit}
 .sr button{display:flex;gap:10px;align-items:center;width:100%;padding:8px 10px;border:0;background:none;border-radius:10px;cursor:pointer;text-align:left}
 .sr button:hover{background:var(--card2)}
 .top .sp{flex:1}
+.auth{max-width:420px;margin:8vh auto;padding:0 16px}
+.auth .card{padding:24px}
+.auth h2{font-size:20px}
+.auth .alt{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:14px;font-size:13.5px}
+.auth .alt a{color:var(--ink)}
+.auth .msg{font-size:13.5px;margin:10px 0 0}
+.auth .err{color:var(--bad)}
+.auth .ok{color:var(--ok)}
+.syncp{display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:0 12px;border-radius:99px;border:1px solid var(--line);background:var(--card);font-size:12.5px;color:var(--mute);white-space:nowrap;cursor:default}
+.syncp i{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.syncp.saving i{background:var(--gold)}.syncp.offline i{background:var(--mute)}.syncp.error i,.syncp.conflict i{background:var(--bad)}
+.cbar{border:1.5px solid var(--bad);background:var(--badbg);border-radius:16px;padding:14px 16px;margin-bottom:16px}
+.cbar b{display:block;margin-bottom:4px}
+@media(max-width:640px){.syncp span{display:none}.syncp{padding:0 10px}}
 .tt{position:relative;flex:none;display:inline-flex;align-items:center;width:84px;height:44px;padding:3px;border-radius:99px;border:1px solid var(--line);background:var(--card);cursor:pointer;color:var(--mute)}
 .tt::before{content:"";position:absolute;top:3px;left:3px;width:38px;height:36px;border-radius:99px;background:var(--gold);transition:transform .22s ease}
 [data-theme=dark] .tt::before{transform:translateX(38px)}
@@ -212,27 +226,92 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 <body>
 <div id="root"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastBtn" hidden>Undo</button></div>
+<script src="config.js"></script>
+<script src="vendor/supabase-2.119.2.js"></script>
 <script>
 "use strict";
 /* ================= Storage (same key as v1: existing records load unchanged) ================= */
 const KEY="spps_block1_v1";
 const LOGO="logo.webp";
-const APP_VERSION="1.0.0";
+const APP_VERSION="1.1.0";
 const blank=()=>({athletes:[],sessions:[],assessments:[],shares:[],log:[],drafts:{},comps:[],tools:[],results:[],settings:{practitioner:"",staleDays:21,moodLow:2,changePct:10,passHash:"",passSalt:"",autoLock:15,theme:"dark",lastAthlete:"",lastBackup:""}});
 /* Earlier builds stored item-level questionnaire answers; keep the scores as results and drop the item answers */
 const migrateForms=d=>{if(d&&Array.isArray(d.forms)&&d.forms.length){d.results=d.results||[];d.forms.forEach(fm=>{const rows=(d.assessments||[]).filter(x=>x.formId===fm.id);if(!rows.length)return;
   d.results.push({id:fm.id,athleteId:fm.athleteId,toolId:"",tool:rows[0].instrument.split(" · ")[0],date:fm.date,compId:fm.compId||"",note:"",values:rows.map(r=>({name:(r.instrument.split(" · ")[1]||r.instrument).replace(/\s*\(.*\)$/,""),level:"sub",type:"raw",dir:r.dir,value:r.score}))});
   rows.forEach(r=>{r.resultId=fm.id;r.stype="raw";delete r.formId})})}if(d)delete d.forms;return d};
 const hydrate=d=>d?Object.assign(blank(),migrateForms(d),{settings:Object.assign(blank().settings,d.settings||{}),drafts:d.drafts||{},comps:d.comps||[],tools:d.tools||[],results:d.results||[]}):blank();
-const readRaw=()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch(e){return null}};
-/* Encrypted mode: the stored copy is an AES-GCM envelope; the key exists in memory only while unlocked */
-let ENC=(()=>{const r=readRaw();return !!(r&&r.enc)})();
+/* ================= Cloud: email sign-in + end-to-end encrypted sync =================
+   Records are encrypted in the browser (AES-256-GCM, key from the practitioner's passcode) before they are
+   cached on the device or uploaded. Supabase only ever stores the encrypted envelope. */
+const SB=(window.supabase&&window.SPPS_CONFIG)?window.supabase.createClient(SPPS_CONFIG.url,SPPS_CONFIG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:"implicit",storageKey:"spps_auth"}}):null;
+let USER=null;                 /* {id,email} once signed in */
+let REMOTE_V=0;                /* server version this device's copy is based on */
+let CONFLICT=null;             /* {remote} when another device saved first */
+let PENDING=null;              /* {cache,remote,offline} while waiting for the passcode */
+let SYNC={state:"saved",at:null,err:""};
+const cacheKey=()=>"spps_vault_"+(USER?USER.id:"none");
+const readCache=()=>{try{return JSON.parse(localStorage.getItem(cacheKey()))}catch(e){return null}};
+const writeCache=(env,dirty)=>{localStorage.setItem(cacheKey(),JSON.stringify({env,v:REMOTE_V,dirty:!!dirty,ts:Date.now()}))};
+const readRaw=()=>{const c=readCache();return c?c.env:null};
+const legacyRaw=()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch(e){return null}};
+let ENC=true;                  /* the cloud version always encrypts */
 let VAULT=null,vaultSalt="";
-let db=ENC?blank():hydrate(readRaw());
+let db=blank();
 let saveQ=Promise.resolve();
-const save=()=>{if(ENC&&!VAULT)return;/* locked: never overwrite the encrypted copy */
-  if(VAULT){const s=JSON.stringify(db),k=VAULT,salt=vaultSalt;saveQ=saveQ.then(async()=>{const iv=crypto.getRandomValues(new Uint8Array(12));const ct=await crypto.subtle.encrypt({name:"AES-GCM",iv},k,enc(s));localStorage.setItem(KEY,JSON.stringify({enc:1,v:3,alg:"AES-256-GCM; PBKDF2-SHA-256 600000",salt,iv:b64e(iv),ct:b64e(ct)}))}).catch(()=>toast("Could not save: browser storage is full or blocked."));return}
-  try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){toast("Could not save: browser storage is full or blocked.")}};
+const sealEnv=async(s,k,salt)=>{const iv=crypto.getRandomValues(new Uint8Array(12));const ct=await crypto.subtle.encrypt({name:"AES-GCM",iv},k,enc(s));return {enc:1,v:3,alg:"AES-256-GCM; PBKDF2-SHA-256 600000",salt,iv:b64e(iv),ct:b64e(ct)}};
+const save=()=>{if(!VAULT||!USER)return;/* locked: never touch the encrypted copy */
+  const s=JSON.stringify(db),k=VAULT,salt=vaultSalt;
+  saveQ=saveQ.then(async()=>{const env=await sealEnv(s,k,salt);writeCache(env,true);schedulePush()}).catch(()=>toast("Could not save: browser storage is full or blocked."))};
+const deviceLabel=()=>{const u=navigator.userAgent;return /android/i.test(u)?"Android phone":/iphone/i.test(u)?"iPhone":/ipad/i.test(u)?"iPad":/windows/i.test(u)?"Windows computer":/mac os/i.test(u)?"Mac":/linux/i.test(u)?"Linux computer":"Another device"};
+let pushT=null,pushing=false;
+function schedulePush(ms){clearTimeout(pushT);pushT=setTimeout(push,ms==null?1200:ms)}
+function syncUI(){const el=$("syncp");if(el)el.outerHTML=syncPill()}
+async function push(){
+  if(!VAULT||!USER||CONFLICT||pushing)return;
+  if(!navigator.onLine){SYNC={state:"offline"};syncUI();return}
+  pushing=true;
+  try{await saveQ;const c=readCache();if(!c||!c.dirty){pushing=false;return}
+    SYNC={state:"saving"};syncUI();
+    const {data,error}=await SB.rpc("save_vault",{p_envelope:c.env,p_expected_version:REMOTE_V,p_device:deviceLabel()});
+    pushing=false;
+    if(error){if(/version_conflict/.test(error.message||"")){await fetchConflict();return}
+      SYNC={state:navigator.onLine?"error":"offline",err:error.message||""};syncUI();schedulePush(20000);return}
+    REMOTE_V=Number(data);const c2=readCache();
+    if(c2&&c2.env&&c2.env.ct===c.env.ct)writeCache(c.env,false);else{writeCache(c2.env,true);schedulePush(300)}
+    SYNC={state:"saved",at:new Date()};syncUI();
+    const lg=legacyRaw();if(lg&&S.importedLegacy){localStorage.removeItem(KEY);S.importedLegacy=false}
+  }catch(err){pushing=false;SYNC={state:"offline"};syncUI();schedulePush(20000)}}
+async function fetchRemote(){const {data,error}=await SB.from("vaults").select("envelope,version,updated_at,updated_by_device").maybeSingle();if(error)throw error;return data}
+async function fetchConflict(){try{const r=await fetchRemote();if(r&&r.version>REMOTE_V){CONFLICT={remote:r};SYNC={state:"conflict"};render();return}}catch(e){}SYNC={state:"error"};syncUI()}
+async function pull(quiet){
+  if(!VAULT||!USER||CONFLICT||!navigator.onLine)return;
+  const c=readCache();if(c&&c.dirty){schedulePush(0);return}
+  const a=document.activeElement;if(quiet&&a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))return;
+  let r;try{r=await fetchRemote()}catch(e){return}
+  if(!r||r.version<=REMOTE_V)return;
+  if(r.envelope.salt!==vaultSalt){toast("Your passcode was changed on another device. Unlock with the new passcode.");relock(r);return}
+  try{const obj=await openEnv(r.envelope,VAULT);db=hydrate(obj);REMOTE_V=r.version;writeCache(r.envelope,false);SYNC={state:"saved",at:new Date()};render();toast("Updated with changes from your "+(r.updated_by_device||"other device")+".")}catch(e){}}
+function relock(remote){VAULT=null;db=blank();CONFLICT=null;PENDING={cache:null,remote,offline:false};localStorage.removeItem(cacheKey());S.vaultState="locked";render()}
+async function loadVault(){
+  S.vaultState="loading";render();
+  const cache=readCache();let remote=null,offline=false;
+  try{remote=await fetchRemote()}catch(e){offline=true}
+  PENDING={cache,remote,offline};
+  S.vaultState=(!remote&&!cache)?(offline?"offline-new":"none"):"locked";render()}
+function signedOutReset(){VAULT=null;USER=null;db=blank();REMOTE_V=0;CONFLICT=null;PENDING=null;clearTimeout(pushT);S={...S,view:"home",id:null,tb:null,re:null,cp:null,restore:null,pending:null,edit:null,vaultState:null,authView:"signin",recovery:false}}
+async function boot(){
+  if(!SB){S.auth="noconfig";render();return}
+  S.auth="loading";render();
+  SB.auth.onAuthStateChange((ev,session)=>{
+    if(ev==="PASSWORD_RECOVERY"){S.recovery=true}
+    const u=session&&session.user;
+    if(u&&(!USER||USER.id!==u.id)){USER={id:u.id,email:u.email};S.auth="in";if(location.hash&&/access_token|type=/.test(location.hash))history.replaceState(null,"",location.pathname);setTimeout(loadVault,0)}
+    else if(!u&&USER){signedOutReset();S.auth="out";render()}
+    else if(!u&&S.auth!=="out"){S.auth="out";render()}
+    else if(ev==="PASSWORD_RECOVERY"||ev==="USER_UPDATED")render()});
+  const hashErr=new URLSearchParams(location.hash.slice(1)).get("error_description");
+  if(hashErr){S.authMsg={err:true,t:hashErr.replace(/\+/g," ")};history.replaceState(null,"",location.pathname)}
+  try{const {data}=await SB.auth.getSession();if(!data.session&&S.auth==="loading"){S.auth="out";render()}}catch(e){S.auth="out";render()}}
 const uid=()=>Math.random().toString(36).slice(2,10);
 /* Local dates (v1 used toISOString, which gives yesterday's date before 05:30 in India) */
 const iso=x=>`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}-${String(x.getDate()).padStart(2,"0")}`;
@@ -256,9 +335,9 @@ const b64d=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length
 const rnd=n=>b64e(crypto.getRandomValues(new Uint8Array(n)));
 const deriveKey=async(p,salt)=>{const k=await crypto.subtle.importKey("raw",enc(p),"PBKDF2",false,["deriveKey"]);return crypto.subtle.deriveKey({name:"PBKDF2",salt:b64d(salt),iterations:600000,hash:"SHA-256"},k,{name:"AES-GCM",length:256},false,["encrypt","decrypt"])};
 const openEnv=async(env,key)=>JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:b64d(env.iv)},key,b64d(env.ct))));
-const locked=()=>(ENC&&!VAULT)||(!ENC&&!!db.settings.passHash&&!S.unlocked);
+const locked=()=>!VAULT;
 /* ================= State ================= */
-let S={view:"home",id:null,tab:"overview",unlocked:false,edit:null,pending:null,cal:null,calDay:null,showAll:false,addOpen:false,tb:null,re:null,cp:null,restore:null};
+let S={view:"home",id:null,tab:"overview",unlocked:false,edit:null,pending:null,cal:null,calDay:null,showAll:false,addOpen:false,tb:null,re:null,cp:null,restore:null,auth:"loading",authView:"signin",authMsg:null,recovery:false,vaultState:null,history:null};
 let lastAct=Date.now();
 /* ================= Icons ================= */
 const I={
@@ -370,12 +449,67 @@ const A={
  go(v,id,tab){S.view=v;if(id!==undefined)S.id=id;S.tab=tab||"overview";S.edit=null;S.pending=null;S.addOpen=false;if(v==="athlete"&&S.id){db.settings.lastAthlete=S.id;save()}render();window.scrollTo(0,0)},
  tab(t){S.tab=t;S.edit=null;S.pending=null;S.tb=null;S.re=null;render()},
  async unlock(e){e.preventDefault();const p=$("pw").value,b=$("unb");if(b){b.disabled=true;b.textContent="Unlocking…"}
-  try{if(ENC){const env=readRaw();const k=await deriveKey(p,env.salt);const obj=await openEnv(env,k);db=hydrate(obj);VAULT=k;vaultSalt=env.salt;S.unlocked=true;lastAct=Date.now();applyTheme();log("Unlocked app");render();return}
-   const s=db.settings;const ok=s.passSalt?(await pbk(p,s.passSalt))===s.passHash:(await sha(p))===s.passHash;
-   if(ok){vaultSalt=rnd(16);VAULT=await deriveKey(p,vaultSalt);ENC=true;s.passHash="";s.passSalt="";S.unlocked=true;lastAct=Date.now();log("Unlocked app; records now encrypted");render();toast("Your records are now encrypted on this device.");return}
-  }catch(err){}
+  const {cache,remote}=PENDING||{};let env,base,dirty=false,conflict=null;
+  if(remote&&cache&&cache.dirty){env=cache.env;base=cache.v;dirty=true;if(cache.v!==remote.version)conflict=remote}
+  else if(remote){env=remote.envelope;base=remote.version}
+  else if(cache){env=cache.env;base=cache.v;dirty=!!cache.dirty}
+  try{const k=await deriveKey(p,env.salt);const obj=await openEnv(env,k);
+    if(conflict&&conflict.envelope.salt!==env.salt){/* passcode changed elsewhere: the server copy wins */const k2=await deriveKey(p,conflict.envelope.salt).catch(()=>null);if(k2){try{const o2=await openEnv(conflict.envelope,k2);db=hydrate(o2);VAULT=k2;vaultSalt=conflict.envelope.salt;REMOTE_V=conflict.version;writeCache(conflict.envelope,false);finishUnlock();toast("Loaded the latest version saved on your "+(conflict.updated_by_device||"other device")+".");return}catch(x){}}}
+    db=hydrate(obj);VAULT=k;vaultSalt=env.salt;REMOTE_V=base;
+    if(remote&&!dirty)writeCache(remote.envelope,false);
+    if(conflict){CONFLICT={remote:conflict};SYNC={state:"conflict"}}else if(dirty)schedulePush(0);
+    finishUnlock();return}
+  catch(err){}
   if(b){b.disabled=false;b.textContent="Unlock"}$("lockerr").textContent="Wrong passcode."},
- async lock(reason){log(reason||"Locked");await saveQ;if(ENC){VAULT=null;db=blank();applyTheme()}S={...S,unlocked:false,view:"home",id:null,tb:null,re:null,cp:null,restore:null,pending:null,edit:null};render()},
+ async lock(reason){log(reason||"Locked");await saveQ;await push();VAULT=null;db=blank();applyTheme();S={...S,unlocked:false,view:"home",id:null,tb:null,re:null,cp:null,restore:null,pending:null,edit:null,history:null};if(USER)loadVault();else render()},
+ /* ---- account */
+ authView(v){S.authView=v;S.authMsg=null;render();setTimeout(()=>{const i=document.querySelector(".auth input");i&&i.focus()},0)},
+ async signIn(e){e.preventDefault();const f=new FormData(e.target),btn=e.target.querySelector("button");btn.disabled=true;
+  const {error}=await SB.auth.signInWithPassword({email:(f.get("email")||"").trim(),password:f.get("password")||""});btn.disabled=false;
+  if(error){authMsg({err:true,t:/confirm/i.test(error.message)?"Confirm your email first: open the link we sent you.":/invalid/i.test(error.message)?"Email or password is not correct.":error.message,email:(f.get("email")||"").trim(),resend:/confirm/i.test(error.message)})}},
+ async signUp(e){e.preventDefault();const f=new FormData(e.target),email=(f.get("email")||"").trim(),p=f.get("password")||"",p2=f.get("password2")||"";
+  if(p.length<8){authMsg({err:true,t:"Use at least 8 characters for your password."});return}
+  if(p!==p2){authMsg({err:true,t:"The two passwords do not match."});return}
+  const btn=e.target.querySelector("button");btn.disabled=true;
+  const {error}=await SB.auth.signUp({email,password:p,options:{emailRedirectTo:location.origin+"/"}});btn.disabled=false;
+  if(error){authMsg({err:true,t:error.message});return}
+  S.authView="sent";S.authMsg={t:"We sent a confirmation link to "+email+". Open it on any device, then sign in here.",email,resend:true};render()},
+ async resend(){const em=S.authMsg&&S.authMsg.email;if(!em)return;const {error}=await SB.auth.resend({type:"signup",email:em,options:{emailRedirectTo:location.origin+"/"}});toast(error?error.message:"Confirmation link sent again to "+em+".")},
+ async forgot(e){e.preventDefault();const email=(new FormData(e.target).get("email")||"").trim();const btn=e.target.querySelector("button");btn.disabled=true;
+  const {error}=await SB.auth.resetPasswordForEmail(email,{redirectTo:location.origin+"/"});btn.disabled=false;
+  S.authView="sent";S.authMsg=error?{err:true,t:error.message}:{t:"If an account exists for "+email+", we sent a link to set a new password. It works once and expires after an hour."};render()},
+ async newPassword(e){e.preventDefault();const f=new FormData(e.target),p=f.get("password")||"",p2=f.get("password2")||"";
+  if(p.length<8){toast("Use at least 8 characters.");return}if(p!==p2){toast("The two passwords do not match.");return}
+  const {error}=await SB.auth.updateUser({password:p});if(error){toast(error.message);return}
+  S.recovery=false;render();toast("Password changed. Your sign-in password is separate from your records passcode.")},
+ async createVault(e){e.preventDefault();const f=new FormData(e.target),p=f.get("np")||"",p2=f.get("np2")||"";
+  if(p.length<8){toast("Use at least 8 characters.");return}if(p!==p2){toast("The two passcodes do not match.");return}
+  if(!f.get("ack")){toast("Please confirm you understand the passcode cannot be recovered.");return}
+  const btn=e.target.querySelector("button[type=submit]");btn.disabled=true;btn.textContent="Setting up…";
+  let start=blank();const lg=legacyRaw();
+  if(lg&&f.get("bring")){try{if(lg.enc){const op=f.get("op")||p;start=hydrate(await openEnv(lg,await deriveKey(op,lg.salt)))}else start=hydrate(lg);S.importedLegacy=true}catch(err){btn.disabled=false;btn.textContent="Create my encrypted record";toast("That is not the passcode used for this device's earlier records.");return}}
+  vaultSalt=rnd(16);VAULT=await deriveKey(p,vaultSalt);REMOTE_V=0;db=start;S.unlocked=true;
+  log(S.importedLegacy?"Created account record from this device's records":"Created account record");finishUnlock();toast("Your encrypted record is ready. Use the same passcode on every device.")},
+ async signOut(){await saveQ;await push();const c=readCache();if(c&&c.dirty&&!confirm("Some changes have not reached your account yet (no connection). Sign out anyway and lose them on this device?"))return;
+  localStorage.removeItem(cacheKey());await SB.auth.signOut();signedOutReset();S.auth="out";render();toast("Signed out. Records were removed from this device; they stay safe in your account.")},
+ async changeLogin(e){e.preventDefault();const f=new FormData(e.target),p=f.get("lp")||"",p2=f.get("lp2")||"";if(p.length<8){toast("Use at least 8 characters.");return}if(p!==p2){toast("The two passwords do not match.");return}
+  const {error}=await SB.auth.updateUser({password:p});if(error){toast(error.message);return}e.target.reset();log("Changed sign-in password");toast("Sign-in password changed.")},
+ async deleteAccount(){if(prompt("This permanently deletes your SPPS account and every record in it, on every device. Type DELETE to confirm.")!=="DELETE")return;
+  const {error}=await SB.rpc("delete_my_account");if(error){toast("Could not delete the account: "+error.message);return}
+  localStorage.removeItem(cacheKey());await SB.auth.signOut();signedOutReset();S.auth="out";render();toast("Account and all records deleted.")},
+ async resetRecords(){if(prompt("Start again with an empty record? Your encrypted records and their history will be deleted from your account. Type DELETE to confirm.")!=="DELETE")return;
+  const a=await SB.from("vault_history").delete().eq("user_id",USER.id);const b=await SB.from("vaults").delete().eq("user_id",USER.id);
+  if(a.error||b.error){toast("Could not reset: "+((a.error||b.error).message));return}localStorage.removeItem(cacheKey());PENDING={cache:null,remote:null};S.vaultState="none";render();toast("Records cleared. Choose a new passcode.")},
+ /* ---- sync conflicts and history */
+ async keepMine(){const r=CONFLICT.remote;if(r.envelope.salt!==vaultSalt){toast("The other version uses a different passcode; choose Use the other version.");return}REMOTE_V=r.version;CONFLICT=null;SYNC={state:"saving"};log("Kept this device's version after a sync conflict");render()},
+ async useTheirs(){const r=CONFLICT.remote;CONFLICT=null;if(r.envelope.salt!==vaultSalt){relock(r);return}
+  try{db=hydrate(await openEnv(r.envelope,VAULT));REMOTE_V=r.version;writeCache(r.envelope,false);SYNC={state:"saved",at:new Date()};render();toast("Loaded the version from your "+(r.updated_by_device||"other device")+".")}catch(e){relock(r)}},
+ async exportMine(){await saveQ;const c=readCache();if(!c)return;const blob=new Blob([JSON.stringify(c.env)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="spps-backup-encrypted-this-device-"+today()+".json";a.click()},
+ async loadHistory(){S.history="loading";render();const {data,error}=await SB.from("vault_history").select("id,version,saved_at").order("version",{ascending:false}).limit(20);S.history=error?{err:error.message}:data;render()},
+ async restoreVersion(id){const {data,error}=await SB.from("vault_history").select("envelope,version,saved_at").eq("id",id).maybeSingle();if(error||!data){toast("Could not load that version.");return}
+  if(data.envelope.salt!==vaultSalt){toast("That version used an earlier passcode, so it can't be opened with the current one.");return}
+  if(!confirm("Replace your current records with the version saved "+new Date(data.saved_at).toLocaleString()+"? The current version stays in history."))return;
+  try{db=hydrate(await openEnv(data.envelope,VAULT));log("Restored an earlier version ("+new Date(data.saved_at).toLocaleString()+")");S.history=null;render();toast("Earlier version restored.")}catch(e){toast("Could not open that version.")}},
  addAthlete(e){e.preventDefault();const f=new FormData(e.target);const a={id:uid(),name:f.get("name").trim(),sport:f.get("sport").trim(),level:f.get("level").trim(),start:f.get("start")||today(),goals:[],presenting:"",consent:{recorded:false,coach:false,coachName:"",fields:{goals:true,concerns:false,readiness:true,support:true},date:"",note:""}};
   if(!a.name)return;db.athletes.push(a);log("Created athlete record",a.id);persistStorage();A.go("athlete",a.id,"record");toast("Record created. Next: goals and sharing rules.")},
  saveRecord(e){e.preventDefault();const a=ath(S.id),f=new FormData(e.target);a.name=f.get("name").trim();a.sport=f.get("sport").trim();a.level=f.get("level").trim();a.start=f.get("start");a.presenting=f.get("presenting");
@@ -453,23 +587,20 @@ const A={
  cancelRestore(){S.restore=null;render()},
  async restoreGo(e){e.preventDefault();const Rs=S.restore;let obj=Rs.plain,key=null;
   if(Rs.env){const btn=e.target.querySelector("button");btn.disabled=true;try{key=await deriveKey($("rp").value,Rs.env.salt);obj=await openEnv(Rs.env,key)}catch(err){btn.disabled=false;toast("Wrong passcode for this backup.");return}}
-  db=hydrate(obj);if(!VAULT&&key){VAULT=key;vaultSalt=Rs.env.salt;ENC=true}S.restore=null;log("Restored backup "+Rs.name);render();toast("Backup restored: "+db.athletes.length+" athlete record"+(db.athletes.length===1?"":"s")+".")},
- async checkCurrent(){const c=$("cp"),v=c?c.value:"";try{await openEnv(readRaw(),await deriveKey(v,vaultSalt));return true}catch(err){toast("The current passcode is not correct.");return false}},
+  db=hydrate(obj);S.restore=null;log("Restored backup "+Rs.name);render();toast("Backup restored: "+db.athletes.length+" athlete record"+(db.athletes.length===1?"":"s")+".")},
+ async checkCurrent(){const c=$("cp"),v=c?c.value:"";await saveQ;try{await openEnv(readRaw(),await deriveKey(v,vaultSalt));return true}catch(err){toast("The current passcode is not correct.");return false}},
  delAthlete(){const a=ath(S.id);const t=prompt("This permanently deletes "+a.name+" and everything recorded about them. Type the athlete's name to confirm.");if(t===null)return;if(t.trim()!==a.name.trim()){toast("Name did not match. Nothing deleted.");return}
   db.sessions=db.sessions.filter(x=>x.athleteId!==a.id);db.assessments=db.assessments.filter(x=>x.athleteId!==a.id);db.shares=db.shares.filter(x=>x.athleteId!==a.id);db.comps=db.comps.filter(x=>x.athleteId!==a.id);db.results=db.results.filter(x=>x.athleteId!==a.id);db.assessments=db.assessments.filter(x=>x.athleteId!==a.id);delete db.drafts[a.id];db.athletes=db.athletes.filter(x=>x.id!==a.id);if(db.settings.lastAthlete===a.id)db.settings.lastAthlete="";log("Deleted athlete record: "+a.name);A.go("athletes");toast("Athlete record deleted")},
- async exportAll(){db.settings.lastBackup=today();log(ENC?"Downloaded encrypted backup":"Downloaded unencrypted backup");await saveQ;const data=ENC?localStorage.getItem(KEY):JSON.stringify(db,null,2);
+ async exportAll(){db.settings.lastBackup=today();log(ENC?"Downloaded encrypted backup":"Downloaded unencrypted backup");await saveQ;const data=JSON.stringify(readRaw());
   const blob=new Blob([data],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="spps-backup-"+(ENC?"encrypted-":"")+today()+".json";a.click();render();toast(ENC?"Encrypted backup downloaded. It opens only with your passcode.":"Backup downloaded. It is not encrypted; set a passcode to protect backups.")},
  saveSettings(e){e.preventDefault();const f=new FormData(e.target);Object.assign(db.settings,{practitioner:f.get("practitioner").trim(),staleDays:+f.get("staleDays")||21,moodLow:+f.get("moodLow")||2,changePct:+f.get("changePct")||10,autoLock:+f.get("autoLock")||0 });A.setTheme(f.get("theme"),false);log("Changed settings");render();toast("Settings saved")},
  setTheme(p,animate=true){try{localStorage.setItem(THEME_KEY,p)}catch(e){}db.settings.theme=p;save();applyTheme(animate);const s=document.querySelector("select[name=theme]");if(s)s.value=p},
  async install(){if(!installEvt)return;installEvt.prompt();try{await installEvt.userChoice}catch(e){}installEvt=null;render()},
  toggleTheme(){A.setTheme(resolvedTheme()==="dark"?"light":"dark")},
  async setPass(e){e.preventDefault();const np=$("np").value,np2=$("np2").value;if(np.length<8){toast("Use at least 8 characters.");return}if(np!==np2){toast("The two passcodes do not match.");return}
-  if(ENC&&!(await A.checkCurrent()))return;const btn=e.target.querySelector("button");btn.disabled=true;
-  const first=!ENC;vaultSalt=rnd(16);VAULT=await deriveKey(np,vaultSalt);ENC=true;db.settings.passHash="";db.settings.passSalt="";S.unlocked=true;log(first?"Turned on encryption":"Changed passcode");await saveQ;render();
-  toast(first?"Encryption on. You will need this passcode to open your records.":"Passcode changed. Records re-encrypted.")},
- async clearPass(){if(!(await A.checkCurrent()))return;if(!confirm("Turn off encryption? Your records will be stored readable in this browser."))return;
-  log("Turned off encryption");await saveQ;VAULT=null;ENC=false;vaultSalt="";S.unlocked=true;save();render();toast("Encryption off")},
- async wipe(){if(prompt('Type DELETE to erase everything stored by this app on this device.')!=="DELETE")return;await saveQ;VAULT=null;ENC=false;vaultSalt="";localStorage.removeItem(KEY);db=blank();S={view:"home",id:null,tab:"overview",unlocked:true,edit:null,pending:null,cal:null,calDay:null,showAll:false,addOpen:false,tb:null,re:null,cp:null,restore:null};applyTheme();render()},
+  if(!(await A.checkCurrent()))return;const btn=e.target.querySelector("button");btn.disabled=true;
+  vaultSalt=rnd(16);VAULT=await deriveKey(np,vaultSalt);log("Changed records passcode");await saveQ;render();
+  toast("Passcode changed and records re-encrypted. Use the new passcode on your other devices.")},
  cal(n){const c=S.cal||{y:new Date().getFullYear(),m:new Date().getMonth()};let m=c.m+n,y=c.y;if(m<0){m=11;y--}if(m>11){m=0;y++}S.cal={y,m};S.calDay=null;render()},
  calDay(d){S.calDay=S.calDay===d?null:d;render()},
  showAll(){S.showAll=!S.showAll;render()},
@@ -477,11 +608,17 @@ const A={
  search(v){const o=$("sr");if(!o)return;v=v.trim().toLowerCase();if(!v){o.innerHTML="";return}const r=db.athletes.filter(a=>(a.name+" "+a.sport+" "+a.level).toLowerCase().includes(v)).slice(0,6);
   o.innerHTML=r.length?r.map(a=>`<button onclick="A.go('athlete','${a.id}')">${av(a.name)}<span><b>${esc(a.name)}</b><br><span class="mute small">${esc(a.sport)}</span></span></button>`).join(""):'<div class="mute small" style="padding:8px 10px">No athlete matches.</div>'},
 };
+function finishUnlock(){S.unlocked=true;S.vaultState="open";PENDING=null;lastAct=Date.now();applyTheme();persistStorage();
+  if(!readCache())save();render();setTimeout(()=>pull(true),1500)}
 /* ================= Views ================= */
 function shell(content){const v=S.view;const nb=(k,l,i)=>`<button class="nb ${v===k||(k==="athletes"&&v==="athlete")?"on":""}" onclick="A.go('${k}')" aria-label="${l}">${ic(i)}<span>${l}</span></button>`;
  const p=db.settings.practitioner;
  return `<div class="app"><nav class="side noprint" aria-label="Main"><a class="brand" href="#" onclick="A.go('home');return false" aria-label="SPPS home"><img src="${LOGO}" alt="SPPS – Sport Psychology Practitioner Suite"></a>${nb("home","Today","home")}${nb("athletes","Athletes","users")}${nb("privacy","Privacy & access","shield")}<div class="sp"></div>${nb("settings","Settings","gear")}${ENC?`<button class="nb lockb" onclick="A.lock()">${ic("lock")}<span>Lock</span></button>`:""}</nav>
- <div class="main"><img class="mlogo noprint" src="${LOGO}" alt="SPPS"><div class="top noprint"><div class="search">${ic("search")}<input type="search" placeholder="Find an athlete…" aria-label="Find an athlete" oninput="A.search(this.value)" autocomplete="off"><div class="sr" id="sr"></div></div><div class="sp"></div>${themeBtn()}<div class="me"><div><b>${esc(p||"Practitioner")}</b><span>Stored on this device only</span></div>${av(p||"P")}</div></div>${content}</div></div>`}
+ <div class="main"><img class="mlogo noprint" src="${LOGO}" alt="SPPS"><div class="top noprint"><div class="search">${ic("search")}<input type="search" placeholder="Find an athlete…" aria-label="Find an athlete" oninput="A.search(this.value)" autocomplete="off"><div class="sr" id="sr"></div></div><div class="sp"></div>${syncPill()}${themeBtn()}<div class="me"><div><b>${esc(p||"Practitioner")}</b><span>${esc(USER?USER.email:"")}</span></div>${av(p||"P")}</div></div>${conflictBar()}${content}</div></div>`}
+function syncPill(){const s=SYNC.state,l={saved:"Saved to your account",saving:"Saving…",offline:"Offline · will sync",error:"Not synced yet",conflict:"Needs your choice"}[s]||"Saved";
+  return `<span class="syncp ${s}" id="syncp" role="status" title="${l}${SYNC.at?" · "+SYNC.at.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):""}"><i></i><span>${l}</span></span>`}
+function conflictBar(){if(!CONFLICT)return"";const r=CONFLICT.remote;
+  return `<div class="cbar noprint" role="alert"><b>Your records were also changed on your ${esc(r.updated_by_device||"other device")} (${new Date(r.updated_at).toLocaleString()}).</b><p class="small" style="margin:0 0 10px">Choose which version to keep. Nothing is uploaded until you choose.</p><div class="row"><button class="b sm" onclick="A.useTheirs()">Use the other version</button><button class="b sm sec" onclick="A.keepMine()">Keep this device's version</button><button class="b sm sec" onclick="A.exportMine()">Download this device's version first</button></div></div>`}
 function vHome(){
   const t=today();const rows=db.athletes.map(a=>({a,r:attention(a)}));
   const need=rows.filter(x=>x.r.some(q=>q.lvl!=="info")).sort((x,y)=>score(y.r)-score(x.r));
@@ -491,11 +628,11 @@ function vHome(){
   const mon=t.slice(0,7),monthS=db.sessions.filter(s=>s.date.startsWith(mon)).length;
   const urgent=need.filter(x=>x.r.some(q=>q.lvl==="bad")).length;
   const hour=new Date().getHours(),greet=hour<12?"Good morning":hour<17?"Good afternoon":"Good evening";
-  if(!db.athletes.length){const steps=[["Add your name, shown on coach summaries",!!db.settings.practitioner,"A.go('settings')","Open Settings"],["Turn on encryption with a passcode",ENC,"A.go('settings')","Set a passcode"],["Add your first athlete",false,"A.go('athletes');A.toggleAdd()","Add athlete"],["Download your first backup",!!db.settings.lastBackup,"A.exportAll()","Back up"]];const done=steps.filter(x=>x[1]).length;
-   return `<h1>${greet}${db.settings.practitioner?", "+esc(db.settings.practitioner.split(" ")[0]):""}</h1><p class="sub">Welcome to SPPS. Everything you record stays private on this device.</p>
+  if(!db.athletes.length){const steps=[["Add your name, shown on coach summaries",!!db.settings.practitioner,"A.go('settings')","Open Settings"],["Install SPPS on this device",standalone(),"A.go('settings')","How to install"],["Add your first athlete",false,"A.go('athletes');A.toggleAdd()","Add athlete"],["Download your first backup",!!db.settings.lastBackup,"A.exportAll()","Back up"]];const done=steps.filter(x=>x[1]).length;
+   return `<h1>${greet}${db.settings.practitioner?", "+esc(db.settings.practitioner.split(" ")[0]):""}</h1><p class="sub">Welcome to SPPS. Your records are encrypted on this device before they are saved to your account.</p>
    <div class="card" style="max-width:720px"><div class="hd"><h2>Get set up</h2><span class="sp"></span><span class="tag ${done?"ok":""}">${done} of ${steps.length} done</span></div><div class="meter"><i style="width:${Math.max(6,done/steps.length*100)}%"></i></div>
    <ul class="ck" style="margin-top:6px">${steps.map(([l,ok,on,b],i)=>`<li class="${ok?"y":""}" style="justify-content:space-between;flex-wrap:wrap;gap:8px 12px;padding:10px 0;border-bottom:1px solid var(--line)"><span style="display:flex;gap:10px;align-items:center;flex:1 1 200px"><i>${ok?"✓":i+1}</i>${l}</span>${ok?'<span class="small mute">Done</span>':`<button class="b sm ${i===steps.findIndex(s=>!s[1])?"":"sec"}" onclick="${on}">${b}</button>`}</li>`).join("")}</ul>
-   <p class="small mute" style="margin:12px 0 0">Records never leave this device unless you download a backup. Use the same browser each time, and keep backups somewhere safe.</p></div>`}
+   <p class="small mute" style="margin:12px 0 0">Sign in on any device with your email, then unlock with the same records passcode. Keep an occasional backup as well.</p></div>`}
   /* stat cards */
   const ill={a:'<circle cx="40" cy="36" r="18"/><path d="M8 92c4-22 16-32 32-32s28 10 32 32z"/>',b:'<path d="M20 90V12h52l-10 18 10 18H20z"/>',c:'<rect x="10" y="18" width="76" height="70" rx="10"/><rect x="10" y="18" width="76" height="20"/>',d:'<path d="M48 8l10 26h28L64 50l8 28-24-16-24 16 8-28L10 34h28z"/>'};
   const st=(cls,k,v,link,on,svg)=>`<button class="stat ${cls}" onclick="${on}"><div class="k">${k}</div><div class="v">${v}</div><span class="lk">${link}</span><svg class="ill" viewBox="0 0 96 96" fill="currentColor">${svg}</svg></button>`;
@@ -662,7 +799,7 @@ function tComps(a){const t=today(),list=comps(a.id),up=list.filter(c=>c.date>=t)
   <div class="card"><h2>Past (${past.length})</h2>${past.length?past.map(card).join(""):'<div class="empty">None yet.</div>'}</div></div>`}
 function restoreCard(){const Rs=S.restore;if(!Rs)return"";
   return `<form class="card" style="margin-top:14px;border-color:var(--acc)" onsubmit="A.restoreGo(event)"><h3 style="margin-top:0">Restore ${esc(Rs.name)}?</h3>${Rs.plain?`<p>This backup holds ${Rs.plain.athletes.length} athlete record${Rs.plain.athletes.length===1?"":"s"} and ${(Rs.plain.sessions||[]).length} session notes.</p>`:"<p>This backup is encrypted. Enter the passcode that was in use when it was made.</p>"}
-  <p class="small" style="color:var(--warn)">Restoring replaces everything on this device now (${db.athletes.length} athlete records, ${db.sessions.length} session notes). Download a backup first if you may need the current data.</p>
+  <p class="small" style="color:var(--warn)">Restoring replaces your current records on every device (${db.athletes.length} athlete records, ${db.sessions.length} session notes). The current version stays in Earlier versions, so this can be undone.</p>
   ${Rs.env?'<input class="i" id="rp" type="password" autocomplete="off" aria-label="Backup passcode" style="max-width:300px">':""}<div class="row" style="margin-top:10px"><button class="b">Replace with this backup</button><button type="button" class="b sec" onclick="A.cancelRestore()">Cancel</button></div></form>`}
 function sheetHTML(a,n,date){return `<div class="sheet"><img class="sl" src="${LOGO}" alt="SPPS"><h1>Coach summary: ${esc(a.name)}</h1><p class="small">${esc(a.sport)} · prepared ${fmt(date)}${db.settings.practitioner?" by "+esc(db.settings.practitioner):""}</p>
     ${n.goals&&n.goals.length?`<h3>Goals the athlete is working on</h3><ul>${n.goals.map(g=>`<li>${esc(g)}</li>`).join("")}</ul>`:""}
@@ -706,27 +843,30 @@ function vPrivacy(){
   const n=k=>db[k].length;
   return `<h1>Privacy &amp; access</h1><p class="sub">What is stored, where, and who can see it.</p>
   <div class="card"><h2>Privacy card</h2><div class="tw"><table><tr><th>Question</th><th>Answer</th></tr>
-  <tr><td>Who can log in?</td><td>Only you. Athletes, coaches and others have no access.</td></tr>
-  <tr><td>Where is the data?</td><td>In this browser on this device only. Nothing is sent to a server by this file. The app makes no network requests with your data; fonts, logo and code are served from the app itself and kept for offline use.</td></tr>
+  <tr><td>Who can sign in?</td><td>Only you, with your email and password (${esc(USER?USER.email:"")}). Athletes, coaches and others have no access.</td></tr>
+  <tr><td>Where is the data?</td><td>Encrypted on this device, and the same encrypted copy saved to your account on Supabase servers in Mumbai, India. The server never receives your passcode or anything readable; nobody, including SPPS administrators, can open your records.</td></tr>
   <tr><td>What is stored?</td><td>${n("athletes")} athlete records, ${n("sessions")} session notes, ${n("assessments")} scores, ${n("shares")} shared summaries, ${Object.keys(db.drafts).length} unsaved drafts.</td></tr>
   <tr><td>What can a coach receive?</td><td>Only the fields the athlete agreed to, on a one-page summary you write and preview. Session notes and scores are never included.</td></tr>
-  <tr><td>Encryption</td><td>${ENC?"On. Every record is encrypted with AES-256-GCM using a key made from your passcode (PBKDF2-SHA-256, 600,000 rounds). The key is held in memory only while the app is unlocked; locking clears it.":'Off. Records are stored readable in this browser. <a href="#" onclick="A.go(\'settings\');return false">Set a passcode</a> to encrypt them.'}</td></tr>
-  <tr><td>Lock</td><td>${ENC?`Passcode on${db.settings.autoLock?` · locks itself after ${db.settings.autoLock} min idle`:""}. If the passcode is forgotten, records cannot be recovered by anyone.`:"No passcode."}</td></tr>
-  <tr><td>Browser storage</td><td>${S.persisted?"Protected: this browser has agreed not to clear SPPS data on its own.":"Not yet protected. The browser may clear site data when the device is low on space. Installing SPPS (Settings) usually fixes this; keep regular backups either way."}</td></tr>
+  <tr><td>Encryption</td><td>Always on. Every record is encrypted in your browser with AES-256-GCM using a key made from your records passcode (PBKDF2-SHA-256, 600,000 rounds) before it is stored or uploaded. The key is held in memory only while unlocked; locking clears it.</td></tr>
+  <tr><td>Lock</td><td>Records passcode required${db.settings.autoLock?` · locks itself after ${db.settings.autoLock} min idle`:""}. If the passcode is forgotten, records cannot be recovered by anyone. Your sign-in password can be reset by email; your records passcode cannot.</td></tr>
+  <tr><td>Sync</td><td>${({saved:"Up to date",saving:"Saving now",offline:"Offline: changes are kept encrypted on this device and upload when you reconnect",error:"Waiting to retry",conflict:"Waiting for your choice between two versions"})[SYNC.state]||"Up to date"}${SYNC.at?" · last saved "+SYNC.at.toLocaleTimeString():""}. Version ${REMOTE_V} on your account.</td></tr>
+  
   <tr><td>Questionnaire results</td><td>Only the scores you enter are stored, never questionnaire items. They stay in this record and are never included in a coach summary.</td></tr></table></div></div>
-  <div class="card" style="margin-top:16px"><h2>Backups</h2><p class="small mute">${ENC?"Backups are encrypted with your current passcode and open only with it.":"Backups are not encrypted until you set a passcode."} Clearing browser data erases everything stored here, so keep a recent backup. Last backup: <b style="color:var(--ink)">${db.settings.lastBackup?fmt(db.settings.lastBackup):"never"}</b>.</p>
+  <div class="card" style="margin-top:16px"><h2>Backups</h2><p class="small mute">Your account keeps the latest version and the 20 before it. Downloaded backups are encrypted with your current passcode and open only with it; restoring one replaces your records on every device. Last backup: <b style="color:var(--ink)">${db.settings.lastBackup?fmt(db.settings.lastBackup):"never"}</b>.</p>
   <div class="row"><button class="b" onclick="A.exportAll()">Download a backup</button><label class="b sec" style="cursor:pointer">Restore from a backup…<input type="file" accept=".json,application/json" onchange="A.restorePick(this)" hidden></label></div>${restoreCard()}</div>
+  <div class="card" style="margin-top:16px"><div class="hd"><h2>Earlier versions</h2><span class="sp"></span>${S.history?"":'<button class="b sm sec" onclick="A.loadHistory()">Show earlier versions</button>'}</div><p class="small mute">Every save keeps the previous version in your account, so a mistake or an unwanted overwrite can be undone.</p>${historyList()}</div>
   <div class="card" style="margin-top:16px"><h2>Access log (latest ${Math.min(db.log.length,100)})</h2>${db.log.length?`<div class="tw"><table><tr><th>When</th><th>What</th><th>Athlete</th></tr>${db.log.slice(0,100).map(l=>`<tr><td>${new Date(l.ts).toLocaleString()}</td><td>${esc(l.action)}</td><td>${esc(l.athlete)}</td></tr>`).join("")}</table></div>`:'<span class="mute">Empty.</span>'}</div>`;
 }
 function vSettings(){
   const s=db.settings;
-  return `<h1>Settings</h1><p class="sub">Your name, flag rules, appearance and security.</p>
+  return `<h1>Settings</h1><p class="sub">Your account, name, flag rules, appearance and security.</p>
+  <div class="card" style="margin-bottom:16px"><h2>Account</h2><p class="small">Signed in as <b>${esc(USER?USER.email:"")}</b></p><form onsubmit="A.changeLogin(event)"><div class="f2"><div><label class="l" for="lp">New sign-in password</label><input class="i" id="lp" name="lp" type="password" autocomplete="new-password"></div><div><label class="l" for="lp2">Type it again</label><input class="i" id="lp2" name="lp2" type="password" autocomplete="new-password"></div></div><div class="row" style="margin-top:12px"><button class="b sec">Change sign-in password</button><button type="button" class="b sec" onclick="A.signOut()">Sign out of this device</button></div></form></div>
   <div class="card"><form onsubmit="A.saveSettings(event)"><div class="f2"><div><label class="l">Your name (shown on coach summaries)</label><input class="i" name="practitioner" value="${esc(s.practitioner)}"></div><div><label class="l">Flag if no session for (days)</label><input class="i" type="number" name="staleDays" value="${s.staleDays}" min="1"></div><div><label class="l">Flag if mood rating is at or below</label><input class="i" type="number" name="moodLow" value="${s.moodLow}" min="1" max="5"></div><div><label class="l">Call a change real from (%)</label><input class="i" type="number" name="changePct" value="${s.changePct}" min="1"></div><div><label class="l">Auto-lock after idle (minutes, 0 = off)</label><input class="i" type="number" name="autoLock" value="${s.autoLock}" min="0"></div><div><label class="l">Theme</label><select class="i" name="theme">${[["dark","Dark"],["light","Light"],["system","Match this device"]].map(([v,l])=>`<option value="${v}" ${themePref()===v?"selected":""}>${l}</option>`).join("")}</select></div></div>
   <div style="height:14px"></div><button class="b">Save</button></form></div>
-  <div class="card" style="margin-top:16px"><h2>Passcode and encryption</h2><p class="small mute">${ENC?"Encryption is on. Changing the passcode re-encrypts every record.":"Setting a passcode encrypts every record on this device. Without the passcode nobody can read them, including you."}</p><form onsubmit="A.setPass(event)"><div class="f2">${ENC?`<div><label class="l" for="cp">Current passcode</label><input class="i" id="cp" type="password" autocomplete="current-password"></div>`:""}<div><label class="l" for="np">${ENC?"New passcode":"Passcode"}</label><input class="i" id="np" type="password" autocomplete="new-password"></div><div><label class="l" for="np2">Type it again</label><input class="i" id="np2" type="password" autocomplete="new-password"></div></div><p class="row" style="margin-top:12px"><button class="b">${ENC?"Change passcode":"Turn on encryption"}</button>${ENC?'<button type="button" class="b sec" onclick="A.clearPass()">Turn off encryption…</button>':""}</p></form><p class="small mute">At least 8 characters. Write it down somewhere safe: it cannot be reset or recovered.</p></div>
-  <div class="card" style="margin-top:16px"><h2>Data</h2><div class="row"><button class="b sec" onclick="A.exportAll()">Download backup</button><button class="b dng" onclick="A.wipe()">Erase everything…</button></div></div>
+  <div class="card" style="margin-top:16px"><h2>Records passcode</h2><p class="small mute">This passcode encrypts your records and is never sent anywhere. It is separate from your sign-in password. Changing it re-encrypts everything; your other devices will ask for the new one.</p><form onsubmit="A.setPass(event)"><div class="f2"><div><label class="l" for="cp">Current passcode</label><input class="i" id="cp" type="password" autocomplete="current-password"></div><div><label class="l" for="np">New passcode</label><input class="i" id="np" type="password" autocomplete="new-password"></div><div><label class="l" for="np2">Type it again</label><input class="i" id="np2" type="password" autocomplete="new-password"></div></div><p class="row" style="margin-top:12px"><button class="b">Change passcode</button></p></form><p class="small mute">At least 8 characters. Write it down somewhere safe: it cannot be reset or recovered.</p></div>
+  <div class="card" style="margin-top:16px"><h2>Data</h2><div class="row"><button class="b sec" onclick="A.exportAll()">Download backup</button><button class="b dng" onclick="A.deleteAccount()">Delete account and all records…</button></div></div>
   <div class="card" style="margin-top:16px"><h2>Install on this device</h2>${standalone()?'<p class="small"><span class="tag ok">Installed</span> SPPS opens from your home screen or app list and works offline.</p>':installEvt?'<p class="small mute">Install SPPS to open it like an app, use it offline, and help the browser keep your records safe.</p><button class="b" onclick="A.install()">Install SPPS</button>':`<p class="small mute">${/iphone|ipad|ipod/i.test(navigator.userAgent)?"In Safari, tap Share, then Add to Home Screen.":"Use your browser menu and choose Install app or Add to Home screen."} Installed, SPPS works offline and the browser is less likely to clear your records.</p>`}</div>
-  <p class="small mute" style="margin-top:16px">SPPS Block 1 · version ${APP_VERSION} · records stored only on this device</p>`;
+  <p class="small mute" style="margin-top:16px">SPPS Block 1 · version ${APP_VERSION} · end-to-end encrypted</p>`;
 }
 /* Theme: a per-device preference kept outside the encrypted record, so the lock screen follows it too */
 const THEME_KEY="spps_theme";
@@ -739,15 +879,42 @@ function applyTheme(animate){const r=document.documentElement,th=resolvedTheme()
   document.querySelectorAll(".tt").forEach(b=>{b.setAttribute("aria-checked",String(th==="dark"));b.title=th==="dark"?"Switch to light theme":"Switch to dark theme"})}
 const themeBtn=()=>{const dk=resolvedTheme()==="dark";return `<button type="button" class="tt noprint" role="switch" aria-checked="${dk}" aria-label="Dark theme" title="${dk?"Switch to light theme":"Switch to dark theme"}" onclick="A.toggleTheme()"><span class="ts">${ic("sun")}</span><span class="tm">${ic("moon")}</span></button>`};
 if(mqLight){const f=()=>{if(themePref()==="system")applyTheme(true)};mqLight.addEventListener?mqLight.addEventListener("change",f):mqLight.addListener(f)}
+const authShell=inner=>`<div class="auth"><img src="${LOGO}" alt="SPPS – Sport Psychology Practitioner Suite" style="display:block;width:100%;max-width:300px;margin:0 auto 18px"><div class="card">${inner}</div><div class="row" style="justify-content:center;margin-top:14px">${themeBtn()}</div></div>`;
+const msgInner=()=>S.authMsg?`<p class="msg ${S.authMsg.err?"err":"ok"}" role="status">${esc(S.authMsg.t)}${S.authMsg.resend?` <a href="#" onclick="A.resend();return false">Send the link again</a>`:""}</p>`:"";
+const msgHTML=()=>`<div id="authmsg">${msgInner()}</div>`;
+function authMsg(m){S.authMsg=m;const el=$("authmsg");if(el)el.innerHTML=msgInner();else render()}
+function gateHTML(){
+  if(S.auth==="noconfig")return authShell(`<h2>Configuration missing</h2><p class="small mute">config.js or the sign-in library did not load. Reload the page; if it persists, contact the administrator.</p>`);
+  if(S.auth==="loading"||S.vaultState==="loading")return authShell(`<h2>Opening SPPS…</h2><div class="meter"><i style="width:40%"></i></div>`);
+  if(S.recovery)return authShell(`<h2>Choose a new sign-in password</h2><form onsubmit="A.newPassword(event)"><label class="l" for="rp1">New password</label><input class="i" id="rp1" name="password" type="password" autocomplete="new-password" required minlength="8"><label class="l" for="rp2">Type it again</label><input class="i" id="rp2" name="password2" type="password" autocomplete="new-password" required><button class="b" style="width:100%;margin-top:14px">Save new password</button></form><p class="small mute" style="margin:12px 0 0">This changes how you sign in. Your records passcode stays the same.</p>`);
+  if(S.auth!=="in"){const v=S.authView;
+    if(v==="signup")return authShell(`<h2>Create your account</h2><form onsubmit="A.signUp(event)"><label class="l" for="se">Email</label><input class="i" id="se" name="email" type="email" autocomplete="email" required><label class="l" for="sp1">Sign-in password</label><input class="i" id="sp1" name="password" type="password" autocomplete="new-password" required minlength="8"><label class="l" for="sp2">Type it again</label><input class="i" id="sp2" name="password2" type="password" autocomplete="new-password" required><button class="b" style="width:100%;margin-top:14px">Create account</button></form>${msgHTML()}<p class="small mute" style="margin:12px 0 0">We'll email you a link to confirm your address. No codes.</p><div class="alt"><a href="#" onclick="A.authView('signin');return false">I already have an account</a></div>`);
+    if(v==="forgot")return authShell(`<h2>Reset your sign-in password</h2><form onsubmit="A.forgot(event)"><label class="l" for="fe">Email</label><input class="i" id="fe" name="email" type="email" autocomplete="email" required><button class="b" style="width:100%;margin-top:14px">Email me a reset link</button></form>${msgHTML()}<p class="small mute" style="margin:12px 0 0">This resets how you sign in. A forgotten records passcode cannot be reset by anyone.</p><div class="alt"><a href="#" onclick="A.authView('signin');return false">Back to sign in</a></div>`);
+    if(v==="sent")return authShell(`<h2>Check your email</h2>${msgHTML()}<div class="alt"><a href="#" onclick="A.authView('signin');return false">Back to sign in</a></div>`);
+    return authShell(`<h2>Sign in</h2><form onsubmit="A.signIn(event)"><label class="l" for="ie">Email</label><input class="i" id="ie" name="email" type="email" autocomplete="email" required value="${esc(S.authMsg&&S.authMsg.email||"")}"><label class="l" for="ip">Password</label><input class="i" id="ip" name="password" type="password" autocomplete="current-password" required><button class="b" style="width:100%;margin-top:14px">Sign in</button></form>${msgHTML()}<div class="alt"><a href="#" onclick="A.authView('signup');return false">Create an account</a><a href="#" onclick="A.authView('forgot');return false">Forgot password?</a></div>`)}
+  if(S.vaultState==="offline-new")return authShell(`<h2>You're offline</h2><p class="small mute">Connect to the internet once so SPPS can fetch your encrypted records for this device.</p><button class="b" onclick="loadVault()">Try again</button>`);
+  if(S.vaultState==="none"){const lg=legacyRaw();
+    return authShell(`<h2>Set your records passcode</h2><p class="small mute">This passcode encrypts everything before it leaves this device. It is separate from your sign-in password, and you'll use it on every device.</p><form onsubmit="A.createVault(event)"><label class="l" for="np">Records passcode</label><input class="i" id="np" name="np" type="password" autocomplete="new-password" required minlength="8"><label class="l" for="np2">Type it again</label><input class="i" id="np2" name="np2" type="password" autocomplete="new-password" required>
+    ${lg?`<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin:14px 0 0"><input type="checkbox" name="bring" checked style="margin-top:3px"> Bring in the records already saved in this browser from the earlier device-only version</label>${lg.enc?'<label class="l" for="op">Passcode used for those earlier records (if different)</label><input class="i" id="op" name="op" type="password" autocomplete="off">':""}`:""}
+    <label class="small" style="display:flex;gap:8px;align-items:flex-start;margin:14px 0 0"><input type="checkbox" name="ack" style="margin-top:3px"> I understand that if I forget this passcode, my records cannot be recovered by anyone.</label>
+    <button class="b" type="submit" style="width:100%;margin-top:14px">Create my encrypted record</button></form><div class="alt"><span class="small mute">${esc(USER.email)}</span><a href="#" onclick="A.signOut();return false">Sign out</a></div>`)}
+  if(!VAULT)return authShell(`<h2>Unlock your records</h2><p class="small mute">${PENDING&&PENDING.offline?"You're offline: opening the encrypted copy saved on this device.":"Enter your records passcode."}</p><form onsubmit="A.unlock(event)"><input class="i" id="pw" type="password" autocomplete="current-password" aria-label="Records passcode"><p id="lockerr" style="color:var(--bad);min-height:20px;margin:6px 0 0"></p><button class="b" id="unb" style="width:100%">Unlock</button></form><div class="alt"><span class="small mute">${esc(USER.email)}</span><a href="#" onclick="A.signOut();return false">Sign out</a></div><p class="small mute" style="margin:14px 0 0">Forgotten your records passcode? Nobody can recover it. You can <a href="#" onclick="A.resetRecords();return false">start again with an empty record</a>.</p>`);
+  return null}
+function historyList(){const h=S.history;if(!h)return"";if(h==="loading")return'<p class="small mute">Loading…</p>';if(h.err)return`<p class="small" style="color:var(--bad)">${esc(h.err)}</p>`;if(!h.length)return'<p class="small mute">No earlier versions yet.</p>';
+  return `<div class="tw"><table><tr><th>Saved</th><th>Version</th><th></th></tr>${h.map(x=>`<tr><td>${new Date(x.saved_at).toLocaleString()}</td><td>${x.version}</td><td><button class="b sm sec" onclick="A.restoreVersion(${Number(x.id)})">Restore</button></td></tr>`).join("")}</table></div>`}
 function render(){
   const r=$("root");
-  if(locked()){r.innerHTML=`<div class="lock card"><img src="${LOGO}" alt="SPPS – Sport Psychology Practitioner Suite" style="display:block;width:100%;max-width:300px;margin:0 auto 14px"><h2>Practitioner record</h2><p class="sub">${ENC?"Your records are encrypted. Enter your passcode to open them.":"Enter your passcode."}</p><form onsubmit="A.unlock(event)"><input class="i" id="pw" type="password" autofocus autocomplete="current-password" aria-label="Passcode"><p id="lockerr" style="color:var(--bad)"></p><button class="b" id="unb" style="width:100%">Unlock</button></form><div class="row" style="justify-content:center;margin-top:14px">${themeBtn()}</div><p class="small mute" style="margin:14px 0 0">Forgotten it? Records cannot be recovered without the passcode. You can <a href="#" onclick="A.wipe();return false">erase this device's data</a> and then restore an older backup.</p></div>`;setTimeout(()=>{const p=$("pw");p&&p.focus()},0);return}
+  const gate=gateHTML();if(gate!==null){r.innerHTML=gate;const i=r.querySelector("input:not([type=checkbox])");if(i&&!r.querySelector(".auth [data-nofocus]"))setTimeout(()=>i.focus(),0);return}
   let v="";try{v=S.view==="home"?vHome():S.view==="athletes"?vAthletes():S.view==="athlete"?vAthlete():S.view==="privacy"?vPrivacy():vSettings()}catch(e){console.error(e);v=`<div class="card">Something went wrong: ${esc(e.message)}</div>`}
   r.innerHTML=shell(v);
 }
 /* Auto-lock after inactivity */
 ["click","keydown","pointermove","touchstart"].forEach(ev=>document.addEventListener(ev,()=>{lastAct=Date.now()},{passive:true}));
-setInterval(()=>{const m=db.settings.autoLock;if(m>0&&Date.now()-lastAct>m*60000&&((ENC&&VAULT)||(!ENC&&db.settings.passHash&&S.unlocked)))A.lock("Auto-locked after inactivity")},30000);
+setInterval(()=>{const m=db.settings.autoLock;if(VAULT&&m>0&&Date.now()-lastAct>m*60000)A.lock("Auto-locked after inactivity")},30000);
+window.addEventListener("online",()=>{SYNC={state:"saving"};syncUI();schedulePush(0);pull(true)});
+window.addEventListener("offline",()=>{SYNC={state:"offline"};syncUI()});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")pull(true);else{schedulePush(0)}});
+setInterval(()=>pull(true),120000);
 document.addEventListener("click",e=>{if(!e.target.closest(".search")){const o=$("sr");if(o)o.innerHTML=""}});
 /* ---- Keep records from being cleared, installation, offline and updates */
 let installEvt=null;
@@ -764,7 +931,7 @@ if("serviceWorker" in navigator&&(location.protocol==="https:"||["localhost","12
     if(reg.waiting&&navigator.serviceWorker.controller)ask(reg.waiting);
     reg.addEventListener("updatefound",()=>{const w=reg.installing;if(w)w.addEventListener("statechange",()=>{if(w.state==="installed"&&navigator.serviceWorker.controller)ask(w)})});
     setInterval(()=>reg.update().catch(()=>{}),3600000)}).catch(()=>{})}
-applyTheme();render();
+applyTheme();boot();
 </script>
 </body>
 </html>

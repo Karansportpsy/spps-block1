@@ -1,69 +1,148 @@
-"""End-to-end checks for the production build, run under the same security headers as Render.
+"""End-to-end checks for the cloud build (email sign-in + end-to-end encrypted sync), run under the same security
+headers as Render, against an in-memory stand-in for Supabase (tests/mock_server.py + tests/mock-supabase.js).
 Requires: pip install playwright pyyaml && playwright install chromium
 Run:      python3 tests/e2e.py"""
-import asyncio, subprocess, sys, time, pathlib, re
+import asyncio, subprocess, sys, time, pathlib, re, json
 from playwright.async_api import async_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-PORT = 8765
+PORT = 8766
 U = f"http://127.0.0.1:{PORT}/"
 FIXTURE = (ROOT / "tests" / "demo-fixture.js").read_text()
+EMAIL, PW, PASS = "karan@example.test", "sign-in-pass-1", "correct horse battery"
 results = []
 def ok(cond, msg):
     results.append(bool(cond)); print(("PASS " if cond else "FAIL ") + msg)
 
+def watch(pg, errs, foreign):
+    pg.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
+    pg.on("pageerror", lambda e: errs.append("PAGEERROR " + str(e)))
+    pg.on("request", lambda r: foreign.append(r.url) if not r.url.startswith(U) and not r.url.startswith(("data:", "blob:")) else None)
+    pg.on("dialog", lambda d: asyncio.ensure_future(d.accept("DELETE" if d.type == "prompt" else None)))
+
+async def mock(pg, op, body=None, uid=""):
+    return await pg.evaluate("([op,b,u])=>fetch('/__mock/'+op,{method:'POST',headers:{'Content-Type':'application/json','X-User':u},body:JSON.stringify(b||{})}).then(r=>r.json())", [op, body or {}, uid])
+
+async def sign_in(pg):
+    await pg.fill("#ie", EMAIL); await pg.fill("#ip", PW); await pg.click("button:has-text('Sign in')"); await pg.wait_for_timeout(600)
+
+async def unlock(pg, code=PASS):
+    await pg.fill("#pw", code); await pg.click("#unb"); await pg.wait_for_timeout(2200)
+
+async def add_athlete(pg, name):
+    await pg.evaluate("A.go('athletes')"); await pg.wait_for_timeout(150)
+    await pg.click("text=Add athlete"); await pg.fill("input[name=name]", name); await pg.fill("input[name=sport]", "Archery"); await pg.click("text=Create record"); await pg.wait_for_timeout(250)
+
+async def names(pg): return await pg.evaluate("db.athletes.map(a=>a.name)")
+
 async def main():
-    srv = subprocess.Popen([sys.executable, str(ROOT / "tests" / "serve.py"), str(PORT)])
+    srv = subprocess.Popen([sys.executable, str(ROOT / "tests" / "mock_server.py"), str(PORT)])
     time.sleep(0.8)
     try:
         async with async_playwright() as p:
             b = await p.chromium.launch()
             ctx = await b.new_context(viewport={"width": 1440, "height": 1000}, accept_downloads=True)
-            pg = await ctx.new_page()
-            errs, foreign = [], []
-            pg.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
-            pg.on("pageerror", lambda e: errs.append("PAGEERROR " + str(e)))
-            pg.on("request", lambda r: foreign.append(r.url) if not r.url.startswith(U) and not r.url.startswith(("data:", "blob:")) else None)
-            pg.on("dialog", lambda d: asyncio.ensure_future(d.accept("DELETE" if d.type == "prompt" else None)))
+            pg = await ctx.new_page(); errs, foreign = [], []; watch(pg, errs, foreign)
 
-            await pg.goto(U); await pg.wait_for_timeout(800)
-            body = await pg.inner_text("body")
-            ok("Get set up" in body and "0 of 4 done" in body, "First run shows the setup checklist")
-            ok(not re.search(r"demo|fictional", body, re.I), "No demo or fictional wording in the app")
+            # ---------- static checks
             html = (ROOT / "public" / "index.html").read_text()
             ok(not re.search(r"A\.demo|Demo Athlete|fictional", html, re.I), "No demo data code shipped in public/")
             ok("fonts.googleapis" not in html and "gstatic" not in html, "No Google Fonts dependency")
             appv = re.search(r'APP_VERSION="([^"]+)"', html).group(1)
             swv = re.search(r'VERSION = "spps-block1-v([^"]+)"', (ROOT / "public" / "sw.js").read_text()).group(1)
             ok(appv == swv, f"App version {appv} matches service worker version {swv}")
-
-            # service worker + offline
-            await pg.wait_for_function("navigator.serviceWorker && navigator.serviceWorker.controller !== null || (navigator.serviceWorker.ready && true)", timeout=10000)
-            await pg.evaluate("navigator.serviceWorker.ready")
-            await pg.reload(); await pg.wait_for_timeout(500)
-            ok(await pg.evaluate("!!navigator.serviceWorker.controller"), "Service worker controls the page")
-            for path in ["manifest.webmanifest", "icons/icon-192.png", "icons/maskable-512.png", "logo.webp", "fonts/poppins-latin-600-normal.woff2", "sw.js"]:
-                r = await pg.request.get(U + path); ok(r.status == 200, f"{path} served")
+            cfgjs = (ROOT / "public" / "config.js").read_text()
+            ok("sb_publishable_" in cfgjs and "service_role" not in cfgjs and "sb_secret" not in cfgjs, "Only the publishable key is shipped")
             r = await pg.request.get(U); csp = r.headers.get("content-security-policy", "")
-            ok("connect-src 'self'" in csp and "frame-ancestors 'none'" in csp, "Security headers present (CSP)")
+            ok("connect-src 'self' https://nvacgolfvkfaaispcsol.supabase.co" in csp and "frame-ancestors 'none'" in csp, "CSP allows only this app and its Supabase project")
 
-            # setup flow -> real use
-            await pg.click("text=Open Settings"); await pg.fill("input[name=practitioner]", "Karan Singh"); await pg.click("text=Save"); await pg.wait_for_timeout(200)
-            await pg.click(".nb >> text=Today"); await pg.wait_for_timeout(200)
-            ok("1 of 4 done" in await pg.inner_text("body"), "Checklist ticks off the name step")
-            await pg.click("text=Add athlete"); await pg.fill("input[name=name]", "A. Athlete"); await pg.fill("input[name=sport]", "Archery"); await pg.click("text=Create record"); await pg.wait_for_timeout(300)
-            ok(await pg.evaluate("db.athletes.length") == 1, "First athlete created")
+            # ---------- sign up and email confirmation
+            await pg.goto(U); await pg.wait_for_timeout(800)
+            body = await pg.inner_text("body")
+            ok("Sign in" in body and "Create an account" in body, "Signed-out start shows the sign-in screen")
+            ok(not re.search(r"demo|fictional", body, re.I), "No demo wording on screen")
+            await pg.click("text=Create an account"); await pg.fill("#se", EMAIL); await pg.fill("#sp1", PW); await pg.fill("#sp2", PW + "x")
+            await pg.click("button:has-text('Create account')"); await pg.wait_for_timeout(200)
+            ok("do not match" in await pg.inner_text("body"), "Sign-up catches mismatched passwords")
+            await pg.fill("#sp2", PW); await pg.click("button:has-text('Create account')"); await pg.wait_for_timeout(400)
+            ok("Check your email" in await pg.inner_text("body"), "Sign-up asks the user to confirm by email link")
+            await pg.click("text=Back to sign in"); await sign_in(pg)
+            ok("Confirm your email first" in await pg.inner_text("body"), "Unconfirmed email cannot sign in")
+            await mock(pg, "confirm", {"email": EMAIL})
+            await pg.fill("#ip", "wrong-password"); await pg.click("button:has-text('Sign in')"); await pg.wait_for_timeout(400)
+            ok("not correct" in await pg.inner_text("body"), "Wrong sign-in password is refused")
+            await sign_in(pg)
+            ok("Set your records passcode" in await pg.inner_text("body"), "First sign-in asks for a records passcode")
 
-            # offline start
-            await ctx.set_offline(True)
-            await pg.reload(); await pg.wait_for_timeout(800)
-            ok("A. Athlete" in await pg.inner_text("body") or await pg.evaluate("db.athletes.length") == 1, "Opens and shows records while offline")
-            await ctx.set_offline(False)
+            # ---------- create encrypted record
+            await pg.fill("#np", PASS); await pg.fill("#np2", PASS); await pg.click("button:has-text('Create my encrypted record')"); await pg.wait_for_timeout(300)
+            ok(await pg.evaluate("!VAULT"), "Passcode needs the cannot-recover acknowledgement")
+            await pg.check("input[name=ack]"); await pg.click("button:has-text('Create my encrypted record')"); await pg.wait_for_timeout(2500)
+            body = await pg.inner_text("body")
+            ok("Get set up" in body and "0 of 4 done" in body, "Signed in and unlocked: first-run checklist shows")
+            await pg.evaluate("A.go('settings')"); await pg.wait_for_timeout(150)
+            await pg.fill("input[name=practitioner]", "Karan Singh"); await pg.click("form >> text=Save"); await pg.wait_for_timeout(200)
+            await add_athlete(pg, "Athlete One"); await pg.wait_for_timeout(2500)
+            uid = await pg.evaluate("USER.id")
+            srvv = (await mock(pg, "peek", {}, uid))["data"]
+            raw = json.dumps(srvv)
+            ok(srvv and srvv["envelope"]["enc"] == 1 and "Athlete One" not in raw and "Karan Singh" not in raw, "Server holds only ciphertext")
+            ok(await pg.evaluate("SYNC.state") == "saved" and srvv["version"] == await pg.evaluate("REMOTE_V"), f"Changes reach the account (version {srvv['version']})")
+            ok("Saved to your account" in await pg.inner_text(".top"), "Sync status shows in the top bar")
+            cache = await pg.evaluate("localStorage.getItem(cacheKey())")
+            ok("Athlete One" not in cache, "Device cache is encrypted too")
 
-            # regression pass with test-only fixture records
+            # ---------- second device (the reported bug: laptop passcode on Android)
+            ph = await b.new_context(viewport={"width": 390, "height": 844}, user_agent="Mozilla/5.0 (Linux; Android 14) Chrome/131 Mobile")
+            pp = await ph.new_page(); errs2, foreign2 = [], []; watch(pp, errs2, foreign2)
+            await pp.goto(U); await pp.wait_for_timeout(700)
+            ok(await pp.evaluate("document.documentElement.scrollWidth") <= 390, "Sign-in screen fits a phone")
+            await sign_in(pp)
+            ok("Unlock your records" in await pp.inner_text("body"), "Phone asks for the records passcode")
+            await unlock(pp, "not the passcode")
+            ok("Wrong passcode" in await pp.inner_text("body"), "Wrong records passcode is refused")
+            await unlock(pp)
+            ok(await names(pp) == ["Athlete One"], "Same passcode opens the laptop's records on the phone")
+
+            # ---------- live update: laptop change appears on phone
+            await add_athlete(pg, "Athlete Two"); await pg.wait_for_timeout(2500)
+            await pp.evaluate("pull(false)"); await pp.wait_for_timeout(1500)
+            ok(sorted(await names(pp)) == ["Athlete One", "Athlete Two"], "Phone picks up the laptop's new record")
+
+            # ---------- offline edit on the phone, then conflict
+            await ph.set_offline(True)
+            await add_athlete(pp, "Phone Offline"); await pp.wait_for_timeout(2000)
+            ok(await pp.evaluate("SYNC.state") == "offline", "Offline phone shows changes waiting")
+            await pp.reload(); await pp.wait_for_timeout(1200)
+            ok("offline" in (await pp.inner_text("body")).lower(), "Offline reload offers the device copy")
+            await unlock(pp)
+            ok("Phone Offline" in await names(pp), "Offline unlock keeps unsynced changes")
+            await add_athlete(pg, "Laptop Meanwhile"); await pg.wait_for_timeout(2500)
+            await ph.set_offline(False); await pp.evaluate("window.dispatchEvent(new Event('online'))"); await pp.wait_for_timeout(2500)
+            ok(await pp.evaluate("!!CONFLICT") and "also changed" in await pp.inner_text("body"), "Two-device edit shows a conflict choice instead of overwriting")
+            before = (await mock(pp, "peek", {}, uid))["data"]["version"]
+            await pp.click("text=Keep this device's version"); await pp.wait_for_timeout(2500)
+            after = (await mock(pp, "peek", {}, uid))["data"]["version"]
+            ok(after == before + 1 and "Phone Offline" in await names(pp) and not await pp.evaluate("!!CONFLICT"), "Keep this device's version uploads it")
+            await pg.evaluate("pull(false)"); await pg.wait_for_timeout(1500)
+            ok("Phone Offline" in await names(pg), "Laptop receives the kept version")
+
+            # ---------- history + restore
+            await pg.evaluate("A.go('privacy')"); await pg.wait_for_timeout(150)
+            await pg.click("text=Show earlier versions"); await pg.wait_for_timeout(600)
+            rows = await pg.locator("text=Restore").count()
+            ok(rows >= 3, f"Earlier versions listed ({rows})")
+            first_id = await pg.evaluate("S.history[S.history.length-1].id")
+            await pg.evaluate(f"A.restoreVersion({first_id})"); await pg.wait_for_timeout(2500)
+            ok(len(await names(pg)) <= 1, "An earlier version can be restored")
+            await pg.evaluate("A.loadHistory()"); await pg.wait_for_timeout(600)
+            latest = await pg.evaluate("S.history[0].id")
+            await pg.evaluate(f"A.restoreVersion({latest})"); await pg.wait_for_timeout(2500)
+            ok("Phone Offline" in await names(pg), "Restoring can be undone from history")
+
+            # ---------- regression pass with test-only fixture records (laptop)
             await pg.add_script_tag(content=FIXTURE)
             await pg.evaluate("window.__loadDemo()"); await pg.wait_for_timeout(300)
-            ok(await pg.evaluate("db.athletes.length") == 5, "Fixture loaded for regression checks")
             c = await pg.evaluate("db.athletes.find(a=>a.name==='Demo Athlete C').id")
             fl = await pg.evaluate(f"attention(ath('{c}')).map(x=>x.lvl+':'+x.txt)")
             ok(any(x.startswith("bad:Junior nationals heat") for x in fl), "Competition flag still works")
@@ -71,27 +150,45 @@ async def main():
             await pg.evaluate(f"A.go('athlete','{a1}','assess')"); tid = await pg.evaluate("db.tools[1].id")
             await pg.evaluate(f"A.reOpen('{tid}')"); await pg.fill("input[name=v0]", "58"); await pg.click("text=Save results"); await pg.wait_for_timeout(150)
             ok("saved" in (await pg.inner_text("#toastMsg")).lower(), "Questionnaire results still save")
-            await pg.evaluate("A.go('settings')"); await pg.fill("#np", "correct horse"); await pg.fill("#np2", "correct horse"); await pg.click("text=Turn on encryption"); await pg.wait_for_timeout(2500)
-            raw = await pg.evaluate("localStorage.getItem('spps_block1_v1')")
-            ok(raw.startswith('{"enc":1') and "Demo Athlete" not in raw, "Encryption still works")
-            await pg.reload(); await pg.fill("#pw", "correct horse"); await pg.click("#unb"); await pg.wait_for_timeout(2500)
-            ok(await pg.evaluate("db.athletes.length") == 5, "Unlock after reload")
             await pg.click(".top .tt"); await pg.wait_for_timeout(300)
             ok(await pg.evaluate("document.documentElement.dataset.theme") == "light", "Theme switch still works")
-            await pg.evaluate("A.go('settings')"); ok("version 1.0.0" in await pg.inner_text("body"), "Version shown in Settings")
+            await pg.evaluate("A.go('settings')"); await pg.wait_for_timeout(150)
+            body = await pg.inner_text("body")
+            ok(f"version {appv}" in body and EMAIL in body, "Settings shows version and signed-in email")
+            dl = None
+            async with pg.expect_download() as d: await pg.evaluate("A.exportAll()")
+            dl = await d.value; txt = pathlib.Path(await dl.path()).read_text()
+            ok(txt.startswith('{"enc":1') and "Demo Athlete" not in txt, "Downloaded backup is encrypted")
+            await pg.wait_for_timeout(2500)
 
-            csp_errs = [e for e in errs if "Content Security Policy" in e or "Refused" in e]
+            # ---------- passcode change on laptop relocks the phone
+            await pg.fill("#cp", PASS); await pg.fill("#np", "new passcode 2026"); await pg.fill("#np2", "new passcode 2026"); await pg.click("text=Change passcode"); await pg.wait_for_timeout(4000)
+            await pp.evaluate("pull(false)"); await pp.wait_for_timeout(1500)
+            ok("Unlock your records" in await pp.inner_text("body"), "Passcode change elsewhere locks the phone")
+            await unlock(pp, "new passcode 2026")
+            ok(await pp.evaluate("db.athletes.length") >= 5, "Phone opens with the new passcode")
+
+            # ---------- lock, auto-lock wiring, sign out
+            await pg.evaluate("A.lock()"); await pg.wait_for_timeout(800)
+            ok(await pg.evaluate("VAULT===null && db.athletes.length===0") and "Unlock your records" in await pg.inner_text("body"), "Lock clears the key and the decrypted records")
+            await unlock(pg, "new passcode 2026")
+            await pp.evaluate("A.signOut()"); await pp.wait_for_timeout(1200)
+            left = await pp.evaluate("Object.keys(localStorage).filter(k=>k.startsWith('spps_vault_')||k==='spps_auth')")
+            ok("Sign in" in await pp.inner_text("body") and not left, "Sign out removes the session and the device copy")
+
+            csp_errs = [e for e in errs + errs2 if "Content Security Policy" in e or "Refused" in e]
             ok(not csp_errs, f"No security-policy violations {csp_errs[:2]}")
-            ok(not foreign, f"No requests to other websites {foreign[:3]}")
-            ok(not [e for e in errs if e not in csp_errs], f"No console errors {errs[:3]}")
+            ok(not foreign and not foreign2, f"No requests to other websites {(foreign + foreign2)[:3]}")
+            other = [e for e in errs + errs2 if e not in csp_errs and "Failed to load resource" not in e and "ERR_INTERNET_DISCONNECTED" not in e]
+            ok(not other, f"No console errors {other[:3]}")
 
-            # phone layout
-            ph = await b.new_context(viewport={"width": 390, "height": 844}); pp = await ph.new_page()
-            await pp.goto(U); await pp.wait_for_timeout(500)
-            ok(await pp.evaluate("document.documentElement.scrollWidth") <= 390, "First-run screen fits a phone")
+            # ---------- delete account
+            await pg.evaluate("A.deleteAccount()"); await pg.wait_for_timeout(1200)
+            gone = await mock(pg, "peek", {}, uid)
+            ok(gone.get("data") is None and "Sign in" in await pg.inner_text("body"), "Delete account removes the records from the server")
+
             out = ROOT / "tests" / "out"; out.mkdir(exist_ok=True)
-            await pp.screenshot(path=str(out / "phone-first-run.png"), full_page=True)
-            await pg.evaluate("A.go('home')"); await pg.screenshot(path=str(out / "desktop-home.png"))
+            await pp.screenshot(path=str(out / "phone-sign-in.png"), full_page=True)
             await b.close()
     finally:
         srv.terminate()

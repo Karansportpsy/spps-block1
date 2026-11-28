@@ -1,0 +1,80 @@
+"""Test server: serves public/ with the render.yaml headers AND a small in-memory stand-in for Supabase at /__mock/*.
+The stand-in copies the real database rules that matter to the app: one encrypted vault per user, optimistic
+version check (version_conflict), last-20 history, email confirmation before sign-in.
+Usage: python3 tests/mock_server.py [port]"""
+import sys, json, fnmatch, http.server, functools, yaml, pathlib, threading, uuid, datetime
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+cfg = yaml.safe_load((ROOT / "render.yaml").read_text())["services"][0]
+HEADERS = cfg.get("headers", [])
+MOCK_CLIENT = (ROOT / "tests" / "mock-supabase.js").read_bytes()
+LOCK = threading.Lock()
+DB = {"users": {}, "vaults": {}, "history": [], "hid": 0}
+now = lambda: datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+def op(name, body, uid):
+    u = DB["users"]
+    if name == "signup":
+        if body["email"] in u: return {"error": "User already registered"}
+        u[body["email"]] = {"id": str(uuid.uuid4()), "password": body["password"], "confirmed": False}; return {"ok": True}
+    if name == "confirm":  # test helper: stands in for clicking the email link
+        u[body["email"]]["confirmed"] = True; return {"ok": True}
+    if name == "signin":
+        x = u.get(body["email"])
+        if not x or x["password"] != body["password"]: return {"error": "Invalid login credentials"}
+        if not x["confirmed"]: return {"error": "Email not confirmed"}
+        return {"user": {"id": x["id"], "email": body["email"]}}
+    if name == "setpw":
+        for e, x in u.items():
+            if x["id"] == uid: x["password"] = body["password"]; return {"ok": True}
+        return {"error": "not_authenticated"}
+    if not uid: return {"error": "not_authenticated"}
+    if name == "get_vault":
+        return {"data": DB["vaults"].get(uid)}
+    if name == "save_vault":
+        cur = DB["vaults"].get(uid); exp = body["p_expected_version"]
+        if (cur is None and exp != 0) or (cur is not None and cur["version"] != exp):
+            return {"error": "version_conflict"}
+        if cur is not None:
+            DB["hid"] += 1; DB["history"].append({"id": DB["hid"], "user_id": uid, **{k: cur[k] for k in ("version", "envelope")}, "saved_at": cur["updated_at"]})
+            mine = [h for h in DB["history"] if h["user_id"] == uid]
+            for h in mine[:-20]: DB["history"].remove(h)
+        v = (cur["version"] if cur else 0) + 1
+        DB["vaults"][uid] = {"envelope": body["p_envelope"], "version": v, "updated_at": now(), "updated_by_device": body.get("p_device")}
+        return {"data": v}
+    if name == "history":
+        return {"data": sorted([{k: h[k] for k in ("id", "version", "saved_at")} for h in DB["history"] if h["user_id"] == uid], key=lambda h: -h["version"])[:20]}
+    if name == "history_one":
+        h = next((h for h in DB["history"] if h["user_id"] == uid and h["id"] == body["id"]), None)
+        return {"data": h and {k: h[k] for k in ("envelope", "version", "saved_at")}}
+    if name == "delete_vault":
+        DB["vaults"].pop(uid, None); DB["history"] = [h for h in DB["history"] if h["user_id"] != uid]; return {"ok": True}
+    if name == "delete_account":
+        op("delete_vault", {}, uid)
+        for e in [e for e, x in u.items() if x["id"] == uid]: del u[e]
+        return {"ok": True}
+    if name == "peek":  # test helper: what the server actually stores
+        return {"data": DB["vaults"].get(uid)}
+    return {"error": "unknown op " + name}
+
+class H(http.server.SimpleHTTPRequestHandler):
+    extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".webmanifest": "application/manifest+json", ".woff2": "font/woff2", ".webp": "image/webp"}
+    def end_headers(self):
+        p = self.path.split("?")[0]; p = "/index.html" if p == "/" else p
+        for h in HEADERS:
+            if h["name"] == "Strict-Transport-Security": continue
+            if fnmatch.fnmatch(p, h["path"]): self.send_header(h["name"], h["value"])
+        super().end_headers()
+    def do_GET(self):
+        if self.path.startswith("/vendor/supabase-"):
+            self.send_response(200); self.send_header("Content-Type", "text/javascript"); self.end_headers(); self.wfile.write(MOCK_CLIENT); return
+        super().do_GET()
+    def do_POST(self):
+        if not self.path.startswith("/__mock/"): self.send_error(404); return
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        with LOCK: out = op(self.path[8:], body, self.headers.get("X-User") or "")
+        data = json.dumps(out).encode()
+        self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
+    def log_message(self, *a): pass
+
+port = int(sys.argv[1]) if len(sys.argv) > 1 else 8766
+http.server.ThreadingHTTPServer(("127.0.0.1", port), functools.partial(H, directory=str(ROOT / cfg["staticPublishPath"]))).serve_forever()
