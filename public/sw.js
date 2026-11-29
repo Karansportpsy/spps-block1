@@ -1,6 +1,6 @@
 /* SPPS Block 1 service worker: caches the app's own files so it opens offline.
    It never sees athlete records: those live in the page's local storage, not in network requests. */
-const VERSION = "spps-block1-v1.2.0";
+const VERSION = "spps-block1-v1.2.1";
 const SHELL = [
   "./", "index.html", "manifest.webmanifest", "logo.webp", "favicon.svg", "config.js", "vendor/supabase-2.119.2.js",
   "legal/terms.html", "legal/privacy.html", "legal/clinical-disclaimer.html", "legal/legal.css",

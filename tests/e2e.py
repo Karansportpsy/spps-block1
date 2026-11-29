@@ -73,8 +73,13 @@ async def main():
                 r = await pg.request.get(U + f"legal/{doc}.html"); page = await r.text()
                 ok(r.status == 200 and f"data-legal-version>{legal_v}<" in page, f"legal/{doc}.html served at version {legal_v}")
                 warn('class="fill"' not in page, f"legal/{doc}.html still has details to fill in (release blocker)")
+            for doc in ["terms", "privacy", "clinical-disclaimer"]:
+                ok("Trial version" in (ROOT / f"public/legal/{doc}.html").read_text(), f"{doc} is marked as a trial version")
+            for doc in ["terms", "privacy"]:
+                ok("registration is under process" in (ROOT / f"public/legal/{doc}.html").read_text(), f"{doc} states the company registration is under process")
+            ok("do not verify practitioners' qualifications" in (ROOT / "public/legal/terms.html").read_text(), "Terms say qualifications are not verified during the trial")
             ok("Tele-MANAS" in (ROOT / "public/legal/clinical-disclaimer.html").read_text() and "112" in (ROOT / "public/legal/clinical-disclaimer.html").read_text(), "Clinical disclaimer gives emergency numbers")
-            ok("Patiala" in (ROOT / "public/legal/terms.html").read_text(), "Terms name Indian law and Patiala courts")
+            ok("Patiala" in (ROOT / "public/legal/terms.html").read_text() and "offered in India for now" in (ROOT / "public/legal/terms.html").read_text(), "Terms name Indian law, Patiala courts and India-only availability")
 
             # ---------- sign up and email confirmation
             await pg.goto(U); await pg.wait_for_timeout(800)
@@ -179,7 +184,7 @@ async def main():
             ok(await pg.evaluate("document.documentElement.dataset.theme") == "light", "Theme switch still works")
             await pg.evaluate("A.go('settings')"); await pg.wait_for_timeout(150)
             body = await pg.inner_text("body")
-            ok(f"version {appv}" in body and EMAIL in body, "Settings shows version and signed-in email")
+            ok(f"trial version {appv}" in body and EMAIL in body, "Settings shows trial version and signed-in email")
             ok(f"You agreed to version {legal_v}" in body, "Settings shows the accepted document version")
             dl = None
             async with pg.expect_download() as d: await pg.evaluate("A.exportAll()")
