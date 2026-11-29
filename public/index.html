@@ -418,7 +418,7 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 /* ================= Storage (same key as v1: existing records load unchanged) ================= */
 const KEY="spps_block1_v1";
 const LOGO="logo.webp";
-const APP_VERSION="1.6.0"; const LEGAL_VERSION="2026-11-29.2";
+const APP_VERSION="1.7.1"; const LEGAL_VERSION="2026-11-29.2";
 const blank=()=>({athletes:[],sessions:[],assessments:[],shares:[],log:[],drafts:{},comps:[],tools:[],results:[],settings:{practitioner:"",staleDays:21,moodLow:2,changePct:10,passHash:"",passSalt:"",autoLock:15,theme:"dark",lastAthlete:"",lastBackup:""}});
 /* Earlier builds stored item-level questionnaire answers; keep the scores as results and drop the item answers */
 const migrateForms=d=>{if(d&&Array.isArray(d.forms)&&d.forms.length){d.results=d.results||[];d.forms.forEach(fm=>{const rows=(d.assessments||[]).filter(x=>x.formId===fm.id);if(!rows.length)return;
@@ -726,6 +726,15 @@ const A={
   if(s.nextStep&&!s.due){toast("Add a due date for the next step");e.target.querySelector('input[name=due]').focus();return}
   db.sessions.push(s);delete db.drafts[S.id];log("Added session note",S.id);S.edit=null;render();toast(s.nextStep?"Session saved. Next step due "+fmtS(s.due)+".":"Session saved.")},
  doneStep(id){const s=db.sessions.find(x=>x.id===id);undoable("Mark next step done",()=>{s.done=true;s.doneDate=today();log("Marked next step done",s.athleteId)},"Marked done: "+s.nextStep)},
+ editSession(id){S.sedit=id;render();setTimeout(()=>{const el=document.querySelector("#sedit textarea");el&&el.focus()},0)},
+ cancelEdit(){S.sedit=null;render()},
+ saveSession(e){e.preventDefault();const s=db.sessions.find(x=>x.id===S.sedit);if(!s)return;const f=new FormData(e.target),ns=(f.get("nextStep")||"").trim(),due=f.get("due")||"";
+  if(!f.get("date")){toast("Add the session date.");return}
+  if(ns&&!due){toast("Add a due date for the next step");e.target.querySelector("input[name=due]").focus();return}
+  s.date=f.get("date");s.note=f.get("note")||"";s.mood=f.get("mood")?+f.get("mood"):null;s.cue=(f.get("cue")||"").trim();s.nextStep=ns;s.due=ns?due:"";
+  const dn=!!ns&&f.get("done")==="1";if(dn&&!s.done)s.doneDate=today();if(!dn){s.doneDate=undefined;delete s.doneDate}s.done=dn;
+  log("Edited session note",s.athleteId);S.sedit=null;save();render();toast("Session updated.")},
+ reopenStep(id){const s=db.sessions.find(x=>x.id===id);undoable("Reopen next step",()=>{s.done=false;delete s.doneDate;log("Reopened next step",s.athleteId)},"Next step reopened: "+s.nextStep)},
  delSession(id){const s=db.sessions.find(x=>x.id===id);undoable("Delete session note",()=>{db.sessions=db.sessions.filter(x=>x.id!==id);log("Deleted session note",s.athleteId)},"Session note deleted")},
  addAssess(e){e.preventDefault();const f=new FormData(e.target);const sc=parseFloat(f.get("score"));if(isNaN(sc)){toast("Enter a numeric score.");return}
   const inst=f.get("instrument").trim();const has=asmt(S.id).some(x=>x.instrument===inst);
@@ -941,6 +950,14 @@ function tSessions(a){
   const list=sess(a.id).slice().reverse(),d=db.drafts[a.id]||{};
   const recent=[...new Set(db.sessions.filter(s=>s.nextStep).sort((x,y)=>y.date.localeCompare(x.date)).map(s=>s.nextStep))].slice(0,4);
   const moods=[["","Not rated"],["1","1 · Very low"],["2","2 · Low"],["3","3 · OK"],["4","4 · Good"],["5","5 · Very good"]];
+  const editForm=s=>`<div class="item" id="sedit"><form onsubmit="A.saveSession(event)"><div class="hd" style="margin-bottom:8px"><h3 style="margin:0">Edit session</h3></div>
+   <div class="f2"><div><label class="l" for="ed">Date</label><input class="i" id="ed" type="date" name="date" required value="${esc(s.date)}"></div></div>
+   <label class="l">Mood rating</label><div class="chips" role="radiogroup" aria-label="Mood rating">${moods.map(([v,l])=>`<label><input type="radio" name="mood" value="${v}" ${String(s.mood||"")===v?"checked":""}><span>${l}</span></label>`).join("")}</div>
+   <label class="l" for="en2">Private note</label><textarea class="i" id="en2" name="note">${esc(s.note||"")}</textarea>
+   <div class="f2"><div><label class="l" for="ens">What was agreed?</label><input class="i" id="ens" name="nextStep" value="${esc(s.nextStep||"")}"></div><div><label class="l" for="ecu">When / where will they do it?</label><input class="i" id="ecu" name="cue" value="${esc(s.cue||"")}"></div></div>
+   <label class="l" for="edu">Due date (needed if there is a next step)</label><input class="i" id="edu" type="date" name="due" value="${esc(s.due||"")}" style="max-width:210px">
+   <label class="chk" style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" name="done" value="1" ${s.done?"checked":""}> This next step is done</label>
+   <div class="row" style="margin-top:14px"><button class="b">Save changes</button><button type="button" class="b sec" onclick="A.cancelEdit()">Cancel</button></div></form></div>`;
   return `<div class="card"><div class="hd"><h2>New session note</h2><span class="sp"></span><span class="small mute" id="dmsg">${d.ts?"Draft restored from "+new Date(d.ts).toLocaleString([], {day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):""}</span>${d.ts?'<button class="b sm sec" type="button" onclick="A.discardDraft()">Discard draft</button>':""}</div>
   <form onsubmit="A.addSession(event)" oninput="A.draft(this)" onchange="A.draft(this)">
   <fieldset><legend>1 · Session</legend><div class="f2"><div><label class="l" for="sdate">Date</label><input class="i" id="sdate" type="date" name="date" value="${esc(d.date||today())}"></div></div>
@@ -949,7 +966,7 @@ function tSessions(a){
   <fieldset><legend>3 · Next step (optional)</legend><div class="f2"><div><label class="l" for="ns">What was agreed?</label><input class="i" id="ns" name="nextStep" value="${esc(d.nextStep||"")}" placeholder="e.g. Rehearse pre-event plan">${recent.length?`<div class="recent"><span class="lb">Reuse a recent next step</span><div class="chips">${recent.map(r=>`<button type="button" class="b sm sec rc" onclick="A.pickStep(this.dataset.t)" data-t="${esc(r)}" title="${esc(r)}">${esc(r)}</button>`).join("")}</div></div>`:""}</div><div><label class="l" for="cue">When / where will they do it?</label><input class="i" id="cue" name="cue" value="${esc(d.cue||"")}" placeholder="e.g. in the call room before each heat"></div></div>
    <label class="l" for="due">Due date (needed if there is a next step)</label><div class="row"><input class="i" id="due" type="date" name="due" value="${esc(d.due||"")}" style="max-width:210px"><button type="button" class="b sm sec" onclick="A.due(3)">+3 days</button><button type="button" class="b sm sec" onclick="A.due(7)">+1 week</button><button type="button" class="b sm sec" onclick="A.due(14)">+2 weeks</button></div></fieldset>
   <button class="b">Save session</button></form></div>
-  <div class="card" style="margin-top:16px"><h2>History (${list.length})</h2>${list.length?list.map(s=>`<div class="item"><div class="row"><b>${fmt(s.date)}</b>${s.mood?`<span class="tag">mood ${s.mood}/5</span>`:""}<span style="flex:1"></span><button class="b sm sec" onclick="A.delSession('${s.id}')">Delete</button></div><p style="margin:6px 0">${esc(s.note)||'<span class="mute">No note.</span>'}</p>${s.nextStep?`<span class="tag ${s.done?"ok":s.due<today()?"bad":""}">${s.done?"Done":"Next step"}: ${esc(s.nextStep)} · ${fmt(s.due)}</span>${s.cue?`<span class="small mute"> when ${esc(s.cue)}</span>`:""}${s.done?"":` <button class="b sm sec" onclick="A.doneStep('${s.id}')">Mark done</button>`}`:""}</div>`).join(""):'<div class="empty">No sessions yet.</div>'}</div>`;
+  <div class="card" style="margin-top:16px"><h2>History (${list.length})</h2>${list.length?list.map(s=>S.sedit===s.id?editForm(s):`<div class="item"><div class="row"><b>${fmt(s.date)}</b>${s.mood?`<span class="tag">mood ${s.mood}/5</span>`:""}<span style="flex:1"></span><button class="b sm sec" onclick="A.editSession('${s.id}')">Edit</button><button class="b sm sec" onclick="A.delSession('${s.id}')">Delete</button></div><p style="margin:6px 0">${esc(s.note)||'<span class="mute">No note.</span>'}</p>${s.nextStep?`<span class="tag ${s.done?"ok":s.due<today()?"bad":""}">${s.done?"Done":"Next step"}: ${esc(s.nextStep)} · ${fmt(s.due)}</span>${s.cue?`<span class="small mute"> when ${esc(s.cue)}</span>`:""}${s.done?` <button class="b sm sec" onclick="A.reopenStep('${s.id}')">Reopen</button>`:` <button class="b sm sec" onclick="A.doneStep('${s.id}')">Mark done</button>`}`:""}</div>`).join(""):'<div class="empty">No sessions yet.</div>'}</div>`;
 }
 function tAssess(a){
   const list=asmt(a.id).slice().reverse();const insts=[...new Set(db.assessments.map(x=>x.instrument))];
