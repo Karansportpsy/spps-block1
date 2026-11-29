@@ -182,6 +182,15 @@ input[type=checkbox]{flex:none;width:18px;height:18px;accent-color:var(--teal);c
 .o-ovbar.bad{border-color:#EB829C;background:linear-gradient(90deg,rgba(235,130,156,.22),transparent)}.o-ovbar.bad .o-dt{background:#EB829C}
 .o-ovbar.warn{border-color:#D3A32D;background:linear-gradient(90deg,rgba(211,163,45,.2),transparent)}.o-ovbar.warn .o-dt{background:#D3A32D}
 .o-ovbar .sp{flex:1}
+.o-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.o-tl{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px;min-width:0;display:flex;flex-direction:column;gap:2px}
+.o-tl .o-k{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);font-weight:600}
+.o-tl .o-v{font-size:26px;font-weight:700;line-height:1.15}
+.o-tl .o-v small{font-size:14px;font-weight:500;color:var(--mute)}
+.o-tl .o-s{font-size:12.5px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.o-tl .o-t{font-size:15px;font-weight:600;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.o-tl.o-acc{border-top:3px solid #D3A32D}.o-tl.o-tea{border-top:3px solid #29ABA7}.o-tl.o-oc{border-top:3px solid #1673A3}.o-tl.o-pk{border-top:3px solid #EB829C}
+.o-msp{width:100%;height:34px;margin-top:4px}
 .o-two{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
 .o-goals{display:flex;gap:8px;flex-wrap:wrap}
 .o-goal{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:13.5px;background:var(--card2)}
@@ -202,29 +211,25 @@ input[type=checkbox]{flex:none;width:18px;height:18px;accent-color:var(--teal);c
 .o-lgd span:before{content:"";display:inline-block;width:10px;height:6px;border-radius:3px;margin-right:6px;vertical-align:1px;background:#29ABA7}
 .o-lgd span.o-w:before{background:#EB829C}
 .o-more{margin-top:10px}
+.o-ls .o-when{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mute);margin-bottom:6px}
+.o-ls blockquote{margin:0 0 12px;padding:10px 14px;border-left:3px solid #1673A3;background:var(--card2);border-radius:0 12px 12px 0;font-size:14.5px}
+.o-stp{display:grid;grid-template-columns:22px 1fr;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.o-stp .o-bx{width:20px;height:20px;border-radius:6px;border:2px solid var(--line);margin-top:2px}
+.o-stp b{font-size:14px}.o-stp .small{margin-top:2px}
 .o-cd{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center}
 .o-cdn{width:64px;height:64px;border-radius:18px;background:linear-gradient(135deg,#0B2555,#1673A3);color:#fff;display:grid;place-items:center;text-align:center;line-height:1;border:1px solid rgba(255,255,255,.15)}
 .o-cdn b{font-size:24px;display:block}.o-cdn span{font-size:10.5px;opacity:.85}
-.o-tline{position:relative;padding-left:26px}
-.o-tline:before{content:"";position:absolute;left:8px;top:6px;bottom:6px;width:2px;background:var(--line)}
-.o-ev{position:relative;padding:0 0 18px}
-.o-ev:before{content:"";position:absolute;left:-23px;top:4px;width:12px;height:12px;border-radius:50%;background:var(--card);border:3px solid #1673A3}
-.o-ev.o-as:before{border-color:#29ABA7}.o-ev.o-cp:before{border-color:#EB829C}.o-ev.o-st:before{border-color:#D3A32D}.o-ev.o-fu:before{border-style:dashed}
-.o-ev .o-d{font-size:12px;color:var(--mute);font-weight:600;letter-spacing:.02em}
-.o-ev .o-h{font-size:14.5px;font-weight:600;margin:1px 0}
-.o-ev .o-b{font-size:13.5px;color:var(--mute)}
-.o-today{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#D3A32D;margin:0 0 14px;display:flex;gap:8px;align-items:center}
-.o-today:after{content:"";flex:1;height:1px;background:#D3A32D;opacity:.5}
-.o-big{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
-.o-big .o-stat{min-width:90px}.o-big .o-stat b{font-size:28px;display:block;line-height:1.1}.o-big .o-stat span{font-size:12.5px;color:var(--mute)}
-.o-split{display:flex;height:12px;border-radius:9px;overflow:hidden;background:var(--line);margin:10px 0 6px}
-.o-split i{display:block;height:100%}
-@media(max-width:900px){.o-two{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:420px){.o-cr{grid-template-columns:minmax(0,1fr) 84px 64px;gap:8px}}
-.o-ev .o-acts{margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.o-ev.o-od:before{border-color:#EB829C;background:#EB829C}
-.o-flags{display:grid;gap:6px;margin-top:8px}
-.o-empty{color:var(--mute);font-size:14px;padding:6px 0 14px}
+@media(max-width:900px){.o-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.o-two{grid-template-columns:minmax(0,1fr)}.o-two>:last-child{order:-1}}
+@media(max-width:420px){.o-tl .o-v{font-size:22px}.o-cr{grid-template-columns:minmax(0,1fr) 84px 64px;gap:8px}}
+.o-tl{cursor:pointer;text-align:left;font:inherit;color:inherit}
+.o-tl:hover{border-color:var(--mute)}
+.o-tl:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.o-stp .o-bx{padding:0;background:transparent;cursor:pointer;display:grid;place-items:center}
+.o-stp .o-bx:hover{border-color:#29ABA7}
+.o-stp .o-bx:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.o-flags{display:grid;gap:4px;flex-basis:100%;margin-top:4px}
+.o-empty{color:var(--mute);font-size:14px;padding:4px 0 12px}
+.o-ovbar a{color:inherit}
 .auth{max-width:420px;margin:8vh auto;padding:0 16px}
 .auth .card{padding:24px}
 .auth h2{font-size:20px}
@@ -403,7 +408,7 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 /* ================= Storage (same key as v1: existing records load unchanged) ================= */
 const KEY="spps_block1_v1";
 const LOGO="logo.webp";
-const APP_VERSION="1.5.0"; const LEGAL_VERSION="2026-11-29.2";
+const APP_VERSION="1.5.1"; const LEGAL_VERSION="2026-11-29.2";
 const blank=()=>({athletes:[],sessions:[],assessments:[],shares:[],log:[],drafts:{},comps:[],tools:[],results:[],settings:{practitioner:"",staleDays:21,moodLow:2,changePct:10,passHash:"",passSalt:"",autoLock:15,theme:"dark",lastAthlete:"",lastBackup:""}});
 /* Earlier builds stored item-level questionnaire answers; keep the scores as results and drop the item answers */
 const migrateForms=d=>{if(d&&Array.isArray(d.forms)&&d.forms.length){d.results=d.results||[];d.forms.forEach(fm=>{const rows=(d.assessments||[]).filter(x=>x.formId===fm.id);if(!rows.length)return;
@@ -877,7 +882,7 @@ function vAthlete(){
   <div class="card noprint" style="margin-top:10px"><div class="head">${av(a.name,1)}<div class="tx"><h1 style="margin:0">${esc(a.name)}</h1><p class="mute" style="margin:0">${esc(a.sport)}${a.level?" · "+esc(a.level):""} · started ${fmt(a.start)}</p></div><div class="hc">${ring(c.pct,64)}<div class="small"><b>Record ${c.pct}% complete</b><br><span class="mute">${c.st.filter(x=>!x[1]).map(x=>x[0]).slice(0,2).join(", ")||"All setup steps done"}</span></div></div></div></div>
   <div class="ptabs noprint" role="tablist">${tabs.map(t=>`<button role="tab" aria-selected="${S.tab===t[0]}" class="${S.tab===t[0]?"on":""}" onclick="A.tab('${t[0]}')">${t[1]}</button>`).join("")}</div>${body}`;
 }
-/* ---- athlete overview: summary, timeline, goals, competition, change since baseline */
+/* ---- athlete overview: status, four tiles, goals, change since baseline, last session, next competition */
 function ovRows(a){const out=[];Object.entries(seriesBy(a.id)).forEach(([n,li])=>{const ch=change(li);if(!ch)return;const dir=li[li.length-1].dir;
   const pct=ch.base.score?((ch.last.score-ch.base.score)/Math.abs(ch.base.score))*100:0;const good=dir==="lower"?-pct:dir==="none"?0:pct;
   const m=n.match(/^(.+?) · (.+)$/);out.push({grp:m?m[1]:"",name:(m?m[2]:n).replace(/ \(raw\)$/,""),base:ch.base.score,last:ch.last.score,good,pct,dir,n:ch.n,verdict:ch.verdict})});
@@ -885,44 +890,40 @@ function ovRows(a){const out=[];Object.entries(seriesBy(a.id)).forEach(([n,li])=
 function ovRow(r){const w=Math.min(50,Math.abs(r.good)/40*50),sign=r.pct>0?"+":"";
   return `<div class="o-cr"><div class="o-n">${esc(r.name)}<small>${dirTxt(r.dir)} · ${r.n} scores${r.n<3?" · provisional":""}</small></div><div class="o-dv" role="img" aria-label="${esc(r.verdict)}: ${sign}${Math.round(r.pct)}% from baseline">${r.good>0.5?`<i class="o-up" style="width:${w}%"></i>`:r.good<-0.5?`<i class="o-dn" style="width:${w}%"></i>`:""}</div><div class="o-val">${r.base} → <b>${r.last}</b><span class="o-p">${sign}${Math.round(r.pct)}%</span></div></div>`}
 function ovChange(a,rows){if(!rows.length)return `<div class="card"><h2>Since baseline</h2><div class="o-empty">${asmt(a.id).length?"Baseline only so far. Add a later score to see change.":"No assessment scores yet."}</div><button class="b sm sec" onclick="A.tab('assess')">Add scores</button></div>`;
-  const imp=rows.filter(r=>r.good>0.5).length,wor=rows.filter(r=>r.good<-0.5).length,std=rows.length-imp-wor,lim=4,shown=S.ovAllM?rows:rows.slice(0,lim),groups={};
+  const imp=rows.filter(r=>r.good>0.5).length,wor=rows.filter(r=>r.good<-0.5).length,std=rows.length-imp-wor,lim=5,shown=S.ovAllM?rows:rows.slice(0,lim),groups={};
   shown.forEach(r=>{(groups[r.grp]=groups[r.grp]||[]).push(r)});
   return `<div class="card"><div class="hd"><h2>Since baseline</h2><span class="sp"></span><span class="small mute">${imp} improved · ${std} steady · ${wor} worse</span></div>
   ${Object.entries(groups).map(([g,rs])=>`<div class="o-grp">${g?esc(g):"Your measures"}</div>${rs.map(ovRow).join("")}`).join("")}
   <div class="o-lgd"><span>Better than baseline</span><span class="o-w">Worse than baseline</span></div>
   ${rows.length>lim?`<button class="b sm sec o-more" onclick="S.ovAllM=!S.ovAllM;render()">${S.ovAllM?"Show fewer":"Show all "+rows.length+" measures"}</button>`:""}</div>`}
+function ovMini(vals){if(!vals.length)return"";const W=160,H=34,p=4,lo=1,hi=5;
+  const x=i=>vals.length===1?W/2:p+i*(W-2*p)/(vals.length-1),y=v=>H-p-(v-lo)/(hi-lo)*(H-2*p);
+  const d=vals.map((v,i)=>(i?"L":"M")+x(i).toFixed(1)+" "+y(v).toFixed(1)).join(" ");
+  return `<svg class="o-msp" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Mood over the last ${vals.length} session${vals.length===1?"":"s"}: ${vals.join(", ")}"><path d="${d} L${x(vals.length-1)} ${H} L${x(0)} ${H}Z" fill="rgba(41,171,167,.15)"/><path d="${d}" fill="none" stroke="#29ABA7" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>${vals.map((v,i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="2.6" fill="#29ABA7"/>`).join("")}</svg>`}
 function tOverview(a){
-  const t=today(),ss=sess(a.id),ops=openSteps(a.id),att=attention(a),c=complete(a),rows=ovRows(a);
-  const flags=att.filter(x=>x.lvl!=="info"),top=att.find(x=>x.lvl==="bad")||att.find(x=>x.lvl==="warn"),nc=comps(a.id).find(x=>x.date>=t);
-  const imp=rows.filter(r=>r.good>0.5).length,wor=rows.filter(r=>r.good<-0.5).length,std=rows.length-imp-wor,tot=rows.length||1;
-  const start=a.start||(ss[0]&&ss[0].date)||t;
-  /* one list of everything that has happened or is due */
-  const ev=[];ss.forEach(s=>ev.push({d:s.date,k:"o-se",h:"Session"+(s.mood?` · mood ${s.mood}/5`:""),b:s.note}));
-  const byDate={};asmt(a.id).forEach(x=>{(byDate[x.date]=byDate[x.date]||[]).push(x)});
-  Object.entries(byDate).forEach(([d,li])=>{const ins=[...new Set(li.map(x=>x.instrument.split(" · ")[0]))];ev.push({d,k:"o-as",h:(li.some(x=>x.baseline)?"Baseline: ":"Scores: ")+ins.join(", "),b:li.length+" score"+(li.length===1?"":"s")+" recorded"})});
-  comps(a.id).forEach(x=>ev.push({d:x.date,k:"o-cp",h:"Competition · "+x.name,b:"Priority "+x.priority+(x.plan?" · plan ready":" · no plan yet")}));
-  ops.forEach(s=>ev.push({d:s.due||t,k:"o-st"+((s.due||t)<t?" o-od":""),h:(s.due||t)<t?"Next step overdue":"Next step due",b:s.nextStep+(s.cue?" · when "+s.cue:""),step:s.id}));
-  ev.sort((x,y)=>y.d.localeCompare(x.d)||(x.step?-1:1));
-  const fut=ev.filter(e=>e.d>t).reverse().slice(0,3).reverse(),past=ev.filter(e=>e.d<=t),pastShown=S.ovAllT?past:past.slice(0,5);
-  const evH=e=>`<div class="o-ev ${e.k}${e.d>t?" o-fu":""}"><div class="o-d">${fmtS(e.d)}${e.d!==t?" · "+cdLabel(e.d):" · today"}</div><div class="o-h">${esc(e.h)}</div>${e.b?`<div class="o-b">${esc(e.b)}</div>`:""}${e.step?`<div class="o-acts"><button class="b sm sec" onclick="A.doneStep('${e.step}')">Mark done</button></div>`:""}</div>`;
+  const t=today(),ss=sess(a.id),l=lastSession(a.id),ops=openSteps(a.id),att=attention(a),c=complete(a),rows=ovRows(a);
+  const flags=att.filter(x=>x.lvl!=="info"),top=att.find(x=>x.lvl==="bad")||att.find(x=>x.lvl==="warn");
+  const nc=comps(a.id).find(x=>x.date>=t),moods=ss.filter(s=>s.mood).map(s=>+s.mood),since=l?days(l.date,t):null;
+  const nx=ops.slice().sort((x,y)=>(x.due||"").localeCompare(y.due||""))[0];
   const setupStep=!(a.goals||[]).length||!(a.consent&&a.consent.recorded)?"record":!asmt(a.id).some(x=>x.baseline)?"assess":"sessions";
-  return `<div class="ovs">
-  ${top?`<div class="o-ovbar ${top.lvl}" role="alert"><span class="o-dt"></span><b>${top.lvl==="bad"?"Urgent":"Watch"}:</b> ${esc(top.txt)}<span class="sp"></span><span class="small mute">${flags.length} flag${flags.length===1?"":"s"} · a prompt for your judgment, not a diagnosis</span>${flags.length>1?`<div class="o-flags" style="flex-basis:100%">${flags.filter(x=>x!==top).map(x=>`<span class="small">• ${esc(x.txt)}</span>`).join("")}</div>`:""}</div>`:""}
-  <div class="card"><div class="o-big">
-    <div class="o-stat"><b>${Math.max(0,days(start,t))}</b><span>days since start</span></div>
-    <div class="o-stat"><b>${ss.length}</b><span>session${ss.length===1?"":"s"}</span></div>
-    <div class="o-stat"><b>${rows.length}</b><span>measure${rows.length===1?"":"s"} with change</span></div>
-    <div style="flex:1;min-width:220px">${rows.length?`<div class="small"><b>${imp} improved</b> · ${std} steady · ${wor} worse</div><div class="o-split" role="img" aria-label="${imp} improved, ${std} steady, ${wor} worse"><i style="width:${imp/tot*100}%;background:#29ABA7"></i><i style="width:${std/tot*100}%;background:#1673A3"></i><i style="width:${wor/tot*100}%;background:#EB829C"></i></div><div class="small mute">Compared with each measure's own baseline. Counts only; the interpretation is yours.</div>`:`<div class="small mute">Change appears here once a measure has a baseline and a later score.</div>`}</div>
-    <div>${top?`<span class="tag ${top.lvl==="bad"?"bad":"warn"}">${flags.length} flag${flags.length===1?"":"s"}</span>`:'<span class="tag ok">No flags</span>'}</div>
-  </div></div>
-  <div class="o-two"><div class="card"><div class="hd"><h2>Timeline</h2><span class="sp"></span><button class="b sm" onclick="A.tab('sessions')">+ New session</button></div>
-    ${ev.length?`<div class="o-tline">${fut.map(evH).join("")}<div class="o-today">Today</div>${pastShown.map(evH).join("")||'<div class="o-empty">Nothing recorded yet.</div>'}</div>
-    ${past.length>5?`<button class="b sm sec" onclick="S.ovAllT=!S.ovAllT;render()">${S.ovAllT?"Show recent only":"Show full history ("+past.length+")"}</button>`:""}`:`<div class="o-empty">Nothing recorded yet. Start with the first session, a baseline score or a competition.</div>`}</div>
-  <div class="ovs">
-    ${c.pct<100?`<div class="card"><div class="hd"><h2>Finish setting up</h2><span class="sp"></span>${ring(c.pct,40)}</div><p class="small mute" style="margin:0 0 10px">${c.st.filter(x=>!x[1]).map(x=>esc(x[0])).join(" · ")}</p><button class="b sm" onclick="A.tab('${setupStep}')">Do the next step</button></div>`:""}
+  const bar=top?`<div class="o-ovbar ${top.lvl}" role="alert"><span class="o-dt"></span><b>${top.lvl==="bad"?"Urgent":"Watch"}:</b> ${esc(top.txt)}<span class="sp"></span><span class="small mute">${flags.length} flag${flags.length===1?"":"s"} · a prompt for your judgment, not a diagnosis</span>${flags.length>1?`<div class="o-flags">${flags.filter(x=>x!==top).map(x=>`<span class="small">• ${esc(x.txt)}</span>`).join("")}</div>`:""}</div>`
+    :`<div class="o-ovbar"><span class="o-dt"></span><b>No flags</b><span class="mute">Nothing needs action right now</span><span class="sp"></span><span class="small mute">${c.pct<100?`<a href="#" onclick="A.tab('${setupStep}');return false">Record ${c.pct}% set up</a>`:"✓ Record complete"}</span></div>`;
+  return `<div class="ovs">${bar}
+  <div class="o-tiles">
+    <button class="o-tl o-oc" onclick="A.tab('sessions')"><span class="o-k">Sessions</span><span class="o-v">${ss.length}</span><span class="o-s">${l?`Last ${since===0?"today":since===1?"yesterday":since+" days ago"}`:"None yet"}</span></button>
+    <button class="o-tl o-tea" onclick="A.tab('sessions')"><span class="o-k">Mood</span>${moods.length?`<span class="o-v">${moods[moods.length-1]}<small>/5</small></span>${ovMini(moods.slice(-8))}`:`<span class="o-t mute">Not rated yet</span>`}</button>
+    <button class="o-tl o-acc" onclick="A.tab('sessions')"><span class="o-k">Next step</span>${nx?`<span class="o-t">${esc(nx.nextStep)}</span><span class="o-s">${nx.due&&nx.due<t?"Overdue since":"Due"} ${fmtS(nx.due)}</span>`:`<span class="o-t mute">None open</span>`}</button>
+    <button class="o-tl o-pk" onclick="A.tab('comps')"><span class="o-k">Next competition</span>${nc?`<span class="o-t">${esc(nc.name)}</span><span class="o-s">${cdLabel(nc.date)} · ${nc.plan?"plan ready":"no plan yet"}</span>`:`<span class="o-t mute">None planned</span>`}</button>
+  </div>
+  <div class="o-two"><div class="ovs">
     <div class="card"><div class="hd"><h2>Goals</h2><span class="sp"></span><button class="b sm sec" onclick="A.tab('record')">${(a.goals||[]).length?"Edit":"Add goals"}</button></div>${(a.goals||[]).length?`<div class="o-goals">${a.goals.map(g=>`<span class="o-goal"><i></i>${esc(g)}</span>`).join("")}</div>`:'<div class="o-empty" style="padding:0">No goals written yet.</div>'}</div>
-    ${nc?`<div class="card"><div class="o-cd"><div class="o-cdn"><div><b>${Math.max(0,days(t,nc.date))}</b><span>day${days(t,nc.date)===1?"":"s"}</span></div></div><div><div class="small mute">Next competition · priority ${esc(nc.priority)}</div><b>${esc(nc.name)}</b><div class="small mute">${fmtS(nc.date)}</div></div></div><div class="row" style="margin-top:12px">${nc.plan?`<span class="tag ok">Plan ready${nc.plan.readiness?" · readiness "+nc.plan.readiness+"/5":""}</span>`:'<span class="tag warn">No pre-competition plan yet</span>'}<span style="flex:1"></span><button class="b sm ${nc.plan?"sec":""}" onclick="A.tab('comps')">${nc.plan?"View plan":"Make the plan"}</button></div></div>`:""}
     ${ovChange(a,rows)}
+  </div><div class="ovs">
+    <div class="card o-ls"><div class="hd"><h2>Last session</h2><span class="sp"></span><button class="b sm" onclick="A.tab('sessions')">+ New session</button></div>
+      ${l?`<div class="o-when"><b style="color:var(--ink)">${fmt(l.date)}</b>${l.mood?`<span class="tag">mood ${l.mood}/5</span>`:""}</div><blockquote>${esc(l.note)||'<span class="mute">No note.</span>'}</blockquote>`:'<div class="o-empty">No session recorded yet.</div>'}
+      <h3 style="margin:0 0 4px">Open next steps</h3>${ops.length?ops.map(s=>`<div class="o-stp"><button class="o-bx" onclick="A.doneStep('${s.id}')" aria-label="Mark done: ${esc(s.nextStep)}" title="Mark done"></button><div><b>${esc(s.nextStep)}</b>${s.cue?`<div class="small mute">When ${esc(s.cue)}</div>`:""}<div class="small"><span class="tag ${s.due&&s.due<t?"bad":""}">${s.due&&s.due<t?"Overdue · ":"Due "}${fmt(s.due)}</span></div></div></div>`).join(""):'<span class="mute small">None.</span>'}</div>
+    ${nc?`<div class="card"><div class="o-cd"><div class="o-cdn"><div><b>${Math.max(0,days(t,nc.date))}</b><span>day${days(t,nc.date)===1?"":"s"}</span></div></div><div><div class="small mute">Next competition · priority ${esc(nc.priority)}</div><b>${esc(nc.name)}</b><div class="small mute">${fmtS(nc.date)}</div></div></div><div class="row" style="margin-top:12px">${nc.plan?`<span class="tag ok">Plan ready${nc.plan.readiness?" · readiness "+nc.plan.readiness+"/5":""}</span>`:'<span class="tag warn">No pre-competition plan yet</span>'}<span style="flex:1"></span><button class="b sm ${nc.plan?"sec":""}" onclick="A.tab('comps')">${nc.plan?"View plan":"Make the plan"}</button></div></div>`:""}
+    ${c.pct<100?`<div class="card"><div class="hd"><h2>Finish setting up</h2><span class="sp"></span>${ring(c.pct,40)}</div><p class="small mute" style="margin:0 0 10px">${c.st.filter(x=>!x[1]).map(x=>esc(x[0])).join(" · ")}</p><button class="b sm" onclick="A.tab('${setupStep}')">Do the next step</button></div>`:""}
   </div></div></div>`;
 }
 function tSessions(a){
