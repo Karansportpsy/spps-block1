@@ -154,6 +154,27 @@ button,input,select,textarea{font:inherit;color:inherit}
 @keyframes lpdraw{from{stroke-dashoffset:400}to{stroke-dashoffset:0}}
 @media(max-width:900px){.lp .hgrid,.lp .built{grid-template-columns:1fr}.lp .steps,.lp .who{grid-template-columns:1fr}.lp .mock{max-width:480px}.lp .chip{left:12px}}
 @media(max-width:560px){.lp .nav img{height:38px}.lp .lnk.hide-s{display:none}.lp .sec{padding:52px 0}.lp .btn{width:100%}.lp .final{padding:34px 20px}}
+input[type=checkbox]{flex:none;width:18px;height:18px;accent-color:var(--teal);cursor:pointer}
+.pwbox{position:relative}.pwbox .i{padding-right:74px}
+.pwbox .rv{position:absolute;right:6px;top:50%;transform:translateY(-50%);min-height:34px;padding:0 10px;border:0;border-radius:10px;background:transparent;color:var(--ink);font:600 12.5px Poppins,sans-serif;cursor:pointer;opacity:.75}
+.pwbox .rv:hover{opacity:1;background:var(--line)}
+.fb{font-size:12.5px;margin:6px 0 0;min-height:18px;color:var(--mute)}.fb .ok{color:var(--ok)}.fb .bad{color:var(--bad)}
+.fbm{height:5px;border-radius:9px;background:var(--line);margin-top:6px;overflow:hidden}.fbm i{display:block;height:100%;width:0;border-radius:9px;transition:width .25s,background .25s}
+.stepper{display:flex;gap:6px;align-items:center;margin:0 0 16px;font-size:12px;color:var(--mute)}
+.stepper span{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.stepper b{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:11.5px;border:1.5px solid var(--line);color:var(--mute);flex:none}
+.stepper .on b{background:var(--gold);border-color:var(--gold);color:#0B2555}.stepper .on{color:var(--ink);font-weight:600}
+.stepper .dn b{background:var(--ok);border-color:var(--ok);color:#fff}
+.stepper i{flex:1;height:1.5px;background:var(--line);min-width:10px}
+.keys{display:grid;gap:8px;margin:12px 0 4px}
+.keys div{display:grid;grid-template-columns:30px 1fr;gap:10px;align-items:start;border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:13px}
+.keys svg{width:22px;height:22px;color:var(--teal);margin-top:2px}.keys div:last-child svg{color:var(--gold)}
+.keys b{display:block;font-size:13.5px}
+.kp{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:8px;font-size:13.5px}
+.kp li{display:grid;grid-template-columns:22px 1fr;gap:8px}.kp li i{font-style:normal;color:var(--teal);font-weight:700}
+.ctx{font-size:12.5px;color:var(--mute);margin:-4px 0 10px;display:flex;gap:6px;align-items:center}
+.ctx:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ok);flex:none}
+@media(max-width:400px){.stepper .lb{display:none}.stepper .on .lb{display:inline}}
 .auth{max-width:420px;margin:8vh auto;padding:0 16px}
 .auth .card{padding:24px}
 .auth h2{font-size:20px}
@@ -280,7 +301,7 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 .sheet h3{color:#111}
 .sheet .foot{margin-top:24px;border-top:1px solid #999;padding-top:10px;font-size:12px;color:#444}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(120px);background:var(--ink);color:var(--bg);padding:10px 12px 10px 18px;border-radius:14px;display:flex;gap:12px;align-items:center;z-index:50;transition:transform .2s;max-width:calc(100vw - 24px);box-shadow:0 10px 30px rgba(0,0,0,.35)}
-.toast.on{transform:translateX(-50%)}
+.toast.on{transform:translateX(-50%)}.toast:not(.on){visibility:hidden}
 .toast button{border:0;background:var(--acc);color:var(--acc-ink);border-radius:9px;min-height:34px;padding:0 12px;font-weight:600;cursor:pointer}
 .pri{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9px;font-weight:700;font-size:13px;flex:none}
 .pri.sm{width:24px;height:24px;font-size:11px;border-radius:7px;margin-right:4px;vertical-align:middle}
@@ -329,7 +350,7 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 /* ================= Storage (same key as v1: existing records load unchanged) ================= */
 const KEY="spps_block1_v1";
 const LOGO="logo.webp";
-const APP_VERSION="1.3.0"; const LEGAL_VERSION="2026-11-29.2";
+const APP_VERSION="1.4.0"; const LEGAL_VERSION="2026-11-29.2";
 const blank=()=>({athletes:[],sessions:[],assessments:[],shares:[],log:[],drafts:{},comps:[],tools:[],results:[],settings:{practitioner:"",staleDays:21,moodLow:2,changePct:10,passHash:"",passSalt:"",autoLock:15,theme:"dark",lastAthlete:"",lastBackup:""}});
 /* Earlier builds stored item-level questionnaire answers; keep the scores as results and drop the item answers */
 const migrateForms=d=>{if(d&&Array.isArray(d.forms)&&d.forms.length){d.results=d.results||[];d.forms.forEach(fm=>{const rows=(d.assessments||[]).filter(x=>x.formId===fm.id);if(!rows.length)return;
@@ -559,28 +580,36 @@ const A={
     finishUnlock();return}
   catch(err){}
   if(b){b.disabled=false;b.textContent="Unlock"}$("lockerr").textContent="Wrong passcode."},
- async lock(reason){log(reason||"Locked");await saveQ;await push();VAULT=null;db=blank();applyTheme();S={...S,unlocked:false,view:"home",id:null,tb:null,re:null,cp:null,restore:null,pending:null,edit:null,history:null};if(USER)loadVault();else render()},
+ async lock(reason){log(reason||"Locked");S.lockNote=reason&&/inactivity/i.test(reason)?"Locked automatically after a period without activity, to keep your notes private.":"";await saveQ;await push();VAULT=null;db=blank();applyTheme();S={...S,unlocked:false,view:"home",id:null,tb:null,re:null,cp:null,restore:null,pending:null,edit:null,history:null};if(USER)loadVault();else render()},
  /* ---- account */
  authView(v){S.authView=v;S.authMsg=null;render();window.scrollTo(0,0);setTimeout(()=>{const i=document.querySelector(".auth input");i&&i.focus()},0)},
- async signIn(e){e.preventDefault();const f=new FormData(e.target),btn=e.target.querySelector("button");btn.disabled=true;
+ async signIn(e){e.preventDefault();const f=new FormData(e.target),btn=e.target.querySelector("button:not(.rv)");btn.disabled=true;
   const {error}=await SB.auth.signInWithPassword({email:(f.get("email")||"").trim(),password:f.get("password")||""});btn.disabled=false;
   if(error){authMsg({err:true,t:/confirm/i.test(error.message)?"Confirm your email first: open the link we sent you.":/invalid/i.test(error.message)?"Email or password is not correct.":error.message,email:(f.get("email")||"").trim(),resend:/confirm/i.test(error.message)})}},
  async signUp(e){e.preventDefault();const f=new FormData(e.target),email=(f.get("email")||"").trim(),p=f.get("password")||"",p2=f.get("password2")||"";
   if(p.length<8){authMsg({err:true,t:"Use at least 8 characters for your password."});return}
   if(p!==p2){authMsg({err:true,t:"The two passwords do not match."});return}
   if(!f.get("agree")){authMsg({err:true,t:"Please agree to the Terms of Use, Privacy Policy and Clinical Disclaimer to create an account."});return}
-  const btn=e.target.querySelector("button[type=submit]")||e.target.querySelector("button");btn.disabled=true;
+  const btn=e.target.querySelector("button[type=submit]")||e.target.querySelector("button:not(.rv)");btn.disabled=true;
   const {error}=await SB.auth.signUp({email,password:p,options:{emailRedirectTo:location.origin+"/",data:legalData()}});btn.disabled=false;
   if(error){authMsg({err:true,t:error.message});return}
-  S.authView="sent";S.authMsg={t:"We sent a confirmation link to "+email+". Open it on any device, then sign in here.",email,resend:true};render()},
+  S.sentKind="signup";S.authView="sent";S.authMsg={t:"We sent a confirmation link to "+email+". Open it on any device, then sign in here.",email,resend:true};render()},
+ reveal(id,btn){const i=$(id);if(!i)return;const show=i.type==="password";i.type=show?"text":"password";btn.textContent=show?"Hide":"Show";btn.setAttribute("aria-pressed",show);i.focus()},
+ pwCheck(a,b,fb,noun){const p=($(a)||{}).value||"",q=($(b)||{}).value||"",el=$(fb),m=$(fb+"m");if(!el)return;
+  const s=pwScore(p),lab=["","Okay: longer is stronger","Good","Strong","Very strong"],col=["var(--bad)","var(--gold)","var(--teal)","var(--ok)","var(--ok)"];
+  if(m){m.style.width=p?Math.max(12,s*25)+"%":"0";m.style.background=col[s]}
+  const first=!p?"":p.length<8?`<span class="bad">At least 8 characters (${8-p.length} more)</span>`:lab[s];
+  const match=!q?"":q===p?` · <span class="ok">✓ ${noun}s match</span>`:` · <span class="bad">${noun}s don't match yet</span>`;
+  el.innerHTML=first+match},
+ caps(e){const w=$("capsw");if(w&&e.getModifierState)w.textContent=e.getModifierState("CapsLock")?"Caps Lock is on":""},
  async acceptLegal(e){e.preventDefault();if(!new FormData(e.target).get("agree")){authMsg({err:true,t:"Please tick the box to agree before continuing."});return}
-  const btn=e.target.querySelector("button");btn.disabled=true;const {data,error}=await SB.auth.updateUser({data:legalData()});btn.disabled=false;
+  const btn=e.target.querySelector("button:not(.rv)");btn.disabled=true;const {data,error}=await SB.auth.updateUser({data:legalData()});btn.disabled=false;
   if(error){authMsg({err:true,t:navigator.onLine?error.message:"You're offline. Connect to the internet to accept and continue."});return}
   USER.meta=(data&&data.user&&data.user.user_metadata)||{...USER.meta,...legalData()};recordAcceptance();render()},
  async resend(){const em=S.authMsg&&S.authMsg.email;if(!em)return;const {error}=await SB.auth.resend({type:"signup",email:em,options:{emailRedirectTo:location.origin+"/"}});toast(error?error.message:"Confirmation link sent again to "+em+".")},
- async forgot(e){e.preventDefault();const email=(new FormData(e.target).get("email")||"").trim();const btn=e.target.querySelector("button");btn.disabled=true;
+ async forgot(e){e.preventDefault();const email=(new FormData(e.target).get("email")||"").trim();const btn=e.target.querySelector("button:not(.rv)");btn.disabled=true;
   const {error}=await SB.auth.resetPasswordForEmail(email,{redirectTo:location.origin+"/"});btn.disabled=false;
-  S.authView="sent";S.authMsg=error?{err:true,t:error.message}:{t:"If an account exists for "+email+", we sent a link to set a new password. It works once and expires after an hour."};render()},
+  S.sentKind="reset";S.authView="sent";S.authMsg=error?{err:true,t:error.message}:{t:"If an account exists for "+email+", we sent a link to set a new password. It works once and expires after an hour."};render()},
  async newPassword(e){e.preventDefault();const f=new FormData(e.target),p=f.get("password")||"",p2=f.get("password2")||"";
   if(p.length<8){toast("Use at least 8 characters.");return}if(p!==p2){toast("The two passwords do not match.");return}
   const {error}=await SB.auth.updateUser({password:p});if(error){toast(error.message);return}
@@ -689,7 +718,7 @@ const A={
  async restorePick(inp){const fl=inp.files&&inp.files[0];if(!fl)return;try{const o=JSON.parse(await fl.text());if(o&&o.enc&&o.ct&&o.salt)S.restore={env:o,name:fl.name};else if(o&&Array.isArray(o.athletes))S.restore={plain:o,name:fl.name};else throw 0}catch(err){toast("That file is not an SPPS backup.");inp.value="";return}render()},
  cancelRestore(){S.restore=null;render()},
  async restoreGo(e){e.preventDefault();const Rs=S.restore;let obj=Rs.plain,key=null;
-  if(Rs.env){const btn=e.target.querySelector("button");btn.disabled=true;try{key=await deriveKey($("rp").value,Rs.env.salt);obj=await openEnv(Rs.env,key)}catch(err){btn.disabled=false;toast("Wrong passcode for this backup.");return}}
+  if(Rs.env){const btn=e.target.querySelector("button:not(.rv)");btn.disabled=true;try{key=await deriveKey($("rp").value,Rs.env.salt);obj=await openEnv(Rs.env,key)}catch(err){btn.disabled=false;toast("Wrong passcode for this backup.");return}}
   db=hydrate(obj);S.restore=null;log("Restored backup "+Rs.name);render();toast("Backup restored: "+db.athletes.length+" athlete record"+(db.athletes.length===1?"":"s")+".")},
  async checkCurrent(){const c=$("cp"),v=c?c.value:"";await saveQ;try{await openEnv(readRaw(),await deriveKey(v,vaultSalt));return true}catch(err){toast("The current passcode is not correct.");return false}},
  delAthlete(){const a=ath(S.id);const t=prompt("This permanently deletes "+a.name+" and everything recorded about them. Type the athlete's name to confirm.");if(t===null)return;if(t.trim()!==a.name.trim()){toast("Name did not match. Nothing deleted.");return}
@@ -701,7 +730,7 @@ const A={
  async install(){if(!installEvt)return;installEvt.prompt();try{await installEvt.userChoice}catch(e){}installEvt=null;render()},
  toggleTheme(){A.setTheme(resolvedTheme()==="dark"?"light":"dark")},
  async setPass(e){e.preventDefault();const np=$("np").value,np2=$("np2").value;if(np.length<8){toast("Use at least 8 characters.");return}if(np!==np2){toast("The two passcodes do not match.");return}
-  if(!(await A.checkCurrent()))return;const btn=e.target.querySelector("button");btn.disabled=true;
+  if(!(await A.checkCurrent()))return;const btn=e.target.querySelector("button:not(.rv)");btn.disabled=true;
   vaultSalt=rnd(16);VAULT=await deriveKey(np,vaultSalt);log("Changed records passcode");await saveQ;render();
   toast("Passcode changed and records re-encrypted. Use the new passcode on your other devices.")},
  cal(n){const c=S.cal||{y:new Date().getFullYear(),m:new Date().getMonth()};let m=c.m+n,y=c.y;if(m<0){m=11;y--}if(m>11){m=0;y++}S.cal={y,m};S.calDay=null;render()},
@@ -711,7 +740,7 @@ const A={
  search(v){const o=$("sr");if(!o)return;v=v.trim().toLowerCase();if(!v){o.innerHTML="";return}const r=db.athletes.filter(a=>(a.name+" "+a.sport+" "+a.level).toLowerCase().includes(v)).slice(0,6);
   o.innerHTML=r.length?r.map(a=>`<button onclick="A.go('athlete','${a.id}')">${av(a.name)}<span><b>${esc(a.name)}</b><br><span class="mute small">${esc(a.sport)}</span></span></button>`).join(""):'<div class="mute small" style="padding:8px 10px">No athlete matches.</div>'},
 };
-function finishUnlock(){S.unlocked=true;S.vaultState="open";PENDING=null;lastAct=Date.now();applyTheme();persistStorage();
+function finishUnlock(){S.lockNote="";S.unlocked=true;S.vaultState="open";PENDING=null;lastAct=Date.now();applyTheme();persistStorage();
   if(!readCache())save();render();setTimeout(()=>pull(true),1500)}
 /* ================= Views ================= */
 function shell(content){const v=S.view;const nb=(k,l,i)=>`<button class="nb ${v===k||(k==="athletes"&&v==="athlete")?"on":""}" onclick="A.go('${k}')" aria-label="${l}">${ic(i)}<span>${l}</span></button>`;
@@ -731,7 +760,7 @@ function vHome(){
   const mon=t.slice(0,7),monthS=db.sessions.filter(s=>s.date.startsWith(mon)).length;
   const urgent=need.filter(x=>x.r.some(q=>q.lvl==="bad")).length;
   const hour=new Date().getHours(),greet=hour<12?"Good morning":hour<17?"Good afternoon":"Good evening";
-  if(!db.athletes.length){const steps=[["Add your name, shown on coach summaries",!!db.settings.practitioner,"A.go('settings')","Open Settings"],["Install SPPS on this device",standalone(),"A.go('settings')","How to install"],["Add your first athlete",false,"A.go('athletes');A.toggleAdd()","Add athlete"],["Download your first backup",!!db.settings.lastBackup,"A.exportAll()","Back up"]];const done=steps.filter(x=>x[1]).length;
+  if(!db.athletes.length){const steps=[["Create your account and records passcode",true,"",""],["Add your name, shown on coach summaries",!!db.settings.practitioner,"A.go('settings')","Open Settings"],["Install SPPS on this device",standalone(),"A.go('settings')","How to install"],["Add your first athlete",false,"A.go('athletes');A.toggleAdd()","Add athlete"],["Download your first backup",!!db.settings.lastBackup,"A.exportAll()","Back up"]];const done=steps.filter(x=>x[1]).length;
    return `<h1>${greet}${db.settings.practitioner?", "+esc(db.settings.practitioner.split(" ")[0]):""}</h1><p class="sub">Welcome to SPPS. Your records are encrypted on this device before they are saved to your account.</p>
    <div class="card" style="max-width:720px"><div class="hd"><h2>Get set up</h2><span class="sp"></span><span class="tag ${done?"ok":""}">${done} of ${steps.length} done</span></div><div class="meter"><i style="width:${Math.max(6,done/steps.length*100)}%"></i></div>
    <ul class="ck" style="margin-top:6px">${steps.map(([l,ok,on,b],i)=>`<li class="${ok?"y":""}" style="justify-content:space-between;flex-wrap:wrap;gap:8px 12px;padding:10px 0;border-bottom:1px solid var(--line)"><span style="display:flex;gap:10px;align-items:center;flex:1 1 200px"><i>${ok?"✓":i+1}</i>${l}</span>${ok?'<span class="small mute">Done</span>':`<button class="b sm ${i===steps.findIndex(s=>!s[1])?"":"sec"}" onclick="${on}">${b}</button>`}</li>`).join("")}</ul>
@@ -1096,25 +1125,38 @@ function landingHTML(){
   <footer><div class="wrap"><span>SPPS by WinMindPerform · Trial version · Offered in India</span>
     <nav aria-label="Legal">${LEGAL_DOCS.map(([k,l])=>legalLink(k,l)).join("")}<a href="#signin" onclick="A.authView('signin');return false">Sign in</a></nav></div></footer>
 </div>`}
+/* ---- small aids used on the sign-in and setup screens */
+const pwInput=(id,name,ac,extra)=>`<div class="pwbox"><input class="i" id="${id}" ${name?`name="${name}"`:""} type="password" autocomplete="${ac}" ${extra||""}><button type="button" class="rv" onclick="A.reveal('${id}',this)" aria-label="Show what you typed" aria-pressed="false">Show</button></div>`;
+const stepper=n=>`<div class="stepper" aria-label="Step ${n} of 3">${["Account","Confirm email","Records passcode"].map((l,i)=>`<span class="${i+1===n?"on":i+1<n?"dn":""}"><b>${i+1<n?"✓":i+1}</b><span class="lb">${l}</span></span>`).join("<i></i>")}</div>`;
+function pwScore(p){if(!p)return 0;let s=p.length>=8?1:0;if(p.length>=12)s++;if(p.length>=16||p.trim().split(/\s+/).length>=3)s++;const v=[/[a-z]/,/[A-Z]/,/[0-9]/,/[^A-Za-z0-9]/].filter(r=>r.test(p)).length;if(s&&v>=3)s++;if(/^(.)\1+$/.test(p)||/^(password|12345678|qwerty)/i.test(p))s=Math.min(s,1);return Math.min(s,4)}
+const feedbackBox=id=>`<div class="fbm" aria-hidden="true"><i id="${id}m"></i></div><p class="fb" id="${id}" aria-live="polite"></p>`;
+const ago=d=>{const m=Math.round((Date.now()-new Date(d))/60000);return m<1?"just now":m<60?m+" min ago":m<1440?Math.round(m/60)+" h ago":Math.round(m/1440)+" days ago"};
+const mailApp=e=>{const d=(e||"").split("@")[1]||"";return /^(gmail|googlemail)\.com$/i.test(d)?["Open Gmail","https://mail.google.com/"]:/^(outlook|hotmail|live|msn)\./i.test(d)?["Open Outlook","https://outlook.live.com/mail/"]:/^yahoo\./i.test(d)?["Open Yahoo Mail","https://mail.yahoo.com/"]:/^(icloud|me|mac)\.com$/i.test(d)?["Open iCloud Mail","https://www.icloud.com/mail"]:/^(rediffmail)\.com$/i.test(d)?["Open Rediffmail","https://mail.rediff.com/"]:null};
+const keyIc={acct:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 8.2-8.2"/><path d="m17 6 2 2"/><path d="m14 9 2 2"/></svg>',
+ rec:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>'};
 function gateHTML(){
   if(S.auth==="noconfig")return authShell(`<h2>Configuration missing</h2><p class="small mute">config.js or the sign-in library did not load. Reload the page; if it persists, contact the administrator.</p>`);
   if(S.auth==="loading"||S.vaultState==="loading")return authShell(`<h2>Opening SPPS…</h2><div class="meter"><i style="width:40%"></i></div>`);
   if(S.recovery)return authShell(`<h2>Choose a new sign-in password</h2><form onsubmit="A.newPassword(event)"><label class="l" for="rp1">New password</label><input class="i" id="rp1" name="password" type="password" autocomplete="new-password" required minlength="8"><label class="l" for="rp2">Type it again</label><input class="i" id="rp2" name="password2" type="password" autocomplete="new-password" required><button class="b" style="width:100%;margin-top:14px">Save new password</button></form><p class="small mute" style="margin:12px 0 0">This changes how you sign in. Your records passcode stays the same.</p>`);
   if(S.auth!=="in"){const v=S.authView;
     if(v==="landing")return landingHTML();
-    if(v==="signup")return authShell(`<h2>Create your account</h2><form onsubmit="A.signUp(event)"><label class="l" for="se">Email</label><input class="i" id="se" name="email" type="email" autocomplete="email" required><label class="l" for="sp1">Sign-in password</label><input class="i" id="sp1" name="password" type="password" autocomplete="new-password" required minlength="8"><label class="l" for="sp2">Type it again</label><input class="i" id="sp2" name="password2" type="password" autocomplete="new-password" required>${agreeBox()}<button class="b" type="submit" style="width:100%;margin-top:14px">Create account</button></form>${msgHTML()}<p class="small mute" style="margin:12px 0 0">We'll email you a link to confirm your address. No codes.</p><div class="alt"><a href="#" onclick="A.authView('signin');return false">I already have an account</a><a href="#" onclick="A.authView('landing');return false">What is SPPS?</a></div>`);
+    if(v==="signup")return authShell(`${stepper(1)}<h2>Create your account</h2><p class="small mute" style="margin:-4px 0 6px">About two minutes · Free during the trial · No card needed</p><form onsubmit="A.signUp(event)"><label class="l" for="se">Email</label><input class="i" id="se" name="email" type="email" autocomplete="email" required><label class="l" for="sp1">Sign-in password</label>${pwInput("sp1","password","new-password",`required minlength="8" oninput="A.pwCheck('sp1','sp2','spfb','Password')"`)}<label class="l" for="sp2">Type it again</label><input class="i" id="sp2" name="password2" type="password" autocomplete="new-password" required oninput="A.pwCheck('sp1','sp2','spfb','Password')">${feedbackBox("spfb")}${agreeBox()}<button class="b" type="submit" style="width:100%;margin-top:14px">Create account</button></form>${msgHTML()}<p class="small mute" style="margin:12px 0 0">We'll email you a link to confirm your address. No codes.</p><div class="alt"><a href="#" onclick="A.authView('signin');return false">I already have an account</a><a href="#" onclick="A.authView('landing');return false">What is SPPS?</a></div>`);
     if(v==="forgot")return authShell(`<h2>Reset your sign-in password</h2><form onsubmit="A.forgot(event)"><label class="l" for="fe">Email</label><input class="i" id="fe" name="email" type="email" autocomplete="email" required><button class="b" style="width:100%;margin-top:14px">Email me a reset link</button></form>${msgHTML()}<p class="small mute" style="margin:12px 0 0">This resets how you sign in. A forgotten records passcode cannot be reset by anyone.</p><div class="alt"><a href="#" onclick="A.authView('signin');return false">Back to sign in</a></div>`);
-    if(v==="sent")return authShell(`<h2>Check your email</h2>${msgHTML()}<div class="alt"><a href="#" onclick="A.authView('signin');return false">Back to sign in</a></div>`);
-    return authShell(`<h2>Sign in</h2><form onsubmit="A.signIn(event)"><label class="l" for="ie">Email</label><input class="i" id="ie" name="email" type="email" autocomplete="email" required value="${esc(S.authMsg&&S.authMsg.email||"")}"><label class="l" for="ip">Password</label><input class="i" id="ip" name="password" type="password" autocomplete="current-password" required><button class="b" style="width:100%;margin-top:14px">Sign in</button></form>${msgHTML()}<div class="alt"><a href="#" onclick="A.authView('signup');return false">Create an account</a><a href="#" onclick="A.authView('forgot');return false">Forgot password?</a></div><p class="small" style="text-align:center;margin:14px 0 0"><a href="#" onclick="A.authView('landing');return false">What is SPPS?</a></p>`)}
+    if(v==="sent"){const em=S.authMsg&&S.authMsg.email,app=mailApp(em),su=S.sentKind==="signup";
+      return authShell(`${su?stepper(2):""}<h2>Check your email</h2>${msgHTML()}${app&&!(S.authMsg&&S.authMsg.err)?`<a class="b" style="width:100%;margin-top:12px;display:flex" href="${app[1]}" target="_blank" rel="noopener">${app[0]}</a>`:""}<ul class="kp"><li><i>1</i><span>Open the email from SPPS and tap the link${su?" to confirm your address":""}.</span></li><li><i>2</i><span>Not there after a minute? Check your spam or promotions folder.</span></li><li><i>3</i><span>The link works on any device${su?". Then sign in here, or continue where the link opens":""}.</span></li></ul><div class="alt"><a href="#" onclick="A.authView('signin');return false">Back to sign in</a></div>`)}
+    return authShell(`<h2>Sign in</h2><form onsubmit="A.signIn(event)"><label class="l" for="ie">Email</label><input class="i" id="ie" name="email" type="email" autocomplete="email" required value="${esc(S.authMsg&&S.authMsg.email||"")}"><label class="l" for="ip">Password</label>${pwInput("ip","password","current-password","required")}<button class="b" style="width:100%;margin-top:14px">Sign in</button></form>${msgHTML()}<div class="alt"><a href="#" onclick="A.authView('signup');return false">Create an account</a><a href="#" onclick="A.authView('forgot');return false">Forgot password?</a></div><p class="small" style="text-align:center;margin:14px 0 0"><a href="#" onclick="A.authView('landing');return false">What is SPPS?</a></p>`)}
   if(!legalOk()){const upd=USER.meta&&USER.meta.legal_version;
-    return authShell(`<h2>${upd?"We've updated our terms":"Before you continue"}</h2><p class="small mute">${upd?"Please read the updated documents and agree to continue using SPPS.":"Please read and agree to these documents to use SPPS."}</p><ul class="small" style="margin:8px 0 0;padding-left:20px">${LEGAL_DOCS.map(([k,l])=>`<li>${legalLink(k,l)}</li>`).join("")}</ul><form onsubmit="A.acceptLegal(event)">${agreeBox()}<button class="b" style="width:100%;margin-top:14px">Agree and continue</button></form>${msgHTML()}<div class="alt"><span class="small mute">${esc(USER.email)}</span><a href="#" onclick="A.signOut();return false">Sign out</a></div>`)}
+    return authShell(`<h2>${upd?"We've updated our terms":"Before you continue"}</h2><p class="small mute">${upd?"Please read the updated documents and agree to continue using SPPS.":"Please read and agree to these documents to use SPPS."} The three points that matter most:</p><ul class="kp"><li><i>1</i><span>SPPS is a <b>trial version</b>, offered in India for now.</span></li><li><i>2</i><span>It is a record-keeping tool. It does not diagnose or give clinical advice, and it is <b>not an emergency service</b>.</span></li><li><i>3</i><span><b>Nobody can recover your records passcode</b>, and you remain responsible for athletes' consent.</span></li></ul><p class="small" style="margin:12px 0 0">Read in full: ${LEGAL_DOCS.map(([k,l])=>legalLink(k,l)).join(" · ")}</p><form onsubmit="A.acceptLegal(event)">${agreeBox()}<button class="b" style="width:100%;margin-top:14px">Agree and continue</button></form>${msgHTML()}<div class="alt"><span class="small mute">${esc(USER.email)}</span><a href="#" onclick="A.signOut();return false">Sign out</a></div>`)}
   if(S.vaultState==="offline-new")return authShell(`<h2>You're offline</h2><p class="small mute">Connect to the internet once so SPPS can fetch your encrypted records for this device.</p><button class="b" onclick="loadVault()">Try again</button>`);
   if(S.vaultState==="none"){const lg=legacyRaw();
-    return authShell(`<h2>Set your records passcode</h2><p class="small mute">This passcode encrypts everything before it leaves this device. It is separate from your sign-in password, and you'll use it on every device.</p><form onsubmit="A.createVault(event)"><label class="l" for="np">Records passcode</label><input class="i" id="np" name="np" type="password" autocomplete="new-password" required minlength="8"><label class="l" for="np2">Type it again</label><input class="i" id="np2" name="np2" type="password" autocomplete="new-password" required>
+    return authShell(`${stepper(3)}<h2>Set your records passcode</h2><p class="small mute">Last step. SPPS uses two different keys:</p>
+    <div class="keys"><div>${keyIc.acct}<span><b>Sign-in password</b>Opens your account. Can be reset by email.</span></div><div>${keyIc.rec}<span><b>Records passcode</b>Opens your notes, on every device. Only you know it, so it can't be reset.</span></div></div>
+    <form onsubmit="A.createVault(event)"><label class="l" for="np">Records passcode</label>${pwInput("np","np","new-password",`required minlength="8" oninput="A.pwCheck('np','np2','npfb','Passcode')"`)}<label class="l" for="np2">Type it again</label><input class="i" id="np2" name="np2" type="password" autocomplete="new-password" required oninput="A.pwCheck('np','np2','npfb','Passcode')">${feedbackBox("npfb")}<p class="small mute" style="margin:8px 0 0">Tip: four unrelated words you can picture together are easy to remember and hard to guess.</p>
     ${lg?`<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin:14px 0 0"><input type="checkbox" name="bring" checked style="margin-top:3px"> Bring in the records already saved in this browser from the earlier device-only version</label>${lg.enc?'<label class="l" for="op">Passcode used for those earlier records (if different)</label><input class="i" id="op" name="op" type="password" autocomplete="off">':""}`:""}
-    <label class="small" style="display:flex;gap:8px;align-items:flex-start;margin:14px 0 0"><input type="checkbox" name="ack" style="margin-top:3px"> I understand that if I forget this passcode, my records cannot be recovered by anyone.</label>
+    <label class="small" style="display:flex;gap:8px;align-items:flex-start;margin:14px 0 0"><input type="checkbox" name="ack" style="margin-top:3px"> I have written this passcode down somewhere safe, and I understand that if I forget it, my records cannot be recovered by anyone.</label>
     <button class="b" type="submit" style="width:100%;margin-top:14px">Create my encrypted record</button></form><div class="alt"><span class="small mute">${esc(USER.email)}</span><a href="#" onclick="A.signOut();return false">Sign out</a></div>`)}
-  if(!VAULT)return authShell(`<h2>Unlock your records</h2><p class="small mute">${PENDING&&PENDING.offline?"You're offline: opening the encrypted copy saved on this device.":"Enter your records passcode."}</p><form onsubmit="A.unlock(event)"><input class="i" id="pw" type="password" autocomplete="current-password" aria-label="Records passcode"><p id="lockerr" style="color:var(--bad);min-height:20px;margin:6px 0 0"></p><button class="b" id="unb" style="width:100%">Unlock</button></form><div class="alt"><span class="small mute">${esc(USER.email)}</span><a href="#" onclick="A.signOut();return false">Sign out</a></div><p class="small mute" style="margin:14px 0 0">Forgotten your records passcode? Nobody can recover it. You can <a href="#" onclick="A.resetRecords();return false">start again with an empty record</a>.</p>`);
+  if(!VAULT){const rm=PENDING&&PENDING.remote;
+    return authShell(`<h2>Unlock your records</h2>${S.lockNote?`<p class="small" style="margin:-2px 0 8px">${esc(S.lockNote)}</p>`:""}${rm&&rm.updated_at?`<p class="ctx">Last saved ${ago(rm.updated_at)}${rm.updated_by_device?" from your "+esc(rm.updated_by_device):""}</p>`:""}<p class="small mute">${PENDING&&PENDING.offline?"You're offline: opening the encrypted copy saved on this device.":"Enter your records passcode."}</p><form onsubmit="A.unlock(event)">${pwInput("pw","","current-password",`aria-label="Records passcode" onkeyup="A.caps(event)" onkeydown="A.caps(event)"`)}<p class="small" id="capsw" style="color:var(--warn);min-height:0;margin:4px 0 0"></p><p id="lockerr" style="color:var(--bad);min-height:20px;margin:6px 0 0"></p><button class="b" id="unb" style="width:100%">Unlock</button></form><div class="alt"><span class="small mute">${esc(USER.email)}</span><a href="#" onclick="A.signOut();return false">Sign out</a></div><p class="small mute" style="margin:14px 0 0">Forgotten your records passcode? Nobody can recover it. You can <a href="#" onclick="A.resetRecords();return false">start again with an empty record</a>.</p>`)}
   return null}
 function historyList(){const h=S.history;if(!h)return"";if(h==="loading")return'<p class="small mute">Loading…</p>';if(h.err)return`<p class="small" style="color:var(--bad)">${esc(h.err)}</p>`;if(!h.length)return'<p class="small mute">No earlier versions yet.</p>';
   return `<div class="tw"><table><tr><th>Saved</th><th>Version</th><th></th></tr>${h.map(x=>`<tr><td>${new Date(x.saved_at).toLocaleString()}</td><td>${x.version}</td><td><button class="b sm sec" onclick="A.restoreVersion(${Number(x.id)})">Restore</button></td></tr>`).join("")}</table></div>`}
