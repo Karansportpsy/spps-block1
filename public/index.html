@@ -223,7 +223,7 @@ textarea.i{min-height:96px;resize:vertical}
 .f2{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
 fieldset{border:1px solid var(--line);border-radius:16px;padding:6px 14px 14px;margin:0 0 14px}
 legend{font-size:12.5px;font-weight:600;padding:0 6px;color:var(--mute)}
-.tag{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:500;background:var(--infobg);color:var(--info);margin:2px 4px 2px 0}
+.tag{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:500;background:var(--infobg);color:var(--info);margin:2px 4px 2px 0}
 .tag.ok{background:var(--okbg);color:var(--ok)}.tag.warn{background:var(--warnbg);color:var(--warn)}.tag.bad{background:var(--badbg);color:var(--bad)}
 .empty{padding:22px;text-align:center;color:var(--mute);border:1px dashed var(--line);border-radius:16px}
 .banner{background:var(--warnbg);color:var(--warn);padding:12px 14px;border-radius:14px;margin-bottom:12px;font-size:13.5px}
@@ -288,9 +288,12 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 .flagcard.bad{background:linear-gradient(120deg,#0B2555,#9b2240)}.flagcard.warn{background:linear-gradient(120deg,#0B2555,#8a6410)}
 .item{padding:12px 0;border-bottom:1px solid var(--line)}.item:last-child{border:0}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
+.recent{margin-top:10px}.recent .lb{display:block;font-size:12.5px;color:var(--mute);margin:0 0 6px}
+.recent .rc{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;line-height:34px;padding:0 12px}
+.fhint{font-size:12.5px;color:var(--mute);margin:2px 0 8px}
 .chips label{position:relative}
 .chips input{position:absolute;opacity:0;pointer-events:none}
-.chips span{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--card2);cursor:pointer;font-size:13px}
+.chips label>span{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--card2);cursor:pointer;font-size:13px}
 .chips input:checked+span{background:var(--acc);color:var(--acc-ink);border-color:var(--acc);font-weight:600}
 .chips input:focus-visible+span{outline:3px solid var(--acc);outline-offset:2px}
 .jg{font-size:12.5px;margin-top:6px}
@@ -350,7 +353,7 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 /* ================= Storage (same key as v1: existing records load unchanged) ================= */
 const KEY="spps_block1_v1";
 const LOGO="logo.webp";
-const APP_VERSION="1.4.0"; const LEGAL_VERSION="2026-11-29.2";
+const APP_VERSION="1.4.1"; const LEGAL_VERSION="2026-11-29.2";
 const blank=()=>({athletes:[],sessions:[],assessments:[],shares:[],log:[],drafts:{},comps:[],tools:[],results:[],settings:{practitioner:"",staleDays:21,moodLow:2,changePct:10,passHash:"",passSalt:"",autoLock:15,theme:"dark",lastAthlete:"",lastBackup:""}});
 /* Earlier builds stored item-level questionnaire answers; keep the scores as results and drop the item answers */
 const migrateForms=d=>{if(d&&Array.isArray(d.forms)&&d.forms.length){d.results=d.results||[];d.forms.forEach(fm=>{const rows=(d.assessments||[]).filter(x=>x.formId===fm.id);if(!rows.length)return;
@@ -846,9 +849,8 @@ function tSessions(a){
   <form onsubmit="A.addSession(event)" oninput="A.draft(this)" onchange="A.draft(this)">
   <fieldset><legend>1 · Session</legend><div class="f2"><div><label class="l" for="sdate">Date</label><input class="i" id="sdate" type="date" name="date" value="${esc(d.date||today())}"></div></div>
    <label class="l">Mood rating today</label><div class="chips" role="radiogroup" aria-label="Mood rating">${moods.map(([v,l])=>`<label><input type="radio" name="mood" value="${v}" ${String(d.mood||"")===v?"checked":""}><span>${l}</span></label>`).join("")}</div></fieldset>
-  <fieldset><legend>2 · Note (private; never goes into the coach summary)</legend><textarea class="i" name="note" aria-label="Session note">${esc(d.note||"")}</textarea></fieldset>
-  <fieldset><legend>3 · Next step (optional)</legend><div class="f2"><div><label class="l" for="ns">What was agreed?</label><input class="i" id="ns" name="nextStep" value="${esc(d.nextStep||"")}" placeholder="e.g. Rehearse pre-event plan"></div><div><label class="l" for="cue">When / where will they do it?</label><input class="i" id="cue" name="cue" value="${esc(d.cue||"")}" placeholder="e.g. in the call room before each heat"></div></div>
-   ${recent.length?`<div class="chips" style="margin-top:8px"><span class="small mute" style="align-self:center">Recent:</span>${recent.map(r=>`<button type="button" class="b sm sec" onclick="A.pickStep(this.dataset.t)" data-t="${esc(r)}">${esc(r)}</button>`).join("")}</div>`:""}
+  <fieldset><legend>2 · Private note</legend><p class="fhint">Only you see this. It is never included in a coach summary.</p><textarea class="i" name="note" aria-label="Session note">${esc(d.note||"")}</textarea></fieldset>
+  <fieldset><legend>3 · Next step (optional)</legend><div class="f2"><div><label class="l" for="ns">What was agreed?</label><input class="i" id="ns" name="nextStep" value="${esc(d.nextStep||"")}" placeholder="e.g. Rehearse pre-event plan">${recent.length?`<div class="recent"><span class="lb">Reuse a recent next step</span><div class="chips">${recent.map(r=>`<button type="button" class="b sm sec rc" onclick="A.pickStep(this.dataset.t)" data-t="${esc(r)}" title="${esc(r)}">${esc(r)}</button>`).join("")}</div></div>`:""}</div><div><label class="l" for="cue">When / where will they do it?</label><input class="i" id="cue" name="cue" value="${esc(d.cue||"")}" placeholder="e.g. in the call room before each heat"></div></div>
    <label class="l" for="due">Due date (needed if there is a next step)</label><div class="row"><input class="i" id="due" type="date" name="due" value="${esc(d.due||"")}" style="max-width:210px"><button type="button" class="b sm sec" onclick="A.due(3)">+3 days</button><button type="button" class="b sm sec" onclick="A.due(7)">+1 week</button><button type="button" class="b sm sec" onclick="A.due(14)">+2 weeks</button></div></fieldset>
   <button class="b">Save session</button></form></div>
   <div class="card" style="margin-top:16px"><h2>History (${list.length})</h2>${list.length?list.map(s=>`<div class="item"><div class="row"><b>${fmt(s.date)}</b>${s.mood?`<span class="tag">mood ${s.mood}/5</span>`:""}<span style="flex:1"></span><button class="b sm sec" onclick="A.delSession('${s.id}')">Delete</button></div><p style="margin:6px 0">${esc(s.note)||'<span class="mute">No note.</span>'}</p>${s.nextStep?`<span class="tag ${s.done?"ok":s.due<today()?"bad":""}">${s.done?"Done":"Next step"}: ${esc(s.nextStep)} · ${fmt(s.due)}</span>${s.cue?`<span class="small mute"> when ${esc(s.cue)}</span>`:""}${s.done?"":` <button class="b sm sec" onclick="A.doneStep('${s.id}')">Mark done</button>`}`:""}</div>`).join(""):'<div class="empty">No sessions yet.</div>'}</div>`;
