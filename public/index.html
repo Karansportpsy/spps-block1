@@ -655,7 +655,7 @@ function vHome(){
   const comp=db.athletes.map(complete);const stepNames=comp[0].st.map(x=>x[0]).slice(1);
   const radar=db.comps.filter(c=>c.date>=t&&days(t,c.date)<=21&&ath(c.athleteId)).sort((x,y)=>x.date.localeCompare(y.date));const comp7=radar.filter(c=>days(t,c.date)<=7).length;
   const lb=db.settings.lastBackup,lbAge=lb?days(lb,t):null;
-  return `<h1>${greet}${db.settings.practitioner?", "+esc(db.settings.practitioner.split(" ")[0]):""}</h1><p class="sub">${fmtS(t)} · ${db.athletes.length} athlete record${db.athletes.length===1?"":"s"} · stored privately on this device</p>
+  return `<h1>${greet}${db.settings.practitioner?", "+esc(db.settings.practitioner.split(" ")[0]):""}</h1><p class="sub">${fmtS(t)} · ${db.athletes.length} athlete record${db.athletes.length===1?"":"s"} · end-to-end encrypted</p>
   <div class="dash"><div class="stack">
   ${isMon?`<div class="card" style="border-color:var(--acc)"><div class="hd"><h2>New week: quick review</h2></div><p class="mute">${notSeen14} athlete${notSeen14===1?"":"s"} not seen in 14 days or more · ${due.length} next step${due.length===1?"":"s"} due within a week · ${comp7} competition${comp7===1?"":"s"} in the next 7 days · ${urgent} urgent flag${urgent===1?"":"s"}.</p></div>`:""}
   <div class="stats">${st("s1","Active athletes",db.athletes.length,"View all athletes","A.go('athletes')",ill.a)}${st("s2","Need attention",need.length,urgent?urgent+" urgent":"See list below","document.getElementById('needs').scrollIntoView({behavior:'smooth'})",ill.b)}${st("s3","Due within 7 days",due.length,"See what is due","document.getElementById('dues').scrollIntoView({behavior:'smooth'})",ill.c)}${st("s4","Sessions this month",monthS,thisWeek.length+" this week","void 0",ill.d)}</div>

@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SPPS – Sport Psychology Practitioner Suite</title>
+<meta name="description" content="Every athlete, one private place. SPPS keeps athlete records, session notes, results and competition plans organised and end-to-end encrypted. Free trial for sport psychology practitioners in India.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+@font-face{font-family:Poppins;font-weight:400;font-display:swap;src:url(/fonts/poppins-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:Poppins;font-weight:500;font-display:swap;src:url(/fonts/poppins-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:Poppins;font-weight:600;font-display:swap;src:url(/fonts/poppins-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:Poppins;font-weight:700;font-display:swap;src:url(/fonts/poppins-latin-700-normal.woff2) format("woff2")}
+:root{--gold:#D3A32D;--ocean:#1673A3;--navy:#0B2555;--teal:#29ABA7;--green:#177D69;--pink:#EB829C;--ink:#0B2555;--mute:#4b5d78;--bg:#f4f7fb;--line:#dbe4ef}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;font:16px/1.65 Poppins,system-ui,sans-serif;color:var(--ink);background:var(--bg);-webkit-text-size-adjust:100%}
+a{color:inherit}
+img{max-width:100%;height:auto}
+.wrap{max-width:1180px;margin:0 auto;padding:0 22px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 24px;border-radius:99px;font:600 16px Poppins,sans-serif;text-decoration:none;border:0;cursor:pointer}
+.btn.gold{background:var(--gold);color:var(--navy);box-shadow:0 8px 24px rgba(211,163,45,.35)}
+.btn.ghost{color:#fff;border:1.5px solid rgba(255,255,255,.45)}
+.btn.navy{background:var(--navy);color:#fff}
+/* nav */
+.nav{position:absolute;inset:0 0 auto;z-index:5}
+.nav .wrap{display:flex;align-items:center;gap:22px;height:84px}
+.nav img{height:46px}
+.nav .links{display:flex;gap:22px;margin-left:auto;font-size:14.5px}
+.nav .links a{color:#dfe9f7;text-decoration:none}
+.nav .cta{display:flex;gap:10px}
+.nav .btn{min-height:42px;padding:0 18px;font-size:14.5px}
+/* hero */
+.hero{position:relative;overflow:hidden;color:#fff;background:radial-gradient(900px 500px at 85% 10%,rgba(41,171,167,.55),transparent 60%),linear-gradient(125deg,#071a40 0%,#0B2555 38%,#1673A3 100%);padding:130px 0 90px}
+.hero:after{content:"";position:absolute;left:-10%;right:-10%;bottom:-1px;height:90px;background:var(--bg);clip-path:ellipse(60% 100% at 50% 100%)}
+.hero .wrap{display:grid;grid-template-columns:1.02fr 1.2fr;gap:44px;align-items:center;position:relative;z-index:1}
+.badge{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;padding:6px 14px;border-radius:99px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25)}
+.badge i{width:8px;height:8px;border-radius:50%;background:var(--gold)}
+h1{font-size:56px;line-height:1.06;margin:18px 0 16px;letter-spacing:-.02em}
+h1 em{font-style:normal;color:var(--gold)}
+.lede{font-size:19px;color:#d6e3f5;margin:0 0 28px;max-width:520px}
+.hero .row{display:flex;gap:12px;flex-wrap:wrap}
+.micro{font-size:13.5px;color:#b9cbe4;margin-top:16px}
+.micro b{color:#fff;font-weight:600}
+.shots{position:relative;height:440px}
+.laptop{position:absolute;right:0;top:10px;width:100%;max-width:640px;border-radius:14px;padding:10px;background:#0a1b3d;box-shadow:0 30px 80px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.12)}
+.laptop img{display:block;width:100%;border-radius:8px}
+.phone{position:absolute;left:-10px;bottom:-20px;width:170px;border-radius:28px;padding:8px;background:#06142f;box-shadow:0 24px 60px rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.15)}
+.phone img{display:block;width:100%;border-radius:21px}
+.ring{position:absolute;right:-6px;bottom:-14px;width:118px;height:118px;border-radius:50%;background:conic-gradient(var(--gold) 0 78%,rgba(255,255,255,.15) 0);display:grid;place-items:center;box-shadow:0 14px 40px rgba(0,0,0,.35)}
+.ring span{width:92px;height:92px;border-radius:50%;background:#0B2555;display:grid;place-items:center;text-align:center;font-size:11.5px;line-height:1.25;color:#cfe0f5}
+.ring b{display:block;font-size:22px;color:#fff}
+/* facts */
+.facts{margin-top:-30px;position:relative;z-index:2}
+.facts .wrap{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.fact{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px 18px;display:flex;gap:12px;align-items:center;font-size:14.5px;font-weight:600;box-shadow:0 10px 30px rgba(11,37,85,.06)}
+.fact svg{flex:none;width:34px;height:34px;padding:7px;border-radius:10px}
+section{padding:88px 0}
+.eyebrow{font-size:13px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--ocean)}
+h2{font-size:38px;line-height:1.15;margin:8px 0 14px;letter-spacing:-.01em}
+.sub{color:var(--mute);font-size:17.5px;max-width:640px;margin:0}
+/* questions */
+.q{display:grid;grid-template-columns:1fr 1.05fr;gap:48px;align-items:start;margin-top:36px}
+.qlist{display:grid;gap:12px}
+.qi{display:grid;grid-template-columns:46px 1fr;gap:14px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px 18px}
+.qi .n{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;font-weight:700;color:#fff}
+.qi h3{margin:0 0 2px;font-size:16.5px;line-height:1.35}
+.qi p{margin:0;color:var(--mute);font-size:14.5px}
+.qshot{position:sticky;top:30px;border-radius:18px;padding:10px;background:var(--navy);box-shadow:0 30px 70px rgba(11,37,85,.25)}
+.qshot img{display:block;width:100%;border-radius:10px}
+.qshot figcaption{color:#b9cbe4;font-size:12.5px;padding:8px 4px 2px}
+/* privacy */
+.priv{background:linear-gradient(160deg,#071a40,#0B2555 55%,#0f3b6b);color:#fff}
+.priv .sub{color:#c6d6ec}
+.steps{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:14px;align-items:stretch;margin-top:40px}
+.st{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:22px}
+.st .ic{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;margin-bottom:12px}
+.st h3{margin:0 0 6px;font-size:18px}
+.st p{margin:0;color:#c6d6ec;font-size:14.5px}
+.arrow{display:grid;place-items:center;color:var(--gold)}
+.code{font:12px/1.4 ui-monospace,Menlo,monospace;color:#8fb4dc;background:rgba(0,0,0,.25);border-radius:8px;padding:8px 10px;margin-top:12px;word-break:break-all}
+.note{margin-top:26px;border-left:4px solid var(--gold);padding:10px 16px;color:#e6eefa;background:rgba(211,163,45,.1);border-radius:0 12px 12px 0;font-size:15px}
+/* who */
+.who{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:34px}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:24px;position:relative;overflow:hidden}
+.card:before{content:"";position:absolute;inset:0 0 auto;height:5px}
+.card.a:before{background:var(--teal)}.card.b:before{background:var(--gold)}.card.c:before{background:var(--pink)}
+.card h3{margin:4px 0 8px;font-size:18.5px}
+.card ul{margin:0;padding-left:18px;color:var(--mute);font-size:14.5px}
+.card li{margin:5px 0}
+/* founder */
+.founder{display:grid;grid-template-columns:auto 1fr;gap:26px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:22px;padding:30px}
+.founder .av{width:88px;height:88px;border-radius:50%;background:linear-gradient(135deg,var(--gold),var(--pink));display:grid;place-items:center;font-weight:700;font-size:28px;color:var(--navy)}
+.founder blockquote{margin:0;font-size:20px;line-height:1.5;font-weight:500}
+.founder .by{color:var(--mute);font-size:14.5px;margin-top:8px}
+.todo{display:inline-block;border:1.5px dashed var(--gold);color:#8a6a12;background:#fff8e6;border-radius:8px;padding:1px 8px;font-size:13px;font-weight:600}
+/* faq */
+.faq{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:30px}
+details{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+summary{font-weight:600;cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:12px}
+summary::-webkit-details-marker{display:none}
+summary:after{content:"+";color:var(--ocean);font-size:22px;line-height:1}
+details[open] summary:after{content:"–"}
+details p{color:var(--mute);margin:10px 0 0;font-size:15px}
+/* final */
+.final{padding:0 0 70px}
+.band{border-radius:26px;padding:46px;color:#fff;background:radial-gradient(500px 260px at 90% 0,rgba(211,163,45,.35),transparent 60%),linear-gradient(120deg,#0B2555,#1673A3 65%,#29ABA7);display:flex;gap:24px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.band h2{margin:0 0 6px;font-size:32px}
+.band p{margin:0;color:#d6e3f5}
+footer{border-top:1px solid var(--line);padding:28px 0 40px;color:var(--mute);font-size:14px}
+footer .wrap{display:flex;gap:18px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+footer nav{display:flex;gap:16px;flex-wrap:wrap}
+@media(max-width:980px){
+ .nav .links{display:none}
+ .hero{padding:110px 0 70px}.hero .wrap{grid-template-columns:1fr}
+ h1{font-size:40px}.lede{font-size:17px}
+ .shots{height:auto;min-height:270px;margin-top:6px}
+ .laptop{position:relative;width:88%;margin-left:auto;top:0}
+ .phone{width:118px;left:0;bottom:-30px;border-radius:22px;padding:6px}.phone img{border-radius:16px}
+ .ring{width:92px;height:92px;right:-4px;bottom:-40px}.ring span{width:72px;height:72px;font-size:9.5px}.ring b{font-size:17px}
+ .facts .wrap{grid-template-columns:1fr 1fr}
+ section{padding:64px 0}h2{font-size:29px}
+ .q{grid-template-columns:1fr}.qshot{position:relative;top:0;order:-1}
+ .steps{grid-template-columns:1fr}.arrow{transform:rotate(90deg);height:26px}
+ .who,.faq{grid-template-columns:1fr}
+ .founder{grid-template-columns:1fr;text-align:left}
+ .band{padding:30px}
+}
+@media(max-width:520px){.nav .cta .gold{display:none}.nav img{height:38px}.fact{font-size:13px;padding:12px}.fact svg{width:30px;height:30px;padding:6px}}
+@media(prefers-reduced-motion:no-preference){.laptop{animation:rise .9s ease-out both}.phone{animation:rise .9s .15s ease-out both}.ring{animation:rise .9s .3s ease-out both}@keyframes rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}}
+</style>
+</head>
+<body>
+<header class="nav"><div class="wrap">
+  <a href="/" aria-label="SPPS home"><img src="/logo.webp" alt="SPPS – Sport Psychology Practitioner Suite"></a>
+  <nav class="links" aria-label="Sections"><a href="#questions">What it does</a><a href="#privacy">Privacy</a><a href="#who">Who it's for</a><a href="#faq">FAQ</a></nav>
+  <div class="cta"><a class="btn ghost" href="/#signin">Sign in</a><a class="btn gold" href="/#signup">Start free trial</a></div>
+</div></header>
+
+<main>
+<div class="hero"><div class="wrap">
+  <div>
+    <span class="badge"><i></i>Trial version · Free · India</span>
+    <h1>Every athlete.<br><em>One private place.</em></h1>
+    <p class="lede">Session notes, results, competition plans and progress for every athlete you work with, organised in one place and encrypted so that no one else can read them. Not even us.</p>
+    <div class="row"><a class="btn gold" href="/#signup">Start your free trial</a><a class="btn ghost" href="#questions">See what it does</a></div>
+    <p class="micro"><b>Free during the trial</b> · No card needed · Web and Android</p>
+  </div>
+  <div class="shots" aria-hidden="true">
+    <div class="laptop"><img src="/img/landing/dash-desktop.webp" alt="" width="1600" height="1000"></div>
+    <div class="phone"><img src="/img/landing/dash-phone.webp" alt="" width="600" height="1298"></div>
+    <div class="ring"><span><b>3 of 4</b>athletes on track</span></div>
+  </div>
+</div></div>
+
+<div class="facts"><div class="wrap">
+  <div class="fact"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="background:var(--teal)"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>End-to-end encrypted</div>
+  <div class="fact"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="background:var(--ocean)"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>Works offline</div>
+  <div class="fact"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="background:var(--pink)"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>Web and Android</div>
+  <div class="fact"><svg viewBox="0 0 24 24" fill="none" stroke="#0B2555" stroke-width="2" style="background:var(--gold)"><path d="M12 22s7-6 7-12a7 7 0 0 0-14 0c0 6 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>Stored in India</div>
+</div></div>
+
+<section id="questions"><div class="wrap">
+  <div class="eyebrow">What it does</div>
+  <h2>Answers to the five questions<br>you ask every week</h2>
+  <p class="sub">SPPS is built around how practitioners actually work: athlete by athlete, session by session.</p>
+  <div class="q">
+    <div class="qlist">
+      <div class="qi"><div class="n" style="background:var(--teal)">1</div><div><h3>How is this athlete doing now, compared with when we started?</h3><p>Progress charts and assessment results side by side, from the first session to today.</p></div></div>
+      <div class="qi"><div class="n" style="background:var(--ocean)">2</div><div><h3>What did we do last session, and what's due next?</h3><p>A timeline of session notes, with the next steps you agreed and when they're due.</p></div></div>
+      <div class="qi"><div class="n" style="background:var(--pink)">3</div><div><h3>Who needs my attention this week?</h3><p>Flags from the rules you set, with upcoming competitions and missing plans on your dashboard.</p></div></div>
+      <div class="qi"><div class="n" style="background:var(--gold)">4</div><div><h3>What can I tell the coach without breaking confidentiality?</h3><p>Coach summaries contain only what you choose, and only within the consent you've recorded.</p></div></div>
+      <div class="qi"><div class="n" style="background:var(--green)">5</div><div><h3>Is everything about this athlete safe, and in one place?</h3><p>One encrypted record per athlete, synced across your devices, with earlier versions kept.</p></div></div>
+    </div>
+    <figure class="qshot" style="margin:0"><img src="/img/landing/athlete-desktop.webp" alt="An athlete's overview in SPPS, with invented example data" width="1600" height="1000" loading="lazy"><figcaption>An athlete's overview. All names and data shown are invented.</figcaption></figure>
+  </div>
+</div></section>
+
+<section class="priv" id="privacy"><div class="wrap">
+  <div class="eyebrow" style="color:var(--gold)">Privacy by design</div>
+  <h2>Even we can't read your notes</h2>
+  <p class="sub">Your records are locked with a passcode that only you know, before they ever leave your device.</p>
+  <div class="steps">
+    <div class="st"><div class="ic" style="background:var(--teal)"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div><h3>1. Locked on your device</h3><p>Your records passcode turns every note into code, right in your browser or phone.</p></div>
+    <div class="arrow"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></div>
+    <div class="st"><div class="ic" style="background:var(--ocean)"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M4 12h16M4 12l4-4M4 12l4 4"/><path d="M20 12l-4-4m4 4-4 4"/></svg></div><h3>2. Sent only as code</h3><p>What travels to your account is unreadable. Your passcode is never sent.</p><div class="code">{"ct":"q9Xr…f2Lw","iv":"7Hc…","alg":"AES-256-GCM"}</div></div>
+    <div class="arrow"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></div>
+    <div class="st"><div class="ic" style="background:var(--gold)"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0B2555" stroke-width="2"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg></div><h3>3. Stored in India</h3><p>Your account keeps the encrypted copy in Mumbai, with 20 earlier versions in case you need to undo.</p></div>
+  </div>
+  <p class="note">This is also why a forgotten records passcode <b>cannot be recovered by anyone</b>. Keep it safe.</p>
+</div></section>
+
+<section id="who"><div class="wrap">
+  <div class="eyebrow">Who it's for</div>
+  <h2>Made for sport psychology practitioners</h2>
+  <div class="who">
+    <div class="card a"><h3>Senior practitioners</h3><ul><li>See your whole caseload at a glance</li><li>Spot who needs attention before competitions</li><li>Share with coaches safely, within consent</li></ul></div>
+    <div class="card b"><h3>Early-career practitioners and trainees</h3><ul><li>A clear structure for every session note</li><li>Next steps that don't get forgotten</li><li>Records ready for supervision</li></ul></div>
+    <div class="card c"><h3>Mental performance consultants</h3><ul><li>Pre-competition plans for every event</li><li>Your own assessment sheets and scores</li><li>Progress you can show, clearly</li></ul></div>
+  </div>
+</div></section>
+
+<section style="padding-top:0"><div class="wrap">
+  <div class="founder"><div class="av" aria-hidden="true">SP</div><div>
+    <blockquote>"Built by a practising sport psychologist, for the way we actually work with athletes."</blockquote>
+    <div class="by">Shaped by <span class="todo">survey figures to add</span> practitioners' responses across two survey rounds. <span class="todo">founder line to confirm</span></div>
+  </div></div>
+</div></section>
+
+<section id="faq" style="padding-top:20px"><div class="wrap">
+  <div class="eyebrow">Questions</div>
+  <h2>Before you start</h2>
+  <div class="faq">
+    <details open><summary>Can anyone at SPPS read my notes?</summary><p>No. Records are encrypted on your device with your records passcode before they are saved. We store only the encrypted copy and never receive your passcode.</p></details>
+    <details><summary>What if I forget my records passcode?</summary><p>It cannot be recovered by anyone. Your sign-in password can be reset by email, but your records passcode cannot. Keep it safe and download a backup from time to time.</p></details>
+    <details><summary>Is it free?</summary><p>Yes, during the trial. We will tell you well in advance before any charges are introduced.</p></details>
+    <details><summary>Why aren't standard questionnaires built in?</summary><p>Standardised questionnaires are licensed. You build your own results sheets and record the tool's name and your scores (raw, percentile, z, T or sten).</p></details>
+    <details><summary>Does it work offline and on my phone?</summary><p>Yes. SPPS runs in your browser and as an Android app. Changes made offline stay encrypted on your device and sync when you reconnect.</p></details>
+    <details><summary>Is SPPS a clinical tool?</summary><p>No. It is a record-keeping tool. It does not diagnose or give clinical advice and it is not an emergency service. See the <a href="/legal/clinical-disclaimer.html">Clinical Disclaimer</a>.</p></details>
+  </div>
+</div></section>
+
+<div class="final"><div class="wrap"><div class="band">
+  <div><h2>Bring every athlete into one private place</h2><p>Free during the trial. Set up in under five minutes.</p></div>
+  <a class="btn gold" href="/#signup">Start your free trial</a>
+</div></div></div>
+</main>
+
+<footer><div class="wrap">
+  <span>© 2026 WinMindPerform · SPPS trial version · Offered in India</span>
+  <nav aria-label="Legal"><a href="/legal/terms.html">Terms of Use</a><a href="/legal/privacy.html">Privacy Policy</a><a href="/legal/clinical-disclaimer.html">Clinical Disclaimer</a></nav>
+</div></footer>
+</body>
+</html>
