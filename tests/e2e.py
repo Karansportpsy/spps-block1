@@ -26,6 +26,8 @@ async def mock(pg, op, body=None, uid=""):
     return await pg.evaluate("([op,b,u])=>fetch('/__mock/'+op,{method:'POST',headers:{'Content-Type':'application/json','X-User':u},body:JSON.stringify(b||{})}).then(r=>r.json())", [op, body or {}, uid])
 
 async def sign_in(pg):
+    if not await pg.locator("#ie").count():
+        await pg.click(".lp .nav >> text=Sign in"); await pg.wait_for_timeout(200)
     await pg.fill("#ie", EMAIL); await pg.fill("#ip", PW); await pg.click("button:has-text('Sign in')"); await pg.wait_for_timeout(600)
 
 async def unlock(pg, code=PASS):
@@ -84,9 +86,19 @@ async def main():
             # ---------- sign up and email confirmation
             await pg.goto(U); await pg.wait_for_timeout(800)
             body = await pg.inner_text("body")
-            ok("Sign in" in body and "Create an account" in body, "Signed-out start shows the sign-in screen")
+            ok("Every athlete." in body and "Start your free trial" in body and "Trial version" in body, "First visit shows the landing page")
             ok(not re.search(r"demo|fictional", body, re.I), "No demo wording on screen")
-            await pg.click("text=Create an account"); await pg.fill("#se", EMAIL); await pg.fill("#sp1", PW); await pg.fill("#sp2", PW + "x")
+            ok(not re.search(r"social proof|scarcity|anchoring|reciprocity|loss aversion|nudge|commitment and consistency|halo effect|zeigarnik|fogg|hick", html, re.I), "No psychology principle names in the app")
+            for doc in ["terms", "privacy", "clinical-disclaimer"]:
+                ok(await pg.locator(f".lp footer a[href='/legal/{doc}.html']").count() == 1, f"Landing footer links to {doc}")
+            bw = await pg.evaluate("document.querySelector('.hero .btn.go1').getBoundingClientRect().width")
+            ok(bw > 180, f"Main button is full size ({bw:.0f}px)")
+            await pg.click(".lp .nav >> text=Sign in"); await pg.wait_for_timeout(200)
+            ok(await pg.locator("#ie").count() == 1, "Landing 'Sign in' opens the sign-in form")
+            await pg.click("text=What is SPPS?"); await pg.wait_for_timeout(200)
+            await pg.click(".hero >> text=Start your free trial"); await pg.wait_for_timeout(200)
+            ok("Create your account" in await pg.inner_text("body"), "'Start your free trial' opens sign-up")
+            await pg.fill("#se", EMAIL); await pg.fill("#sp1", PW); await pg.fill("#sp2", PW + "x")
             await pg.click("button:has-text('Create account')"); await pg.wait_for_timeout(200)
             ok("do not match" in await pg.inner_text("body"), "Sign-up catches mismatched passwords")
             for doc in ["terms", "privacy", "clinical-disclaimer"]:
@@ -128,7 +140,10 @@ async def main():
             ph = await b.new_context(viewport={"width": 390, "height": 844}, user_agent="Mozilla/5.0 (Linux; Android 14) Chrome/131 Mobile")
             pp = await ph.new_page(); errs2, foreign2 = [], []; watch(pp, errs2, foreign2)
             await pp.goto(U); await pp.wait_for_timeout(700)
-            ok(await pp.evaluate("document.documentElement.scrollWidth") <= 390, "Sign-in screen fits a phone")
+            ok(await pp.evaluate("document.documentElement.scrollWidth") <= 390, "Landing page fits a phone")
+            out = ROOT / "tests" / "out"; out.mkdir(exist_ok=True)
+            await pp.screenshot(path=str(out / "phone-landing.png"), full_page=True)
+            await pg.screenshot(path=str(out / "desktop-signup.png"))
             await sign_in(pp)
             ok("Unlock your records" in await pp.inner_text("body"), "Phone asks for the records passcode")
             await unlock(pp, "not the passcode")
@@ -214,10 +229,22 @@ async def main():
             left = await pp.evaluate("Object.keys(localStorage).filter(k=>k.startsWith('spps_vault_')||k==='spps_auth')")
             ok("Sign in" in await pp.inner_text("body") and not left, "Sign out removes the session and the device copy")
 
+            # ---------- returning visitors and the installed app skip the landing page
+            ok("Every athlete." not in await pg.inner_text("body"), "Returning user does not see the landing page")
+            ic = await b.new_context(viewport={"width": 390, "height": 844}); ip = await ic.new_page()
+            await ip.add_init_script("const _m=window.matchMedia.bind(window);window.matchMedia=q=>q.includes('display-mode: standalone')?{matches:true,media:q,addEventListener(){},removeEventListener(){},addListener(){},removeListener(){}}:_m(q)")
+            await ip.goto(U); await ip.wait_for_timeout(700)
+            ok(await ip.locator("#ie").count() == 1 and "Every athlete." not in await ip.inner_text("body"), "Installed app opens straight to sign-in")
+            await ip.goto(U + "#signin"); await ic.close()
+            hc = await b.new_context(); hp = await hc.new_page(); await hp.goto(U + "#signin"); await hp.wait_for_timeout(700)
+            ok(await hp.locator("#ie").count() == 1, "A #signin link opens sign-in directly")
+            await hc.close()
+
             # ---------- an account that existed before the documents must agree before continuing
             await mock(pg, "signup", {"email": "early@example.test", "password": PW}); await mock(pg, "confirm", {"email": "early@example.test"})
             ec = await b.new_context(viewport={"width": 390, "height": 844}); ep = await ec.new_page(); errs3, foreign3 = [], []; watch(ep, errs3, foreign3)
             await ep.goto(U); await ep.wait_for_timeout(600)
+            await ep.click(".lp .nav >> text=Sign in"); await ep.wait_for_timeout(200)
             await ep.fill("#ie", "early@example.test"); await ep.fill("#ip", PW); await ep.click("button:has-text('Sign in')"); await ep.wait_for_timeout(700)
             ok("Before you continue" in await ep.inner_text("body"), "Existing account is asked to agree before continuing")
             await ep.click("button:has-text('Agree and continue')"); await ep.wait_for_timeout(300)
