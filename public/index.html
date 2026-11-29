@@ -233,7 +233,7 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 /* ================= Storage (same key as v1: existing records load unchanged) ================= */
 const KEY="spps_block1_v1";
 const LOGO="logo.webp";
-const APP_VERSION="1.2.0"; const LEGAL_VERSION="2026-11-29";
+const APP_VERSION="1.2.1"; const LEGAL_VERSION="2026-11-29.2";
 const blank=()=>({athletes:[],sessions:[],assessments:[],shares:[],log:[],drafts:{},comps:[],tools:[],results:[],settings:{practitioner:"",staleDays:21,moodLow:2,changePct:10,passHash:"",passSalt:"",autoLock:15,theme:"dark",lastAthlete:"",lastBackup:""}});
 /* Earlier builds stored item-level questionnaire answers; keep the scores as results and drop the item answers */
 const migrateForms=d=>{if(d&&Array.isArray(d.forms)&&d.forms.length){d.results=d.results||[];d.forms.forEach(fm=>{const rows=(d.assessments||[]).filter(x=>x.formId===fm.id);if(!rows.length)return;
@@ -874,7 +874,7 @@ function vSettings(){
   <div class="card" style="margin-top:16px"><h2>Data</h2><div class="row"><button class="b sec" onclick="A.exportAll()">Download backup</button><button class="b dng" onclick="A.deleteAccount()">Delete account and all records…</button></div></div>
   <div class="card" style="margin-top:16px"><h2>Install on this device</h2>${standalone()?'<p class="small"><span class="tag ok">Installed</span> SPPS opens from your home screen or app list and works offline.</p>':installEvt?'<p class="small mute">Install SPPS to open it like an app, use it offline, and help the browser keep your records safe.</p><button class="b" onclick="A.install()">Install SPPS</button>':`<p class="small mute">${/iphone|ipad|ipod/i.test(navigator.userAgent)?"In Safari, tap Share, then Add to Home Screen.":"Use your browser menu and choose Install app or Add to Home screen."} Installed, SPPS works offline and the browser is less likely to clear your records.</p>`}</div>
   <div class="card" style="margin-top:16px"><h2>Legal</h2><p class="small">${LEGAL_DOCS.map(([k,l])=>legalLink(k,l)).join(" · ")}</p><p class="small mute" style="margin:0">You agreed to version ${esc(USER&&USER.meta&&USER.meta.legal_version||"")}${USER&&USER.meta&&USER.meta.legal_accepted_at?" on "+new Date(USER.meta.legal_accepted_at).toLocaleDateString():""}. SPPS is a record-keeping tool; it does not diagnose or give clinical advice and is not an emergency service.</p></div>
-  <p class="small mute" style="margin-top:16px">SPPS Block 1 · version ${APP_VERSION} · end-to-end encrypted</p>`;
+  <p class="small mute" style="margin-top:16px">SPPS Block 1 · trial version ${APP_VERSION} · end-to-end encrypted</p>`;
 }
 /* Theme: a per-device preference kept outside the encrypted record, so the lock screen follows it too */
 const THEME_KEY="spps_theme";
@@ -892,7 +892,7 @@ const legalOk=()=>!!(USER&&USER.meta&&USER.meta.legal_version===LEGAL_VERSION);
 const LEGAL_DOCS=[["terms","Terms of Use"],["privacy","Privacy Policy"],["clinical-disclaimer","Clinical Disclaimer"]];
 const legalLink=(k,l)=>`<a href="/legal/${k}.html" target="_blank" rel="noopener">${l}</a>`;
 const legalLinks=()=>`<p class="small mute" style="text-align:center;margin:14px 0 0">${LEGAL_DOCS.map(([k,l])=>legalLink(k,l)).join(" · ")}</p>`;
-const agreeBox=()=>`<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin:14px 0 0"><input type="checkbox" name="agree" style="margin-top:3px"> <span>I am 18 or older and agree to the ${legalLink("terms","Terms of Use")}, and I have read the ${legalLink("privacy","Privacy Policy")} and the ${legalLink("clinical-disclaimer","Clinical Disclaimer")}.</span></label>`;
+const agreeBox=()=>`<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin:14px 0 0"><input type="checkbox" name="agree" style="margin-top:3px"> <span>I understand SPPS is a trial version, offered in India. I am 18 or older and agree to the ${legalLink("terms","Terms of Use")}, and I have read the ${legalLink("privacy","Privacy Policy")} and the ${legalLink("clinical-disclaimer","Clinical Disclaimer")}.</span></label>`;
 /* Server-side record of acceptance (append-only table); best effort, once per version per device */
 async function recordAcceptance(){if(!USER||!legalOk())return;const k="spps_legal_"+USER.id+"_"+LEGAL_VERSION;try{if(localStorage.getItem(k))return}catch(e){}
   try{const {error}=await SB.from("legal_acceptances").insert({doc_version:LEGAL_VERSION,accepted_at:USER.meta.legal_accepted_at||null,device:deviceLabel()});if(!error)localStorage.setItem(k,"1")}catch(e){}}
