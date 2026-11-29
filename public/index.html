@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SPPS – Sport Psychology Practitioner Suite</title>
 <meta name="theme-color" content="#0B2555">
-<script>try{var th=localStorage.getItem("spps_theme")||"dark";if(th==="system")th=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";document.documentElement.dataset.theme=th==="light"?"light":"dark";if(th==="light")document.querySelector('meta[name=theme-color]').content="#f2f5f9"}catch(e){}</script>
+<script>try{var th=localStorage.getItem("spps_theme")||"dark";if(th==="system")th=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";th=th==="light"||th==="pink"?th:"dark";document.documentElement.dataset.theme=th;if(th!=="dark")document.querySelector('meta[name=theme-color]').content=th==="pink"?"#fdf1f4":"#f2f5f9"}catch(e){}</script>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -37,6 +37,10 @@
 --r:20px;--shadow:0 1px 0 rgba(255,255,255,.04) inset}
 [data-theme=light]{--bg:#f2f5f9;--card:#ffffff;--card2:#eef3f8;--ink:#0B2555;--mute:#4f6382;--line:#dbe3ee;
 --ok:#177D69;--okbg:#e2f4ef;--warn:#8a6410;--warnbg:#fbf1d9;--bad:#b4233c;--badbg:#fde7ea;--info:#1673A3;--infobg:#e4f1f8;--shadow:0 1px 2px rgba(11,37,85,.07)}
+/* flamingo pink: a soft blush light theme using the brand pink, with deep plum text and a berry sidebar */
+[data-theme=pink]{--bg:#fdf1f4;--card:#ffffff;--card2:#fbe3ea;--ink:#4a1630;--mute:#865069;--line:#f2cbd7;--acc:#C23F6A;--acc-ink:#ffffff;
+--ok:#177D69;--okbg:#e2f4ef;--warn:#8a6410;--warnbg:#fbf1d9;--bad:#b4233c;--badbg:#fde7ea;--info:#1673A3;--infobg:#e4f1f8;--shadow:0 1px 2px rgba(122,39,69,.08)}
+[data-theme=pink] .side{background:linear-gradient(180deg,#6e1f42 0%,#8c2a55 55%,#a8416a 100%)}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 body{font:14.5px/1.5 Poppins,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink)}
@@ -142,7 +146,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .lp footer .wrap{display:flex;gap:14px;flex-wrap:wrap;justify-content:space-between}
 .lp footer nav{display:flex;gap:16px;flex-wrap:wrap}
 .lp footer a{color:var(--mute)}.lp footer a:hover{color:var(--ink);text-decoration:underline}
-.lp .hero .tt{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.3)}
+.lp .hero .tt,.lp .hero .ft{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.3)}.lp .hero .ft[aria-pressed=true]{background:rgba(255,255,255,.28)}
 @media (prefers-reduced-motion:no-preference){
  .lp .ring .fg{animation:lpring 1.6s ease-out .3s both}
  .lp .mock{animation:lprise .8s ease-out both}
@@ -250,8 +254,14 @@ input[type=checkbox]{flex:none;width:18px;height:18px;accent-color:var(--teal);c
 .tt span{position:relative;z-index:1;flex:1;display:flex;align-items:center;justify-content:center;height:36px}
 .tt svg{width:19px;height:19px}
 [data-theme=light] .tt .ts,[data-theme=dark] .tt .tm{color:var(--navy)}
+[data-theme=pink] .tt .ts{color:var(--navy)}
+.tw{display:inline-flex;align-items:center;gap:8px;flex:none}
+.ft{flex:none;width:44px;height:44px;padding:0;border-radius:50%;border:1px solid var(--line);background:var(--card);cursor:pointer;font-size:22px;line-height:1;display:inline-flex;align-items:center;justify-content:center;transition:transform .15s ease,background-color .2s ease}
+.ft:hover{transform:scale(1.07)}
+.ft[aria-pressed=true]{background:var(--card2);border-color:var(--pink);box-shadow:0 0 0 2px var(--pink)}
+@media(max-width:640px){.tw{gap:5px}.ft{width:38px;height:38px;font-size:19px}.tt{width:72px;height:38px}.tt::before{width:32px;height:30px}[data-theme=dark] .tt::before{transform:translateX(32px)}.tt span{height:30px}}
 html.theming,html.theming *{transition:background-color .25s ease,color .25s ease,border-color .25s ease,fill .25s ease,stroke .25s ease!important}
-@media(prefers-reduced-motion:reduce){.tt::before{transition:none}}
+@media(prefers-reduced-motion:reduce){.tt::before,.ft{transition:none}.ft:hover{transform:none}}
 .me{display:flex;align-items:center;gap:10px}
 .me b{display:block;font-size:13px;font-weight:600}.me div span{display:block;font-size:12px;color:var(--mute)}
 /* ---------- type + common */
@@ -408,7 +418,7 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 /* ================= Storage (same key as v1: existing records load unchanged) ================= */
 const KEY="spps_block1_v1";
 const LOGO="logo.webp";
-const APP_VERSION="1.5.1"; const LEGAL_VERSION="2026-11-29.2";
+const APP_VERSION="1.6.0"; const LEGAL_VERSION="2026-11-29.2";
 const blank=()=>({athletes:[],sessions:[],assessments:[],shares:[],log:[],drafts:{},comps:[],tools:[],results:[],settings:{practitioner:"",staleDays:21,moodLow:2,changePct:10,passHash:"",passSalt:"",autoLock:15,theme:"dark",lastAthlete:"",lastBackup:""}});
 /* Earlier builds stored item-level questionnaire answers; keep the scores as results and drop the item answers */
 const migrateForms=d=>{if(d&&Array.isArray(d.forms)&&d.forms.length){d.results=d.results||[];d.forms.forEach(fm=>{const rows=(d.assessments||[]).filter(x=>x.formId===fm.id);if(!rows.length)return;
@@ -787,6 +797,7 @@ const A={
  setTheme(p,animate=true){try{localStorage.setItem(THEME_KEY,p)}catch(e){}db.settings.theme=p;save();applyTheme(animate);const s=document.querySelector("select[name=theme]");if(s)s.value=p},
  async install(){if(!installEvt)return;installEvt.prompt();try{await installEvt.userChoice}catch(e){}installEvt=null;render()},
  toggleTheme(){A.setTheme(resolvedTheme()==="dark"?"light":"dark")},
+ flamingo(){if(resolvedTheme()==="pink"){let b=null;try{b=localStorage.getItem(THEME_BACK)}catch(e){}A.setTheme(b==="dark"||b==="system"?b:"light")}else{try{localStorage.setItem(THEME_BACK,themePref())}catch(e){}A.setTheme("pink")}},
  async setPass(e){e.preventDefault();const np=$("np").value,np2=$("np2").value;if(np.length<8){toast("Use at least 8 characters.");return}if(np!==np2){toast("The two passcodes do not match.");return}
   if(!(await A.checkCurrent()))return;const btn=e.target.querySelector("button:not(.rv)");btn.disabled=true;
   vaultSalt=rnd(16);VAULT=await deriveKey(np,vaultSalt);log("Changed records passcode");await saveQ;render();
@@ -1081,7 +1092,7 @@ function vSettings(){
   const s=db.settings;
   return `<h1>Settings</h1><p class="sub">Your account, name, flag rules, appearance and security.</p>
   <div class="card" style="margin-bottom:16px"><h2>Account</h2><p class="small">Signed in as <b>${esc(USER?USER.email:"")}</b></p><form onsubmit="A.changeLogin(event)"><div class="f2"><div><label class="l" for="lp">New sign-in password</label><input class="i" id="lp" name="lp" type="password" autocomplete="new-password"></div><div><label class="l" for="lp2">Type it again</label><input class="i" id="lp2" name="lp2" type="password" autocomplete="new-password"></div></div><div class="row" style="margin-top:12px"><button class="b sec">Change sign-in password</button><button type="button" class="b sec" onclick="A.signOut()">Sign out of this device</button></div></form></div>
-  <div class="card"><form onsubmit="A.saveSettings(event)"><div class="f2"><div><label class="l">Your name (shown on coach summaries)</label><input class="i" name="practitioner" value="${esc(s.practitioner)}"></div><div><label class="l">Flag if no session for (days)</label><input class="i" type="number" name="staleDays" value="${s.staleDays}" min="1"></div><div><label class="l">Flag if mood rating is at or below</label><input class="i" type="number" name="moodLow" value="${s.moodLow}" min="1" max="5"></div><div><label class="l">Call a change real from (%)</label><input class="i" type="number" name="changePct" value="${s.changePct}" min="1"></div><div><label class="l">Auto-lock after idle (minutes, 0 = off)</label><input class="i" type="number" name="autoLock" value="${s.autoLock}" min="0"></div><div><label class="l">Theme</label><select class="i" name="theme">${[["dark","Dark"],["light","Light"],["system","Match this device"]].map(([v,l])=>`<option value="${v}" ${themePref()===v?"selected":""}>${l}</option>`).join("")}</select></div></div>
+  <div class="card"><form onsubmit="A.saveSettings(event)"><div class="f2"><div><label class="l">Your name (shown on coach summaries)</label><input class="i" name="practitioner" value="${esc(s.practitioner)}"></div><div><label class="l">Flag if no session for (days)</label><input class="i" type="number" name="staleDays" value="${s.staleDays}" min="1"></div><div><label class="l">Flag if mood rating is at or below</label><input class="i" type="number" name="moodLow" value="${s.moodLow}" min="1" max="5"></div><div><label class="l">Call a change real from (%)</label><input class="i" type="number" name="changePct" value="${s.changePct}" min="1"></div><div><label class="l">Auto-lock after idle (minutes, 0 = off)</label><input class="i" type="number" name="autoLock" value="${s.autoLock}" min="0"></div><div><label class="l">Theme</label><select class="i" name="theme">${[["dark","Dark"],["light","Light"],["pink","Pink"],["system","Match this device"]].map(([v,l])=>`<option value="${v}" ${themePref()===v?"selected":""}>${l}</option>`).join("")}</select></div></div>
   <div style="height:14px"></div><button class="b">Save</button></form></div>
   <div class="card" style="margin-top:16px"><h2>Records passcode</h2><p class="small mute">This passcode encrypts your records and is never sent anywhere. It is separate from your sign-in password. Changing it re-encrypts everything; your other devices will ask for the new one.</p><form onsubmit="A.setPass(event)"><div class="f2"><div><label class="l" for="cp">Current passcode</label><input class="i" id="cp" type="password" autocomplete="current-password"></div><div><label class="l" for="np">New passcode</label><input class="i" id="np" type="password" autocomplete="new-password"></div><div><label class="l" for="np2">Type it again</label><input class="i" id="np2" type="password" autocomplete="new-password"></div></div><p class="row" style="margin-top:12px"><button class="b">Change passcode</button></p></form><p class="small mute">At least 8 characters. Write it down somewhere safe: it cannot be reset or recovered.</p></div>
   <div class="card" style="margin-top:16px"><h2>Data</h2><div class="row"><button class="b sec" onclick="A.exportAll()">Download backup</button><button class="b dng" onclick="A.deleteAccount()">Delete account and all records…</button></div></div>
@@ -1090,15 +1101,18 @@ function vSettings(){
   <p class="small mute" style="margin-top:16px">SPPS Block 1 · trial version ${APP_VERSION} · end-to-end encrypted</p>`;
 }
 /* Theme: a per-device preference kept outside the encrypted record, so the lock screen follows it too */
-const THEME_KEY="spps_theme";
+const THEME_KEY="spps_theme",THEME_BACK="spps_theme_back";
 const mqLight=window.matchMedia?matchMedia("(prefers-color-scheme: light)"):null;
 const themePref=()=>{let p=null;try{p=localStorage.getItem(THEME_KEY)}catch(e){}return p||db.settings.theme||"dark"};
-const resolvedTheme=()=>{const p=themePref();return p==="system"?(mqLight&&mqLight.matches?"light":"dark"):(p==="light"?"light":"dark")};
+const resolvedTheme=()=>{const p=themePref();return p==="system"?(mqLight&&mqLight.matches?"light":"dark"):(p==="light"||p==="pink"?p:"dark")};
 function applyTheme(animate){const r=document.documentElement,th=resolvedTheme();
   if(animate&&!(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches)){r.classList.add("theming");clearTimeout(applyTheme.t);applyTheme.t=setTimeout(()=>r.classList.remove("theming"),400)}
-  r.dataset.theme=th;const m=document.querySelector("meta[name=theme-color]");if(m)m.content=th==="light"?"#f2f5f9":"#0B2555";
-  document.querySelectorAll(".tt").forEach(b=>{b.setAttribute("aria-checked",String(th==="dark"));b.title=th==="dark"?"Switch to light theme":"Switch to dark theme"})}
-const themeBtn=()=>{const dk=resolvedTheme()==="dark";return `<button type="button" class="tt noprint" role="switch" aria-checked="${dk}" aria-label="Dark theme" title="${dk?"Switch to light theme":"Switch to dark theme"}" onclick="A.toggleTheme()"><span class="ts">${ic("sun")}</span><span class="tm">${ic("moon")}</span></button>`};
+  r.dataset.theme=th;const m=document.querySelector("meta[name=theme-color]");if(m)m.content=th==="pink"?"#fdf1f4":th==="light"?"#f2f5f9":"#0B2555";
+  document.querySelectorAll(".tt").forEach(b=>{b.setAttribute("aria-checked",String(th==="dark"));b.title=th==="dark"?"Switch to light theme":"Switch to dark theme"});
+  document.querySelectorAll(".ft").forEach(b=>{b.setAttribute("aria-pressed",String(th==="pink"));b.title=th==="pink"?"Leave the pink theme":"Pink theme"})}
+const toggleBtn=()=>{const dk=resolvedTheme()==="dark";return `<button type="button" class="tt noprint" role="switch" aria-checked="${dk}" aria-label="Dark theme" title="${dk?"Switch to light theme":"Switch to dark theme"}" onclick="A.toggleTheme()"><span class="ts">${ic("sun")}</span><span class="tm">${ic("moon")}</span></button>`};
+const themeBtn=()=>`<span class="tw">${toggleBtn()}${flamingoBtn()}</span>`;
+const flamingoBtn=()=>{const pk=resolvedTheme()==="pink";return `<button type="button" class="ft noprint" aria-pressed="${pk}" aria-label="Pink theme" title="${pk?"Leave the pink theme":"Pink theme"}" onclick="A.flamingo()"><span aria-hidden="true">🦩</span></button>`};
 if(mqLight){const f=()=>{if(themePref()==="system")applyTheme(true)};mqLight.addEventListener?mqLight.addEventListener("change",f):mqLight.addListener(f)}
 const legalData=()=>({legal_version:LEGAL_VERSION,legal_accepted_at:new Date().toISOString()});
 const legalOk=()=>!!(USER&&USER.meta&&USER.meta.legal_version===LEGAL_VERSION);

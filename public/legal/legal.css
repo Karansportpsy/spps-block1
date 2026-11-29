@@ -2,6 +2,7 @@
 @font-face{font-family:Poppins;font-style:normal;font-weight:600;font-display:swap;src:url(/fonts/poppins-latin-600-normal.woff2) format("woff2")}
 @font-face{font-family:Poppins;font-style:normal;font-weight:700;font-display:swap;src:url(/fonts/poppins-latin-700-normal.woff2) format("woff2")}
 :root{--gold:#D3A32D;--ocean:#1673A3;--navy:#0B2555;--teal:#29ABA7;--pink:#EB829C;--bg:#f4f7fb;--card:#fff;--ink:#0B2555;--mute:#4b5d78;--line:#d9e2ee;--acc:#1673A3}
+html[data-theme=pink]{--bg:#fdf1f4;--card:#fff;--ink:#4a1630;--mute:#865069;--line:#f2cbd7;--acc:#C23F6A}
 html[data-theme=dark]{--bg:#061530;--card:#0c2350;--ink:#f3f7fc;--mute:#a6b6cf;--line:#1f3f73;--acc:#29ABA7}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15.5px/1.7 Poppins,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
