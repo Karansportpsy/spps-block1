@@ -233,6 +233,21 @@ async def main():
             ok(await pg.evaluate(f"openSteps({aid}).length") == before - 1, "Ticking a next step marks it done")
             await pg.click(".o-tl.o-pk"); await pg.wait_for_timeout(200)
             ok(await pg.evaluate("S.tab") == "comps", "Competition tile opens Competitions")
+            # competitions with a first and last day
+            r = await pg.evaluate("""(()=>{const t=today(),id=db.athletes[0].id;
+              const mk=(n,d,e)=>({id:uid(),athleteId:id,name:n,date:d,end:e,priority:'B',plan:null,review:null});
+              const run=mk('Run range',addDays(t,-1),addDays(t,2)),one=mk('One day',addDays(t,5),''),past=mk('Past range',addDays(t,-6),addDays(t,-4)),bad=mk('Same',addDays(t,3),addDays(t,3));
+              db.comps.push(run,one,past,bad);
+              return {live:[run,one,past,bad].map(c=>cLive(c,t)),on:cOn(run,t),len:[run.end?cLen(run):0,cLen(one),cLen(past),cLen(bad)],stat:cStat(run),statPast:cStat(past),rng:fmtR(run),rng1:fmtR(one)}})()""")
+            ok(r["live"] == [True, True, False, True] and r["on"] and r["len"] == [4, 1, 3, 1], "Competition range: in progress, one-day and past events are told apart")
+            ok(r["stat"] == "in progress, day 2 of 4" and r["statPast"].startswith("ended ") and " to " in r["rng"] and " to " not in r["rng1"], "Range label and status read correctly")
+            await pg.evaluate("A.go('athlete',db.athletes[0].id,'comps')"); await pg.wait_for_timeout(300)
+            await pg.fill("#cn", "Two-day open"); await pg.fill("#cdt", "2031-03-10"); await pg.fill("#cdt2", "2031-03-09")
+            await pg.click("text=Add competition"); await pg.wait_for_timeout(200)
+            ok(not await pg.evaluate("db.comps.some(c=>c.name==='Two-day open')"), "A last day before the first day is refused")
+            await pg.fill("#cdt2", "2031-03-12"); await pg.click("text=Add competition"); await pg.wait_for_timeout(300)
+            ok(await pg.evaluate("db.comps.find(c=>c.name==='Two-day open').end") == "2031-03-12" and "10" in await pg.inner_text("body"), "Multi-day competition saves with its last day")
+            await pg.evaluate("db.comps=db.comps.filter(c=>!['Run range','One day','Past range','Same','Two-day open'].includes(c.name));render()")
             await pg.evaluate("A.go('athlete',db.athletes.find(a=>a.name==='Demo Athlete C').id,'overview')"); await pg.wait_for_timeout(300)
             ok(await pg.locator(".o-ovbar.bad").count() == 1 and "Urgent" in await pg.inner_text(".o-ovbar"), "Urgent flag is shown at the top of the overview")
             await pg.evaluate("(()=>{const a={id:uid(),name:'New Athlete',sport:'Tennis',level:'',start:today(),goals:[],consent:{recorded:false,fields:{}}};db.athletes.push(a);save();A.go('athlete',a.id,'overview')})()"); await pg.wait_for_timeout(300)
