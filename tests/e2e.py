@@ -282,6 +282,7 @@ async def main():
             ok(await pg.evaluate("document.documentElement.dataset.theme") == "light", "Theme switch still works")
             await pg.click(".top .ft"); await pg.wait_for_timeout(300)
             ok(await pg.evaluate("document.documentElement.dataset.theme") == "pink", "Flamingo button turns the pink theme on")
+            ok(await pg.evaluate("(()=>{const e=document.querySelector('.top .thm');const c=getComputedStyle(e);return c.overflowX!=='auto'&&c.overflowX!=='scroll'&&c.overflowY!=='auto'&&c.overflowY!=='scroll'})()"), "Theme buttons sit in a box with no scrollbars")
             ok(await pg.evaluate("document.querySelector('.top .ft').getAttribute('aria-pressed')") == "true", "Flamingo button shows pressed state")
             ok(await pg.evaluate("localStorage.getItem('spps_theme')") == "pink", "Pink theme is remembered on this device")
             await pg.click(".top .ft"); await pg.wait_for_timeout(300)

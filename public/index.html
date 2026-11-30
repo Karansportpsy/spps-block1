@@ -255,11 +255,11 @@ input[type=checkbox]{flex:none;width:18px;height:18px;accent-color:var(--teal);c
 .tt svg{width:19px;height:19px}
 [data-theme=light] .tt .ts,[data-theme=dark] .tt .tm{color:var(--navy)}
 [data-theme=pink] .tt .ts{color:var(--navy)}
-.tw{display:inline-flex;align-items:center;gap:8px;flex:none}
+.thm{display:inline-flex;align-items:center;gap:8px;flex:none;overflow:visible}
 .ft{flex:none;width:44px;height:44px;padding:0;box-sizing:border-box;overflow:visible;border-radius:50%;border:1px solid var(--line);background:var(--card);cursor:pointer;font-size:22px;line-height:1;display:inline-flex;align-items:center;justify-content:center;transition:transform .15s ease,background-color .2s ease}
 .ft:hover{transform:scale(1.07)}
 .ft[aria-pressed=true]{background:var(--card2);border:2px solid var(--pink)}
-@media(max-width:640px){.tw{gap:5px}.ft{width:38px;height:38px;font-size:19px}.tt{width:72px;height:38px}.tt::before{width:32px;height:30px}[data-theme=dark] .tt::before{transform:translateX(32px)}.tt span{height:30px}}
+@media(max-width:640px){.thm{gap:5px}.ft{width:38px;height:38px;font-size:19px}.tt{width:72px;height:38px}.tt::before{width:32px;height:30px}[data-theme=dark] .tt::before{transform:translateX(32px)}.tt span{height:30px}}
 html.theming,html.theming *{transition:background-color .25s ease,color .25s ease,border-color .25s ease,fill .25s ease,stroke .25s ease!important}
 @media(prefers-reduced-motion:reduce){.tt::before,.ft{transition:none}.ft:hover{transform:none}}
 .me{display:flex;align-items:center;gap:10px}
@@ -418,7 +418,7 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 /* ================= Storage (same key as v1: existing records load unchanged) ================= */
 const KEY="spps_block1_v1";
 const LOGO="logo.webp";
-const APP_VERSION="1.7.2"; const LEGAL_VERSION="2026-11-29.2";
+const APP_VERSION="1.7.3"; const LEGAL_VERSION="2026-11-29.2";
 const blank=()=>({athletes:[],sessions:[],assessments:[],shares:[],log:[],drafts:{},comps:[],tools:[],results:[],settings:{practitioner:"",staleDays:21,moodLow:2,changePct:10,passHash:"",passSalt:"",autoLock:15,theme:"dark",lastAthlete:"",lastBackup:""}});
 /* Earlier builds stored item-level questionnaire answers; keep the scores as results and drop the item answers */
 const migrateForms=d=>{if(d&&Array.isArray(d.forms)&&d.forms.length){d.results=d.results||[];d.forms.forEach(fm=>{const rows=(d.assessments||[]).filter(x=>x.formId===fm.id);if(!rows.length)return;
@@ -1136,7 +1136,7 @@ function applyTheme(animate){const r=document.documentElement,th=resolvedTheme()
   document.querySelectorAll(".tt").forEach(b=>{b.setAttribute("aria-checked",String(th==="dark"));b.title=th==="dark"?"Switch to light theme":"Switch to dark theme"});
   document.querySelectorAll(".ft").forEach(b=>{b.setAttribute("aria-pressed",String(th==="pink"));b.title=th==="pink"?"Leave the pink theme":"Pink theme"})}
 const toggleBtn=()=>{const dk=resolvedTheme()==="dark";return `<button type="button" class="tt noprint" role="switch" aria-checked="${dk}" aria-label="Dark theme" title="${dk?"Switch to light theme":"Switch to dark theme"}" onclick="A.toggleTheme()"><span class="ts">${ic("sun")}</span><span class="tm">${ic("moon")}</span></button>`};
-const themeBtn=()=>`<span class="tw">${toggleBtn()}${flamingoBtn()}</span>`;
+const themeBtn=()=>`<span class="thm">${toggleBtn()}${flamingoBtn()}</span>`;
 const flamingoBtn=()=>{const pk=resolvedTheme()==="pink";return `<button type="button" class="ft noprint" aria-pressed="${pk}" aria-label="Pink theme" title="${pk?"Leave the pink theme":"Pink theme"}" onclick="A.flamingo()"><span aria-hidden="true">🦩</span></button>`};
 if(mqLight){const f=()=>{if(themePref()==="system")applyTheme(true)};mqLight.addEventListener?mqLight.addEventListener("change",f):mqLight.addListener(f)}
 const legalData=()=>({legal_version:LEGAL_VERSION,legal_accepted_at:new Date().toISOString()});
