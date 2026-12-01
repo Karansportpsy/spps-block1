@@ -259,6 +259,17 @@ async def main():
             ok(await pg.evaluate(f"openSteps({aid}).length") == before - 1, "Ticking a next step marks it done")
             await pg.click(".o-tl.o-pk"); await pg.wait_for_timeout(200)
             ok(await pg.evaluate("S.tab") == "comps", "Competition tile opens Competitions")
+            # calendar marks held sessions, follow-ups and competitions as separate dots
+            r = await pg.evaluate("""(()=>{const t=today(),id=db.athletes[0].id;S.cal=null;
+              db.sessions.push({id:uid(),athleteId:id,date:t,note:'x',mood:null,nextStep:'Calendar follow-up',cue:'',due:addDays(t,1),dueTime:'09:30',done:false});
+              db.comps.push({id:uid(),athleteId:id,name:'Cal comp',date:addDays(t,1),end:addDays(t,2),priority:'B',plan:null,review:null});
+              const doc=new DOMParser().parseFromString(calCard(),'text/html'),lab=d=>[...doc.querySelectorAll('.cal button')].find(b=>(b.getAttribute('aria-label')||'').startsWith(fmt(d)));
+              const x=lab(t),y=lab(addDays(t,1)),z=lab(addDays(t,2));
+              S.calDay=addDays(t,1);const det=calCard().includes('9:30')&&calCard().includes('Calendar follow-up')&&calCard().includes('Cal comp');S.calDay=null;
+              db.sessions=db.sessions.filter(q=>q.note!=='x'||q.nextStep!=='Calendar follow-up');db.comps=db.comps.filter(c=>c.name!=='Cal comp');
+              return {today:x.querySelectorAll('.ds').length,fu:y.querySelectorAll('.dd').length,comp:[y.querySelectorAll('.dc').length,z.querySelectorAll('.dc').length],tint:y.className.includes('cr'),det}})()""")
+            ok(r["today"] == 1 and r["fu"] == 1 and r["comp"] == [1, 1], "Calendar shows dots for sessions held, follow-ups and each competition day")
+            ok(r["tint"] and r["det"], "Calendar tints multi-day events and the day view lists follow-up time and competition")
             # competitions with a first and last day
             r = await pg.evaluate("""(()=>{const t=today(),id=db.athletes[0].id;
               const mk=(n,d,e)=>({id:uid(),athleteId:id,name:n,date:d,end:e,priority:'B',plan:null,review:null});

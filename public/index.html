@@ -316,8 +316,10 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 .cal .dw{font-size:11px;color:var(--mute);padding:4px 0}
 .cal button{position:relative;min-height:34px;border:0;border-radius:99px;background:none;cursor:pointer;font-size:12.5px}
 .cal button.out{color:var(--mute);opacity:.45}
-.cal button.ss::after{content:"";position:absolute;left:50%;bottom:3px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--pu)}
-.cal button.du{background:var(--acc);color:var(--acc-ink);font-weight:600}
+.cal .dts{position:absolute;left:0;right:0;bottom:3px;display:flex;justify-content:center;gap:3px;pointer-events:none}
+.cal .dts b{width:6px;height:6px;border-radius:50%;display:block}
+.cal .dts .ds{background:var(--teal)}.cal .dts .dd{background:var(--gold)}.cal .dts .dc{background:var(--pink)}
+.cal button.has{font-weight:600}
 .cal button.td{box-shadow:inset 0 0 0 2px var(--ink)}
 .cal button.sel{background:var(--ink);color:var(--bg)}
 .bars{display:flex;gap:10px;align-items:flex-end;justify-content:space-between;height:170px;padding-top:24px}
@@ -380,7 +382,8 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 .ifr{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;margin-bottom:8px}
 .ifr span{font-size:12.5px;color:var(--mute);white-space:nowrap}
 .cpf{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
-.cal button.cp{background:rgba(235,130,156,.3)}
+.cal button.cr{background:rgba(235,130,156,.22)}
+.lgd{display:inline-block;flex:none;width:9px;height:9px;min-width:9px;border-radius:50%;margin-right:6px}.cal+.legend span{white-space:nowrap;display:inline-flex;align-items:center}
 .frow{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1.1fr) minmax(0,1.1fr) minmax(0,1.3fr) auto;gap:8px;align-items:center;margin-bottom:8px}
 .frh{font-size:12px;color:var(--mute);margin-bottom:4px}
 .frow .x{width:44px;padding:0}
@@ -418,7 +421,7 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 /* ================= Storage (same key as v1: existing records load unchanged) ================= */
 const KEY="spps_block1_v1";
 const LOGO="logo.webp";
-const APP_VERSION="1.8.0"; const LEGAL_VERSION="2026-11-29.2";
+const APP_VERSION="1.8.1"; const LEGAL_VERSION="2026-11-29.2";
 const blank=()=>({athletes:[],sessions:[],assessments:[],shares:[],log:[],drafts:{},comps:[],tools:[],results:[],settings:{practitioner:"",staleDays:21,moodLow:2,changePct:10,passHash:"",passSalt:"",autoLock:15,theme:"dark",lastAthlete:"",lastBackup:""}});
 /* Earlier builds stored item-level questionnaire answers; keep the scores as results and drop the item answers */
 const migrateForms=d=>{if(d&&Array.isArray(d.forms)&&d.forms.length){d.results=d.results||[];d.forms.forEach(fm=>{const rows=(d.assessments||[]).filter(x=>x.formId===fm.id);if(!rows.length)return;
@@ -893,10 +896,11 @@ function vHome(){
 }
 function calCard(){const now=new Date();const c=S.cal||{y:now.getFullYear(),m:now.getMonth()};const first=new Date(c.y,c.m,1);const start=new Date(first);start.setDate(1-((first.getDay()+6)%7));const t=today();
   const sd=new Set(db.sessions.map(s=>s.date)),dd=new Set(db.sessions.filter(s=>s.nextStep&&!s.done&&s.due).map(s=>s.due)),cpd=new Set();db.comps.forEach(c=>{for(let i=0;i<cLen(c)&&i<60;i++)cpd.add(addDays(c.date,i))});let cells="";
-  for(let i=0;i<42;i++){const x=new Date(start);x.setDate(start.getDate()+i);const d=iso(x);cells+=`<button class="${x.getMonth()!==c.m?"out ":""}${sd.has(d)?"ss ":""}${cpd.has(d)?"cp ":""}${dd.has(d)?"du ":""}${d===t?"td ":""}${S.calDay===d?"sel":""}" onclick="A.calDay('${d}')" aria-label="${fmt(d)}${sd.has(d)?", session":""}${dd.has(d)?", step due":""}${cpd.has(d)?", competition":""}">${x.getDate()}</button>`}
-  let det="";if(S.calDay){const ss=db.sessions.filter(s=>s.date===S.calDay),du=db.sessions.filter(s=>s.due===S.calDay&&s.nextStep&&!s.done),cc=db.comps.filter(c=>c.date<=S.calDay&&cEnd(c)>=S.calDay&&ath(c.athleteId));det=`<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:8px" class="small"><b>${fmtS(S.calDay)}</b>${ss.map(s=>`<div>Session · <a href="#" onclick="A.go('athlete','${s.athleteId}','sessions');return false">${esc((ath(s.athleteId)||{}).name)}</a></div>`).join("")}${du.map(s=>`<div>Due · ${esc((ath(s.athleteId)||{}).name)}: ${esc(s.nextStep)}</div>`).join("")}${cc.map(c=>`<div>Competition · <a href="#" onclick="A.go('athlete','${c.athleteId}','comps');return false">${esc(ath(c.athleteId).name)}: ${esc(c.name)}</a>${cLen(c)>1?` <span class="mute">(day ${days(c.date,S.calDay)+1} of ${cLen(c)})</span>`:""}</div>`).join("")}${!ss.length&&!du.length&&!cc.length?'<div class="mute">Nothing on this day.</div>':""}</div>`}
+  const cr=new Set();db.comps.forEach(c=>{if(cLen(c)>1)for(let i=0;i<cLen(c)&&i<60;i++)cr.add(addDays(c.date,i))});
+  for(let i=0;i<42;i++){const x=new Date(start);x.setDate(start.getDate()+i);const d=iso(x),a=sd.has(d),b=dd.has(d),k=cpd.has(d);cells+=`<button class="${x.getMonth()!==c.m?"out ":""}${a||b||k?"has ":""}${cr.has(d)?"cr ":""}${d===t?"td ":""}${S.calDay===d?"sel":""}" onclick="A.calDay('${d}')" aria-label="${fmt(d)}${a?", session":""}${b?", follow-up":""}${k?", competition":""}">${x.getDate()}${a||b||k?`<span class="dts">${a?'<b class="ds"></b>':""}${b?'<b class="dd"></b>':""}${k?'<b class="dc"></b>':""}</span>`:""}</button>`}
+  let det="";if(S.calDay){const ss=db.sessions.filter(s=>s.date===S.calDay),du=db.sessions.filter(s=>s.due===S.calDay&&s.nextStep&&!s.done),cc=db.comps.filter(c=>c.date<=S.calDay&&cEnd(c)>=S.calDay&&ath(c.athleteId));det=`<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:8px" class="small"><b>${fmtS(S.calDay)}</b>${ss.map(s=>`<div>Session · <a href="#" onclick="A.go('athlete','${s.athleteId}','sessions');return false">${esc((ath(s.athleteId)||{}).name)}</a></div>`).join("")}${du.map(s=>`<div>Follow-up${s.dueTime?" · "+tmS(s.dueTime):""} · <a href="#" onclick="A.go('athlete','${s.athleteId}','sessions');return false">${esc((ath(s.athleteId)||{}).name)}</a>: ${esc(s.nextStep)}</div>`).join("")}${cc.map(c=>`<div>Competition · <a href="#" onclick="A.go('athlete','${c.athleteId}','comps');return false">${esc(ath(c.athleteId).name)}: ${esc(c.name)}</a>${cLen(c)>1?` <span class="mute">(day ${days(c.date,S.calDay)+1} of ${cLen(c)})</span>`:""}</div>`).join("")}${!ss.length&&!du.length&&!cc.length?'<div class="mute">Nothing on this day.</div>':""}</div>`}
   return `<div class="card"><div class="hd" style="flex-wrap:nowrap"><h2>Calendar</h2><span class="sp"></span><button class="b sec sm" style="padding:0;width:34px" onclick="A.cal(-1)" aria-label="Previous month">‹</button><span class="small" style="min-width:72px;text-align:center;white-space:nowrap">${first.toLocaleDateString(undefined,{month:"short",year:"numeric"})}</span><button class="b sec sm" style="padding:0;width:34px" onclick="A.cal(1)" aria-label="Next month">›</button></div>
-  <div class="cal">${["M","T","W","T","F","S","S"].map(d=>`<div class="dw">${d}</div>`).join("")}${cells}</div><div class="legend" style="margin-top:8px"><span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--pu);margin-right:6px"></span>Session</span><span><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--acc);margin-right:6px;vertical-align:-2px"></span>Step due</span><span><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:rgba(235,130,156,.55);margin-right:6px;vertical-align:-2px"></span>Competition</span></div>${det}</div>`}
+  <div class="cal">${["M","T","W","T","F","S","S"].map(d=>`<div class="dw">${d}</div>`).join("")}${cells}</div><div class="legend" style="margin-top:8px"><span><b class="lgd" style="background:var(--teal)"></b>Session</span><span><b class="lgd" style="background:var(--gold)"></b>Follow-up</span><span><b class="lgd" style="background:var(--pink)"></b>Competition</span></div>${det}</div>`}
 function vAthletes(){
   return `<div class="hd"><div><h1>Athletes</h1><p class="sub" style="margin:0">One private record per athlete.</p></div><span class="sp"></span><button class="b" onclick="A.toggleAdd()">${S.addOpen?"Close":"+ Add athlete"}</button></div>
   ${S.addOpen?`<div class="card" style="margin:14px 0"><h2>Add athlete</h2><form onsubmit="A.addAthlete(event)"><div class="f2"><div><label class="l">Name or code</label><input class="i" name="name" required></div><div><label class="l">Sport</label><input class="i" name="sport"></div><div><label class="l">Level</label><input class="i" name="level" placeholder="e.g. state, academy"></div><div><label class="l">Start date</label><input class="i" type="date" name="start" value="${today()}"></div></div><p style="margin-top:14px"><button class="b">Create record</button></p></form></div>`:""}
