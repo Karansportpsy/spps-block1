@@ -412,6 +412,11 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 .cuein{display:none}
 @media(max-width:640px){.duet .thr{display:none}.duet tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:12px 0;border-bottom:1px solid var(--line)}.duet td{border:0;padding:0}.duet .cuec{display:none}.duet .cuein{display:block}.duet td:first-child .av{display:none}.duet td:nth-child(2){grid-column:1/-1}}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
+.app.ath{display:block}.app.ath .side,.app.ath .top,.app.ath .mlogo,.app.ath .cbar{display:none}
+.athsheet{max-width:780px}.athsheet h3{margin:22px 0 6px;font-size:16px;color:#0B2555}.athsheet li{margin:5px 0;font-size:15.5px}.athsheet p{font-size:15.5px}.athsheet .small{font-size:13px}
+.athsheet .an{border:1px solid #d6dde6;border-left:5px solid #1673A3;border-radius:10px;padding:10px 14px;margin:10px 0;background:#f7fafc;break-inside:avoid}.athsheet .an.nw{border-left-color:#D3A32D}.athsheet .an p{margin:6px 0}
+.tg{display:inline-block;padding:2px 10px;border-radius:99px;background:#e8f1f8;color:#0B2555;font-size:12.5px;font-weight:600;margin:0 6px 0 0}.athsheet .tg.rd{background:#e3f4ee;color:#177D69}
+.anote{border-left:3px solid var(--acc);padding:2px 0 2px 10px;margin:8px 0}.anote .tg{background:var(--infobg);color:var(--info)}
 @media print{.side,.top,.noprint,.ptabs,.toast{display:none!important}.app{display:block}body{background:#fff;color:#111}.main{padding:0}.sheet{padding:0;border-radius:0}}
 </style>
 </head>
@@ -425,7 +430,7 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 /* ================= Storage (same key as v1: existing records load unchanged) ================= */
 const KEY="spps_block1_v1";
 const LOGO="logo.webp";
-const APP_VERSION="1.10.0"; const LEGAL_VERSION="2026-11-29.2";
+const APP_VERSION="1.11.0"; const LEGAL_VERSION="2026-11-29.2";
 const blank=()=>({athletes:[],sessions:[],assessments:[],shares:[],log:[],drafts:{},comps:[],tools:[],results:[],settings:{practitioner:"",staleDays:21,moodLow:2,changePct:10,passHash:"",passSalt:"",autoLock:15,theme:"dark",lastAthlete:"",lastBackup:""}});
 /* Earlier builds stored item-level questionnaire answers; keep the scores as results and drop the item answers */
 const migrateForms=d=>{if(d&&Array.isArray(d.forms)&&d.forms.length){d.results=d.results||[];d.forms.forEach(fm=>{const rows=(d.assessments||[]).filter(x=>x.formId===fm.id);if(!rows.length)return;
@@ -434,9 +439,10 @@ const migrateForms=d=>{if(d&&Array.isArray(d.forms)&&d.forms.length){d.results=d
 const hydrate=d=>d?clean(Object.assign(blank(),migrateForms(d),{settings:Object.assign(blank().settings,d.settings||{}),drafts:d.drafts||{},comps:d.comps||[],tools:d.tools||[],results:d.results||[]})):blank();
 /* Every record that is loaded (device cache, account, backup file) passes through here, so a damaged or hand-made file
    cannot put markup or script into the page through fields that are shown without escaping (ids, numbers, dates, codes). */
+const NOTE_TAGS=[["homework","Homework"],["practice","Practice"],["think","Think about"],["bring","Bring next time"],["question","Question to answer"]];
 const ID_RE=/^[A-Za-z0-9_-]{1,64}$/,DATE_RE=/^\d{4}-\d{2}-\d{2}$/,TIME_RE=/^\d{2}:\d{2}$/;
 const K_ID=new Set(["id","athleteId","compId","toolId","formId"]),K_NUM=new Set(["score","importance","mood","rating","readiness","value","staleDays","moodLow","changePct","autoLock","min","max","step"]),
- K_DATE=new Set(["date","due","end","start","doneDate","lastBackup"]),K_ENUM={priority:["A","B","C"],dir:["higher","lower","none"]};
+ K_DATE=new Set(["date","due","end","start","doneDate","lastBackup","readOn"]),K_ENUM={priority:["A","B","C"],dir:["higher","lower","none"]};
 function clean(d){const map={},fixId=v=>{if(v==null||v==="")return v===null?null:"";v=String(v);if(ID_RE.test(v))return v;return map[v]||(map[v]=uid())};
   const walk=o=>{if(Array.isArray(o)){o.forEach(x=>{if(x&&typeof x==="object")walk(x)});return}
    if(!o||typeof o!=="object")return;for(const k of Object.keys(o)){const v=o[k];
@@ -449,6 +455,8 @@ function clean(d){const map={},fixId=v=>{if(v==null||v==="")return v===null?null
     else if(k==="type"&&typeof v==="string"&&typeof STYPES==="object"&&!STYPES[v])o[k]="raw";
     else if(k==="goals"&&typeof v==="string")o[k]=v?[v]:[];
     else if(k==="kind"&&v!=="profile")delete o[k];
+    else if(k==="tags")o[k]=Array.isArray(v)?[...new Set(v.filter(x=>NOTE_TAGS.some(t=>t[0]===x)))]:[];
+    else if(k==="athleteNote"&&typeof v!=="string")o[k]="";
     else if(v&&typeof v==="object")walk(v)}};
   ["athletes","sessions","assessments","shares","comps","tools","results"].forEach(c=>{if(!Array.isArray(d[c]))d[c]=[];d[c]=d[c].filter(x=>x&&typeof x==="object")});
   if(!Array.isArray(d.log))d.log=[];walk(d);
@@ -681,8 +689,8 @@ function undoable(label,fn,msg){const prev=JSON.stringify(db);fn();save();render
 /* ================= Actions ================= */
 let draftT;
 const A={
- go(v,id,tab){S.view=v;if(id!==undefined)S.id=id;S.tab=tab||"overview";S.edit=null;S.pending=null;S.addOpen=false;if(v==="athlete"&&S.id){db.settings.lastAthlete=S.id;save()}render();window.scrollTo(0,0)},
- tab(t){S.tab=t;S.edit=null;S.pending=null;S.tb=null;S.re=null;render()},
+ go(v,id,tab){S.view=v;if(id!==undefined)S.id=id;S.tab=tab||"overview";S.ath=false;S.edit=null;S.pending=null;S.addOpen=false;if(v==="athlete"&&S.id){db.settings.lastAthlete=S.id;save()}render();window.scrollTo(0,0)},
+ tab(t){S.tab=t;S.ath=false;S.edit=null;S.pending=null;S.tb=null;S.re=null;render()},
  async unlock(e){e.preventDefault();const p=$("pw").value,b=$("unb");if(b){b.disabled=true;b.textContent="Unlocking…"}
   const {cache,remote}=PENDING||{};let env,base,dirty=false,conflict=null;
   if(remote&&cache&&cache.dirty){env=cache.env;base=cache.v;dirty=true;if(cache.v!==remote.version)conflict=remote}
@@ -696,7 +704,7 @@ const A={
     finishUnlock();return}
   catch(err){}
   if(b){b.disabled=false;b.textContent="Unlock"}$("lockerr").textContent="Wrong passcode."},
- async lock(reason){log(reason||"Locked");S.lockNote=reason&&/inactivity/i.test(reason)?"Locked automatically after a period without activity, to keep your notes private.":"";await saveQ;await push();VAULT=null;db=blank();applyTheme();S={...S,unlocked:false,view:"home",id:null,tb:null,re:null,cp:null,restore:null,pending:null,edit:null,history:null};if(USER)loadVault();else render()},
+ async lock(reason){log(reason||"Locked");S.lockNote=reason&&/inactivity/i.test(reason)?"Locked automatically after a period without activity, to keep your notes private.":"";await saveQ;await push();VAULT=null;db=blank();applyTheme();S={...S,unlocked:false,ath:false,view:"home",id:null,tb:null,re:null,cp:null,restore:null,pending:null,edit:null,history:null};if(USER)loadVault();else render()},
  /* ---- account */
  authView(v){S.authView=v;S.authMsg=null;render();window.scrollTo(0,0);setTimeout(()=>{const i=document.querySelector(".auth input");i&&i.focus()},0)},
  async signIn(e){e.preventDefault();const f=new FormData(e.target),btn=e.target.querySelector("button:not(.rv)");btn.disabled=true;
@@ -765,13 +773,16 @@ const A={
  saveConsent(e){e.preventDefault();const a=ath(S.id),f=new FormData(e.target);
   a.consent={recorded:true,coach:f.get("coach")==="yes",coachName:f.get("coachName").trim(),date:f.get("date")||today(),note:f.get("note").trim(),fields:Object.fromEntries(SHARE_ITEMS.map(([k])=>[k,["yes","ask","no"].includes(f.get("r_"+k))?f.get("r_"+k):"no"]))};
   log("Updated sharing rules",a.id);render();toast("Sharing rules saved")},
- draft(form){clearTimeout(draftT);draftT=setTimeout(()=>{const f=new FormData(form);const d={date:f.get("date"),mood:f.get("mood")||"",note:f.get("note"),nextStep:f.get("nextStep"),cue:f.get("cue"),due:f.get("due"),dueTime:f.get("dueTime")};
-  if(d.note||d.nextStep||d.cue){db.drafts[S.id]={...d,ts:new Date().toISOString()}}else delete db.drafts[S.id];save();const m=$("dmsg");if(m)m.textContent=db.drafts[S.id]?"Draft saved on this device "+new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):""},400)},
+ draft(form){clearTimeout(draftT);draftT=setTimeout(()=>{const f=new FormData(form);const d={date:f.get("date"),mood:f.get("mood")||"",note:f.get("note"),athNote:f.get("athNote"),tags:f.getAll("tag"),nextStep:f.get("nextStep"),cue:f.get("cue"),due:f.get("due"),dueTime:f.get("dueTime")};
+  if(d.note||d.athNote||d.nextStep||d.cue){db.drafts[S.id]={...d,ts:new Date().toISOString()}}else delete db.drafts[S.id];save();const m=$("dmsg");if(m)m.textContent=db.drafts[S.id]?"Draft saved on this device "+new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):""},400)},
  discardDraft(){delete db.drafts[S.id];save();render();toast("Draft discarded")},
  due(n){const i=document.querySelector('input[name=due]');if(i){i.value=addDays(today(),n);A.draft(i.form)}},
  pickStep(t){const i=document.querySelector('input[name=nextStep]');if(i){i.value=t;i.focus();A.draft(i.form)}},
  addSession(e){e.preventDefault();const f=new FormData(e.target);const s={id:uid(),athleteId:S.id,date:f.get("date")||today(),note:f.get("note"),mood:f.get("mood")?+f.get("mood"):null,nextStep:f.get("nextStep").trim(),cue:(f.get("cue")||"").trim(),due:f.get("due"),dueTime:f.get("due")?(f.get("dueTime")||""):"",done:false};
   if(s.nextStep&&!s.due){toast("Add a follow-up date for the next step");e.target.querySelector('input[name=due]').focus();return}
+  const an=(f.get("athNote")||"").trim(),tg=f.getAll("tag").filter(x=>NOTE_TAGS.some(t=>t[0]===x));
+  if(tg.length&&!an){toast("Write the note for the athlete, or untick the tags.");e.target.querySelector("textarea[name=athNote]").focus();return}
+  s.athleteNote=an;s.tags=an?tg:[];s.readOn="";
   db.sessions.push(s);delete db.drafts[S.id];log("Added session note",S.id);S.edit=null;render();toast(s.nextStep?"Session saved. Next follow-up "+fmtST(s.due,s.dueTime)+".":"Session saved.")},
  doneStep(id){const s=db.sessions.find(x=>x.id===id);undoable("Mark next step done",()=>{s.done=true;s.doneDate=today();log("Marked next step done",s.athleteId)},"Marked done: "+s.nextStep)},
  editSession(id){const s0=db.sessions.find(x=>x.id===id);if(!s0||s0.done){toast("This session is marked done, so it is locked.");return}S.sedit=id;render();setTimeout(()=>{const el=document.querySelector("#sedit textarea");el&&el.focus()},0)},
@@ -779,6 +790,9 @@ const A={
  saveSession(e){e.preventDefault();const s=db.sessions.find(x=>x.id===S.sedit);if(!s)return;if(s.done){S.sedit=null;render();toast("This session is marked done, so it is locked.");return}const f=new FormData(e.target),ns=(f.get("nextStep")||"").trim(),due=f.get("due")||"";
   if(!f.get("date")){toast("Add the session date.");return}
   if(ns&&!due){toast("Add a follow-up date for the next step");e.target.querySelector("input[name=due]").focus();return}
+  const an=(f.get("athNote")||"").trim(),tg=f.getAll("tag").filter(x=>NOTE_TAGS.some(t=>t[0]===x));
+  if(tg.length&&!an){toast("Write the note for the athlete, or untick the tags.");e.target.querySelector("textarea[name=athNote]").focus();return}
+  if(an!==(s.athleteNote||""))s.readOn="";s.athleteNote=an;s.tags=an?tg:[];
   s.date=f.get("date");s.note=f.get("note")||"";s.mood=f.get("mood")?+f.get("mood"):null;s.cue=(f.get("cue")||"").trim();s.nextStep=ns;s.due=ns?due:"";s.dueTime=ns?(f.get("dueTime")||""):"";
   log("Edited session note",s.athleteId);S.sedit=null;save();render();toast("Session updated.")},
  delSession(id){const s=db.sessions.find(x=>x.id===id);undoable("Delete session note",()=>{db.sessions=db.sessions.filter(x=>x.id!==id);log("Deleted session note",s.athleteId)},"Session note deleted")},
@@ -804,6 +818,10 @@ const A={
  confirmShare(){const a=ath(S.id),p=S.pending,snap=snapFor(a,p),seen=!!($("seenchk")&&$("seenchk").checked);
   const approved=SHARE_ITEMS.map(x=>x[0]).filter(k=>rule(a.consent,k)==="ask"&&p.ap.includes(k)&&snap[k==="mood"?"moodSum":k]!=null);
   db.shares.unshift({id:uid(),athleteId:S.id,date:today(),to:a.consent.coachName||"Coach",snap,how:p.how,seen,approved});log("Coach summary shared ("+p.how+(seen?", athlete saw it first":"")+")",S.id);S.pending=null;S.edit="sheet:"+db.shares[0].id;render();toast("Summary logged as shared")},
+ showAthlete(){S.ath=true;S.athAll=false;render();window.scrollTo(0,0)},
+ hideAthlete(){S.ath=false;render();window.scrollTo(0,0)},
+ readNote(id,on){const s=db.sessions.find(x=>x.id===id);if(!s||!s.athleteNote)return;undoable(on?"Mark note as read":"Remove read mark",()=>{s.readOn=on?today():"";log(on?"Athlete read their note":"Removed the read mark on a note",s.athleteId)},on?"Marked as read by the athlete.":"Read mark removed.")},
+ printAthlete(){log("Printed the athlete screen",S.id);window.print()},
  openShare(id){S.edit="sheet:"+id;S.copy=false;render()},
  athleteCopy(on){S.copy=!!on;render();window.scrollTo(0,0)},
  print(){window.print()},
@@ -885,7 +903,7 @@ function finishUnlock(){S.lockNote="";S.unlocked=true;S.vaultState="open";PENDIN
 /* ================= Views ================= */
 function shell(content){const v=S.view;const nb=(k,l,i)=>`<button class="nb ${v===k||(k==="athletes"&&v==="athlete")?"on":""}" onclick="A.go('${k}')" aria-label="${l}">${ic(i)}<span>${l}</span></button>`;
  const p=db.settings.practitioner;
- return `<div class="app"><nav class="side noprint" aria-label="Main"><a class="brand" href="#" onclick="A.go('home');return false" aria-label="SPPS home"><img src="${LOGO}" alt="SPPS – Sport Psychology Practitioner Suite"></a>${nb("home","Today","home")}${nb("athletes","Athletes","users")}${nb("privacy","Privacy & access","shield")}<div class="sp"></div>${nb("settings","Settings","gear")}${ENC?`<button class="nb lockb" onclick="A.lock()">${ic("lock")}<span>Lock</span></button>`:""}</nav>
+ return `<div class="app${S.ath&&S.view==="athlete"?" ath":""}"><nav class="side noprint" aria-label="Main"><a class="brand" href="#" onclick="A.go('home');return false" aria-label="SPPS home"><img src="${LOGO}" alt="SPPS – Sport Psychology Practitioner Suite"></a>${nb("home","Today","home")}${nb("athletes","Athletes","users")}${nb("privacy","Privacy & access","shield")}<div class="sp"></div>${nb("settings","Settings","gear")}${ENC?`<button class="nb lockb" onclick="A.lock()">${ic("lock")}<span>Lock</span></button>`:""}</nav>
  <div class="main"><img class="mlogo noprint" src="${LOGO}" alt="SPPS"><div class="top noprint"><div class="search">${ic("search")}<input type="search" placeholder="Find an athlete…" aria-label="Find an athlete" oninput="A.search(this.value)" autocomplete="off"><div class="sr" id="sr"></div></div><div class="sp"></div>${syncPill()}${themeBtn()}<div class="me"><div><b>${esc(p||"Practitioner")}</b><span>${esc(USER?USER.email:"")}</span></div>${av(p||"P")}</div></div>${conflictBar()}${content}</div></div>`}
 function syncPill(){const s=SYNC.state,l={saved:"Saved to your account",saving:"Saving…",offline:"Offline · will sync",error:"Not synced yet",conflict:"Needs your choice"}[s]||"Saved";
   return `<span class="syncp ${s}" id="syncp" role="status" title="${l}${SYNC.at?" · "+SYNC.at.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):""}"><i></i><span>${l}</span></span>`}
@@ -959,10 +977,11 @@ function vAthletes(){
 function vAthlete(){
   const a=ath(S.id);if(!a){return vAthletes()}
   const tabs=[["overview","Overview"],["sessions","Sessions"],["comps","Competitions"],["assess","Assessments"],["progress","Progress"],["summary","Coach summary"],["record","Record & sharing rules"]];
+  if(S.ath)return athScreen(a);
   const body=S.tab==="overview"?tOverview(a):S.tab==="sessions"?tSessions(a):S.tab==="comps"?tComps(a):S.tab==="assess"?tAssess(a):S.tab==="progress"?tProgress(a):S.tab==="summary"?tSummary(a):tRecord(a);
   const c=complete(a);
   return `<div class="noprint"><a href="#" onclick="A.go('athletes');return false" class="small mute">← All athletes</a></div>
-  <div class="card noprint" style="margin-top:10px"><div class="head">${av(a.name,1)}<div class="tx"><h1 style="margin:0">${esc(a.name)}</h1><p class="mute" style="margin:0">${esc(a.sport)}${a.level?" · "+esc(a.level):""} · started ${fmt(a.start)}</p></div><div class="hc">${ring(c.pct,64)}<div class="small"><b>Record ${c.pct}% complete</b><br><span class="mute">${c.st.filter(x=>!x[1]).map(x=>x[0]).slice(0,2).join(", ")||"All setup steps done"}</span></div></div></div></div>
+  <div class="card noprint" style="margin-top:10px"><div class="head">${av(a.name,1)}<div class="tx"><h1 style="margin:0">${esc(a.name)}</h1><p class="mute" style="margin:0">${esc(a.sport)}${a.level?" · "+esc(a.level):""} · started ${fmt(a.start)}</p><p style="margin:8px 0 0"><button class="b sm" onclick="A.showAthlete()">Athlete screen</button></p></div><div class="hc">${ring(c.pct,64)}<div class="small"><b>Record ${c.pct}% complete</b><br><span class="mute">${c.st.filter(x=>!x[1]).map(x=>x[0]).slice(0,2).join(", ")||"All setup steps done"}</span></div></div></div></div>
   <div class="ptabs noprint" role="tablist">${tabs.map(t=>`<button role="tab" aria-selected="${S.tab===t[0]}" class="${S.tab===t[0]?"on":""}" onclick="A.tab('${t[0]}')">${t[1]}</button>`).join("")}</div>${body}`;
 }
 /* ---- athlete overview: status, four tiles, goals, change since baseline, last session, next competition */
@@ -1009,27 +1028,45 @@ function tOverview(a){
     ${c.pct<100?`<div class="card"><div class="hd"><h2>Finish setting up</h2><span style="flex:1"></span>${ring(c.pct,40)}</div><p class="small mute" style="margin:0 0 10px">${c.st.filter(x=>!x[1]).map(x=>esc(x[0])).join(" · ")}</p><button class="b sm" onclick="A.tab('${setupStep}')">Do the next step</button></div>`:""}
   </div></div></div>`;
 }
+/* The athlete screen: built only from the fields listed here. The private session note is never read by it. */
+const VERD_ATH={improved:"better than when you started",worse:"lower than when you started",steady:"about the same as when you started",changed:"different from when you started"};
+const tagChips=s=>(s.tags||[]).map(k=>`<span class="tg">${esc((NOTE_TAGS.find(t=>t[0]===k)||[k,k])[1])}</span>`).join("");
+function athScreen(a){
+  const ss=sess(a.id),moods=ss.filter(s=>typeof s.mood==="number").map(s=>s.mood).slice(-8),ml=moodLine(a),sl=scoreLines(a),goals=a.goals||[],p=db.settings.practitioner,
+   steps=openSteps(a.id).slice().sort((x,y)=>(x.due||"").localeCompare(y.due||"")),all=ss.filter(s=>s.athleteNote&&s.athleteNote.trim()).reverse(),notes=S.athAll?all:all.slice(0,3);
+  const none=t=>`<p class="small" style="color:#555">${t}</p>`;
+  return `<div class="row noprint" style="margin-bottom:12px"><button class="b" onclick="A.hideAthlete()">Back to my view</button><button class="b sec" onclick="A.printAthlete()">Print a copy for the athlete</button></div>
+  <div class="sheet athsheet"><img class="sl" src="${LOGO}" alt="SPPS"><h1>${esc(a.name)}: where you are and what is next</h1><p class="small">${esc(a.sport)} · ${fmt(today())}${p?" · with "+esc(p):""}</p>
+  <h3>What you are working towards</h3>${goals.length?`<ul>${goals.map(g=>`<li>${esc(g)}</li>`).join("")}</ul>`:none("No goals written yet. We can add them together.")}
+  <h3>How you have been feeling</h3>${moods.length?`${ovMini(moods)}<p>${ml?`Your average over the last ${ml.n} session${ml.n===1?"":"s"} was <b>${esc(String(ml.avg))} out of 5</b>${ml.trend?", "+esc(ml.trend):""}.`:""} <span class="small">These are the ratings you gave at your sessions.</span></p>`:none("No mood ratings yet.")}
+  <h3>How your scores have moved</h3>${sl.length?`<ul>${sl.map(x=>`<li><b>${esc(x.m)}</b>: ${esc(VERD_ATH[x.v]||VERD_ATH.changed)}</li>`).join("")}</ul><p class="small">Each score is compared only with your own first score, never with other people.</p>`:none("Not enough scores yet to show a change.")}
+  <h3>What we agreed</h3>${steps.length?`<ul>${steps.map(s=>`<li><b>${esc(s.nextStep)}</b>${s.cue?" · "+esc(s.cue):""}<br><span class="small">Next catch-up: ${fmtST(s.due,s.dueTime)}</span></li>`).join("")}</ul>`:none("Nothing is waiting to be done right now.")}
+  ${all.length?`<h3>Notes for you</h3>${notes.map(s=>`<div class="an${s.readOn?"":" nw"}"><div><b>${fmt(s.date)}</b> ${tagChips(s)}${s.readOn?`<span class="tg rd noprint">Read ${fmt(s.readOn)}</span>`:""}</div><p>${esc(s.athleteNote).replace(/\n/g,"<br>")}</p><div class="noprint">${s.readOn?`<button class="b sm sec" onclick="A.readNote('${s.id}',false)">Remove read mark</button>`:`<button class="b sm" onclick="A.readNote('${s.id}',true)">Athlete has read this</button>`}</div></div>`).join("")}${all.length>3?`<button class="b sm sec noprint" onclick="S.athAll=!S.athAll;render()">${S.athAll?"Show only the latest 3":"Show all "+all.length+" notes"}</button>`:""}`:""}
+  <div class="foot">This page shows only what you and your practitioner chose to show you. It is private to you. Ask your practitioner if you want anything on it explained or changed.</div></div>`}
 function tSessions(a){
   const list=sess(a.id).slice().reverse(),d=db.drafts[a.id]||{};
   const recent=[...new Set(db.sessions.filter(s=>s.nextStep).sort((x,y)=>y.date.localeCompare(x.date)).map(s=>s.nextStep))].slice(0,4);
   const moods=[["","Not rated"],["1","1 · Very low"],["2","2 · Low"],["3","3 · OK"],["4","4 · Good"],["5","5 · Very good"]];
+  const noteFields=(id,val,tg)=>`<label class="l" for="${id}">Note for the athlete <span class="mute small">(optional)</span></label><p class="fhint">The athlete can read this. Write it in plain words, as you would say it to them.</p><textarea class="i" id="${id}" name="athNote">${esc(val||"")}</textarea><div class="chips" role="group" aria-label="Tags for the note for the athlete" style="margin-top:8px">${NOTE_TAGS.map(([k,l])=>`<label><input type="checkbox" name="tag" value="${k}" ${(tg||[]).includes(k)?"checked":""}><span>${l}</span></label>`).join("")}</div>`;
   const editForm=s=>`<div class="item" id="sedit"><form onsubmit="A.saveSession(event)"><div class="hd" style="margin-bottom:8px"><h3 style="margin:0">Edit session</h3></div>
    <div class="f2"><div><label class="l" for="ed">Date</label><input class="i" id="ed" type="date" name="date" required value="${esc(s.date)}"></div></div>
    <label class="l">Mood rating</label><div class="chips" role="radiogroup" aria-label="Mood rating">${moods.map(([v,l])=>`<label><input type="radio" name="mood" value="${v}" ${String(s.mood||"")===v?"checked":""}><span>${l}</span></label>`).join("")}</div>
    <label class="l" for="en2">Private note</label><textarea class="i" id="en2" name="note">${esc(s.note||"")}</textarea>
+   ${noteFields("ean",s.athleteNote,s.tags)}
    <div class="f2"><div><label class="l" for="ens">What was agreed?</label><input class="i" id="ens" name="nextStep" value="${esc(s.nextStep||"")}"></div><div><label class="l" for="ecu">When / where will they do it?</label><input class="i" id="ecu" name="cue" value="${esc(s.cue||"")}"></div></div>
    <label class="l" for="edu">Next follow-up date and time <span class="mute small">(date needed if there is a next step; time is optional)</span></label><div class="row"><input class="i" id="edu" type="date" name="due" value="${esc(s.due||"")}" style="max-width:210px" aria-label="Follow-up date"><input class="i" type="time" name="dueTime" value="${esc(s.dueTime||"")}" style="max-width:150px" aria-label="Follow-up time"></div>
    <p class="fhint">You can keep correcting this session until its next step is marked done. After that it is locked.</p>
    <div class="row" style="margin-top:14px"><button class="b">Save changes</button><button type="button" class="b sec" onclick="A.cancelEdit()">Cancel</button></div></form></div>`;
-  return `<div class="card"><div class="hd"><h2>New session note</h2><span style="flex:1"></span><span class="small mute" id="dmsg">${d.ts?"Draft restored from "+new Date(d.ts).toLocaleString([], {day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):""}</span>${d.ts?'<button class="b sm sec" type="button" onclick="A.discardDraft()">Discard draft</button>':""}</div>
+  return `<div class="card"><div class="hd"><h2>New session note</h2><span style="flex:1"></span><button type="button" class="b sm sec" onclick="A.showAthlete()">Athlete screen</button><span class="small mute" id="dmsg">${d.ts?"Draft restored from "+new Date(d.ts).toLocaleString([], {day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):""}</span>${d.ts?'<button class="b sm sec" type="button" onclick="A.discardDraft()">Discard draft</button>':""}</div>
   <form onsubmit="A.addSession(event)" oninput="A.draft(this)" onchange="A.draft(this)">
   <fieldset><legend>1 · Session</legend><div class="f2"><div><label class="l" for="sdate">Date</label><input class="i" id="sdate" type="date" name="date" value="${esc(d.date||today())}"></div></div>
    <label class="l">Mood rating today</label><div class="chips" role="radiogroup" aria-label="Mood rating">${moods.map(([v,l])=>`<label><input type="radio" name="mood" value="${v}" ${String(d.mood||"")===v?"checked":""}><span>${l}</span></label>`).join("")}</div></fieldset>
   <fieldset><legend>2 · Private note</legend><p class="fhint">Only you see this. It is never included in a coach summary.</p><textarea class="i" name="note" aria-label="Session note">${esc(d.note||"")}</textarea></fieldset>
-  <fieldset><legend>3 · Next step (optional)</legend><div class="f2"><div><label class="l" for="ns">What was agreed?</label><input class="i" id="ns" name="nextStep" value="${esc(d.nextStep||"")}" placeholder="e.g. Rehearse pre-event plan">${recent.length?`<div class="recent"><span class="lb">Reuse a recent next step</span><div class="chips">${recent.map(r=>`<button type="button" class="b sm sec rc" onclick="A.pickStep(this.dataset.t)" data-t="${esc(r)}" title="${esc(r)}">${esc(r)}</button>`).join("")}</div></div>`:""}</div><div><label class="l" for="cue">When / where will they do it?</label><input class="i" id="cue" name="cue" value="${esc(d.cue||"")}" placeholder="e.g. in the call room before each heat"></div></div>
+  <fieldset><legend>3 · Note for the athlete (optional)</legend>${noteFields("san",d.athNote,d.tags)}</fieldset>
+  <fieldset><legend>4 · Next step (optional)</legend><div class="f2"><div><label class="l" for="ns">What was agreed?</label><input class="i" id="ns" name="nextStep" value="${esc(d.nextStep||"")}" placeholder="e.g. Rehearse pre-event plan">${recent.length?`<div class="recent"><span class="lb">Reuse a recent next step</span><div class="chips">${recent.map(r=>`<button type="button" class="b sm sec rc" onclick="A.pickStep(this.dataset.t)" data-t="${esc(r)}" title="${esc(r)}">${esc(r)}</button>`).join("")}</div></div>`:""}</div><div><label class="l" for="cue">When / where will they do it?</label><input class="i" id="cue" name="cue" value="${esc(d.cue||"")}" placeholder="e.g. in the call room before each heat"></div></div>
    <label class="l" for="due">Next follow-up date and time <span class="mute small">(date needed if there is a next step; time is optional)</span></label><div class="row"><input class="i" id="due" type="date" name="due" value="${esc(d.due||"")}" style="max-width:210px" aria-label="Follow-up date"><input class="i" type="time" name="dueTime" value="${esc(d.dueTime||"")}" style="max-width:150px" aria-label="Follow-up time"><button type="button" class="b sm sec" onclick="A.due(3)">+3 days</button><button type="button" class="b sm sec" onclick="A.due(7)">+1 week</button><button type="button" class="b sm sec" onclick="A.due(14)">+2 weeks</button></div></fieldset>
   <button class="b">Save session</button></form></div>
-  <div class="card" style="margin-top:16px"><h2>History (${list.length})</h2>${list.length?list.map(s=>S.sedit===s.id?editForm(s):`<div class="item"><div class="row"><b>${fmt(s.date)}</b>${s.mood?`<span class="tag">mood ${s.mood}/5</span>`:""}<span style="flex:1"></span>${s.done?`<span class="small mute" title="Marked done, so it can no longer be edited">Locked${s.doneDate?" · done "+fmt(s.doneDate):""}</span>`:`<button class="b sm sec" onclick="A.editSession('${s.id}')">Edit</button>`}<button class="b sm sec" onclick="A.delSession('${s.id}')">Delete</button></div><p style="margin:6px 0">${esc(s.note)||'<span class="mute">No note.</span>'}</p>${s.nextStep?`<span class="tag ${s.done?"ok":s.due<today()?"bad":""}">${s.done?"Done":"Next step"}: ${esc(s.nextStep)} · follow-up ${fmtT(s.due,s.dueTime)}</span>${s.cue?`<span class="small mute"> when ${esc(s.cue)}</span>`:""}${s.done?"":` <button class="b sm sec" onclick="A.doneStep('${s.id}')" title="Marking done locks this session so it can't be edited">Mark done</button>`}`:""}</div>`).join(""):'<div class="empty">No sessions yet.</div>'}</div>`;
+  <div class="card" style="margin-top:16px"><h2>History (${list.length})</h2>${list.length?list.map(s=>S.sedit===s.id?editForm(s):`<div class="item"><div class="row"><b>${fmt(s.date)}</b>${s.mood?`<span class="tag">mood ${s.mood}/5</span>`:""}<span style="flex:1"></span>${s.done?`<span class="small mute" title="Marked done, so it can no longer be edited">Locked${s.doneDate?" · done "+fmt(s.doneDate):""}</span>`:`<button class="b sm sec" onclick="A.editSession('${s.id}')">Edit</button>`}<button class="b sm sec" onclick="A.delSession('${s.id}')">Delete</button></div><p style="margin:6px 0">${esc(s.note)||'<span class="mute">No note.</span>'}</p>${s.athleteNote?`<div class="anote"><div class="small mute">Note for the athlete ${tagChips(s)}</div><p style="margin:4px 0">${esc(s.athleteNote).replace(/\n/g,"<br>")}</p><div class="row">${s.readOn?`<span class="tag ok">Read by the athlete ${fmt(s.readOn)}</span><button class="b sm sec" onclick="A.readNote('${s.id}',false)">Remove read mark</button>`:`<span class="tag">Not marked as read</span><button class="b sm sec" onclick="A.readNote('${s.id}',true)">Athlete has read this</button>`}</div></div>`:""}${s.nextStep?`<span class="tag ${s.done?"ok":s.due<today()?"bad":""}">${s.done?"Done":"Next step"}: ${esc(s.nextStep)} · follow-up ${fmtT(s.due,s.dueTime)}</span>${s.cue?`<span class="small mute"> when ${esc(s.cue)}</span>`:""}${s.done?"":` <button class="b sm sec" onclick="A.doneStep('${s.id}')" title="Marking done locks this session so it can't be edited">Mark done</button>`}`:""}</div>`).join(""):'<div class="empty">No sessions yet.</div>'}</div>`;
 }
 /* performance profile scores: importance and self-rating out of 10; gap = importance - rating, shown as % of the 10-point scale */
 const isProf=x=>x.kind==="profile"&&typeof x.importance==="number";
