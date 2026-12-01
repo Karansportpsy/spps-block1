@@ -259,6 +259,24 @@ async def main():
             ok(await pg.evaluate(f"openSteps({aid}).length") == before - 1, "Ticking a next step marks it done")
             await pg.click(".o-tl.o-pk"); await pg.wait_for_timeout(200)
             ok(await pg.evaluate("S.tab") == "comps", "Competition tile opens Competitions")
+            # performance profile scores: importance, self-rating, gap as % of the scale
+            await pg.evaluate("A.go('athlete',db.athletes[0].id,'assess')"); await pg.wait_for_timeout(300)
+            await pg.click("text=Importance and rating"); await pg.wait_for_timeout(200)
+            await pg.fill("#pf", "Pre-shot routine"); await pg.fill("#pi", "8"); await pg.fill("#pr", "5")
+            ok("+3 points, +30%" in await pg.inner_text("#gapp"), "Profile form previews the gap as points and % of the scale")
+            await pg.click("text=Save factor"); await pg.wait_for_timeout(300)
+            r = await pg.evaluate("(()=>{const x=db.assessments.find(q=>q.instrument==='Pre-shot routine');return [x.score,x.importance,x.kind,x.dir,x.baseline,gapOf(x).g,gapOf(x).p]})()")
+            ok(r == [5, 8, "profile", "higher", True, 3, 30], "Profile score saves rating, importance and baseline; gap 3 = 30%")
+            body = await pg.inner_text("body")
+            ok("Performance profile" in body and "Gap +3 (+30%)" in body and "Importance 8" in body, "Scores tab shows the profile card and the gap")
+            await pg.click("text=Importance and rating"); await pg.fill("#pf", "Pre-shot routine"); await pg.fill("#pi", "4"); await pg.fill("#pr", "6"); await pg.click("text=Save factor"); await pg.wait_for_timeout(300)
+            ok(await pg.evaluate("gapTxt(db.assessments.filter(q=>q.instrument==='Pre-shot routine').pop())") == "-2 (-20%)", "Rating above importance gives a negative gap")
+            await pg.click("text=Importance and rating"); await pg.fill("#pf", "Bad"); await pg.fill("#pi", "11"); await pg.fill("#pr", "5"); await pg.click("text=Save factor"); await pg.wait_for_timeout(200)
+            ok(not await pg.evaluate("db.assessments.some(q=>q.instrument==='Bad')"), "Values above 10 are refused")
+            await pg.evaluate("A.asMode('single')"); await pg.wait_for_timeout(200)
+            await pg.fill("#ins", "Pre-shot routine"); await pg.fill("#sc", "3"); await pg.click("text=Save score"); await pg.wait_for_timeout(200)
+            ok(await pg.evaluate("db.assessments.filter(q=>q.instrument==='Pre-shot routine').length") == 2, "A single score cannot reuse a profile factor name")
+            await pg.evaluate("db.assessments=db.assessments.filter(q=>q.instrument!=='Pre-shot routine');S.asMode='single';render()")
             # calendar marks held sessions, follow-ups and competitions as separate dots
             r = await pg.evaluate("""(()=>{const t=today(),id=db.athletes[0].id;S.cal=null;
               db.sessions.push({id:uid(),athleteId:id,date:t,note:'x',mood:null,nextStep:'Calendar follow-up',cue:'',due:addDays(t,1),dueTime:'09:30',done:false});
