@@ -344,7 +344,7 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 /* ---------- athlete */
 .ptabs{display:flex;gap:6px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:6px;margin:16px 0}
 .ptabs button{min-height:42px;padding:0 16px;border:0;border-radius:13px;background:none;cursor:pointer;color:var(--mute);font-weight:500}
-.ptabs button.on{background:var(--card2);color:var(--ink);box-shadow:inset 0 -3px 0 var(--acc)}
+.ptabs button.on{scroll-margin:0 24px;background:var(--card2);color:var(--ink);box-shadow:inset 0 -3px 0 var(--acc)}
 .head{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
 .head .tx{flex:1 1 220px}
 .ck{list-style:none;margin:0;padding:0}
@@ -421,13 +421,37 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 /* ================= Storage (same key as v1: existing records load unchanged) ================= */
 const KEY="spps_block1_v1";
 const LOGO="logo.webp";
-const APP_VERSION="1.9.0"; const LEGAL_VERSION="2026-11-29.2";
+const APP_VERSION="1.9.1"; const LEGAL_VERSION="2026-11-29.2";
 const blank=()=>({athletes:[],sessions:[],assessments:[],shares:[],log:[],drafts:{},comps:[],tools:[],results:[],settings:{practitioner:"",staleDays:21,moodLow:2,changePct:10,passHash:"",passSalt:"",autoLock:15,theme:"dark",lastAthlete:"",lastBackup:""}});
 /* Earlier builds stored item-level questionnaire answers; keep the scores as results and drop the item answers */
 const migrateForms=d=>{if(d&&Array.isArray(d.forms)&&d.forms.length){d.results=d.results||[];d.forms.forEach(fm=>{const rows=(d.assessments||[]).filter(x=>x.formId===fm.id);if(!rows.length)return;
   d.results.push({id:fm.id,athleteId:fm.athleteId,toolId:"",tool:rows[0].instrument.split(" · ")[0],date:fm.date,compId:fm.compId||"",note:"",values:rows.map(r=>({name:(r.instrument.split(" · ")[1]||r.instrument).replace(/\s*\(.*\)$/,""),level:"sub",type:"raw",dir:r.dir,value:r.score}))});
   rows.forEach(r=>{r.resultId=fm.id;r.stype="raw";delete r.formId})})}if(d)delete d.forms;return d};
-const hydrate=d=>d?Object.assign(blank(),migrateForms(d),{settings:Object.assign(blank().settings,d.settings||{}),drafts:d.drafts||{},comps:d.comps||[],tools:d.tools||[],results:d.results||[]}):blank();
+const hydrate=d=>d?clean(Object.assign(blank(),migrateForms(d),{settings:Object.assign(blank().settings,d.settings||{}),drafts:d.drafts||{},comps:d.comps||[],tools:d.tools||[],results:d.results||[]})):blank();
+/* Every record that is loaded (device cache, account, backup file) passes through here, so a damaged or hand-made file
+   cannot put markup or script into the page through fields that are shown without escaping (ids, numbers, dates, codes). */
+const ID_RE=/^[A-Za-z0-9_-]{1,64}$/,DATE_RE=/^\d{4}-\d{2}-\d{2}$/,TIME_RE=/^\d{2}:\d{2}$/;
+const K_ID=new Set(["id","athleteId","compId","toolId","formId"]),K_NUM=new Set(["score","importance","mood","rating","readiness","value","staleDays","moodLow","changePct","autoLock","min","max","step"]),
+ K_DATE=new Set(["date","due","end","start","doneDate","lastBackup"]),K_ENUM={priority:["A","B","C"],dir:["higher","lower","none"]};
+function clean(d){const map={},fixId=v=>{if(v==null||v==="")return v===null?null:"";v=String(v);if(ID_RE.test(v))return v;return map[v]||(map[v]=uid())};
+  const walk=o=>{if(Array.isArray(o)){o.forEach(x=>{if(x&&typeof x==="object")walk(x)});return}
+   if(!o||typeof o!=="object")return;for(const k of Object.keys(o)){const v=o[k];
+    if(K_ID.has(k))o[k]=fixId(v);
+    else if(K_NUM.has(k)&&typeof v!=="boolean"){if(v===null||v===""||v===undefined)o[k]=v===""?"":null;else{const n=Number(v);o[k]=Number.isFinite(n)?n:null}}
+    else if(K_DATE.has(k)){if(v!=null&&typeof v!=="object")o[k]=DATE_RE.test(String(v))?String(v):""}
+    else if(k==="dueTime")o[k]=TIME_RE.test(String(v||""))?String(v):"";
+    else if(K_ENUM[k]){if(v!=null&&!K_ENUM[k].includes(v))o[k]=K_ENUM[k][k==="priority"?1:0]}
+    else if(k==="type"&&typeof v==="string"&&typeof STYPES==="object"&&!STYPES[v])o[k]="raw";
+    else if(k==="goals"&&typeof v==="string")o[k]=v?[v]:[];
+    else if(k==="kind"&&v!=="profile")delete o[k];
+    else if(v&&typeof v==="object")walk(v)}};
+  ["athletes","sessions","assessments","shares","comps","tools","results"].forEach(c=>{if(!Array.isArray(d[c]))d[c]=[];d[c]=d[c].filter(x=>x&&typeof x==="object")});
+  if(!Array.isArray(d.log))d.log=[];walk(d);
+  d.athletes.forEach(a=>{if(typeof a.name!=="string")a.name=String(a.name==null?"Unnamed":a.name);if(!a.consent||typeof a.consent!=="object")a.consent={recorded:false,coach:false,coachName:"",fields:{goals:true,concerns:false,readiness:true,support:true},date:"",note:""}});
+  d.assessments=d.assessments.filter(x=>typeof x.score==="number");d.assessments.forEach(x=>{if(x.kind&&typeof x.importance!=="number")delete x.kind});
+  const dr={};Object.keys(d.drafts||{}).forEach(k=>{if(d.drafts[k]&&typeof d.drafts[k]==="object"){walk(d.drafts[k]);dr[fixId(k)]=d.drafts[k]}});d.drafts=dr;
+  if(d.settings.lastAthlete)d.settings.lastAthlete=fixId(d.settings.lastAthlete);if(!["dark","light","pink","system"].includes(d.settings.theme))d.settings.theme="dark";
+  return d}
 /* ================= Cloud: email sign-in + end-to-end encrypted sync =================
    Records are encrypted in the browser (AES-256-GCM, key from the practitioner's passcode) before they are
    cached on the device or uploaded. Supabase only ever stores the encrypted envelope. */
@@ -502,7 +526,7 @@ async function boot(){
   const hashErr=new URLSearchParams(location.hash.slice(1)).get("error_description");
   if(hashErr){S.authMsg={err:true,t:hashErr.replace(/\+/g," ")};history.replaceState(null,"",location.pathname)}
   try{const {data}=await SB.auth.getSession();if(!data.session&&S.auth==="loading"){S.auth="out";render()}}catch(e){S.auth="out";render()}}
-const uid=()=>Math.random().toString(36).slice(2,10);
+const uid=()=>{const b=crypto.getRandomValues(new Uint8Array(8));return Array.from(b,x=>(x%36).toString(36)).join("")};
 /* Local dates (v1 used toISOString, which gives yesterday's date before 05:30 in India) */
 const iso=x=>`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}-${String(x.getDate()).padStart(2,"0")}`;
 const today=()=>iso(new Date());
@@ -521,7 +545,6 @@ const $=id=>document.getElementById(id);
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
 const enc=t=>new TextEncoder().encode(t);
 const sha=async t=>hex(await crypto.subtle.digest("SHA-256",enc(t)));
-const pbk=async(p,salt)=>{const k=await crypto.subtle.importKey("raw",enc(p),"PBKDF2",false,["deriveBits"]);return hex(await crypto.subtle.deriveBits({name:"PBKDF2",salt:enc(salt),iterations:210000,hash:"SHA-256"},k,256))};
 const b64e=buf=>{const u=new Uint8Array(buf);let s="";for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)};
 const b64d=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u};
 const rnd=n=>b64e(crypto.getRandomValues(new Uint8Array(n)));
@@ -1314,13 +1337,16 @@ function render(){
   const gate=gateHTML();if(gate!==null){r.innerHTML=gate;const i=r.querySelector("input:not([type=checkbox])");if(i&&!r.querySelector(".auth [data-nofocus]"))setTimeout(()=>i.focus(),0);return}
   let v="";try{v=S.view==="home"?vHome():S.view==="athletes"?vAthletes():S.view==="athlete"?vAthlete():S.view==="privacy"?vPrivacy():vSettings()}catch(e){console.error(e);v=`<div class="card">Something went wrong: ${esc(e.message)}</div>`}
   r.innerHTML=shell(v);
+  const on=r.querySelector(".ptabs button.on");if(on&&on.parentElement.scrollWidth>on.parentElement.clientWidth){const p=on.parentElement;p.scrollLeft=Math.max(0,on.offsetLeft-(p.clientWidth-on.offsetWidth)/2)}
 }
 /* Auto-lock after inactivity */
 ["click","keydown","pointermove","touchstart"].forEach(ev=>document.addEventListener(ev,()=>{lastAct=Date.now()},{passive:true}));
-setInterval(()=>{const m=db.settings.autoLock;if(VAULT&&m>0&&Date.now()-lastAct>m*60000)A.lock("Auto-locked after inactivity")},30000);
+setInterval(()=>{idleLock()},30000);
 window.addEventListener("online",()=>{SYNC={state:"saving"};syncUI();schedulePush(0);pull(true)});
 window.addEventListener("offline",()=>{SYNC={state:"offline"};syncUI()});
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")pull(true);else{schedulePush(0)}});
+const idleLock=()=>{const m=db.settings.autoLock;if(VAULT&&m>0&&Date.now()-lastAct>m*60000){A.lock("Auto-locked after inactivity");return true}return false};
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){if(!idleLock())pull(true)}else{schedulePush(0)}});
+window.addEventListener("pageshow",()=>{idleLock()});
 setInterval(()=>pull(true),120000);
 document.addEventListener("click",e=>{if(!e.target.closest(".search")){const o=$("sr");if(o)o.innerHTML=""}});
 /* ---- Keep records from being cleared, installation, offline and updates */

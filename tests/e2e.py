@@ -211,6 +211,10 @@ async def main():
             long = "Help him understand in a static HTML file which he will perform and later review with the coach after every match"
             await pg.evaluate(f"(()=>{{const a=db.athletes[0];db.sessions.push({{id:uid(),athleteId:a.id,date:today(),note:'',nextStep:{json.dumps(long)},due:today()}});save();A.go('athlete',a.id,'sessions')}})()")
             await pg.set_viewport_size({"width": 390, "height": 844}); await pg.wait_for_timeout(400)
+            await pg.evaluate("A.go('athlete',db.athletes[0].id,'record')"); await pg.wait_for_timeout(300)
+            vis = await pg.evaluate("(()=>{const b=document.querySelector('.ptabs button.on'),p=b.parentElement.getBoundingClientRect(),r=b.getBoundingClientRect();return r.left>=p.left-1&&r.right<=p.right+1})()")
+            ok(vis, "On a phone the selected athlete tab is scrolled into view")
+            await pg.evaluate("A.go('athlete',db.athletes[0].id,'sessions')"); await pg.wait_for_timeout(300)
             sw = await pg.evaluate("document.documentElement.scrollWidth")
             over = await pg.evaluate("[...document.querySelectorAll('.recent .rc')].filter(b=>b.getBoundingClientRect().right>innerWidth).length")
             lab = await pg.evaluate("getComputedStyle(document.querySelector('.recent .lb')).borderRadius")
@@ -277,6 +281,13 @@ async def main():
             await pg.fill("#ins", "Pre-shot routine"); await pg.fill("#sc", "3"); await pg.click("text=Save score"); await pg.wait_for_timeout(200)
             ok(await pg.evaluate("db.assessments.filter(q=>q.instrument==='Pre-shot routine').length") == 2, "A single score cannot reuse a profile factor name")
             await pg.evaluate("db.assessments=db.assessments.filter(q=>q.instrument!=='Pre-shot routine');S.asMode='single';render()")
+            # loaded records are cleaned: real data unchanged, hand-made files cannot inject markup
+            same = await pg.evaluate("(()=>{const a=JSON.stringify(db);return JSON.stringify(hydrate(JSON.parse(a)))===a})()")
+            ok(same, "Cleaning loaded records leaves genuine records exactly as they were")
+            r = await pg.evaluate("""(()=>{const o=hydrate({athletes:[{id:"q');window.__x=9;('",name:"Evil",goals:"g"}],sessions:[{id:"s1",athleteId:"q');window.__x=9;('",date:"<b>",due:"x",dueTime:"<i>",mood:"<img>"}],
+              assessments:[{id:"a1",athleteId:"b",instrument:"M",score:"<img src=x>",importance:"9"},{id:"a2",athleteId:"b",instrument:"M",score:"4",importance:"<x>",kind:"profile"}],comps:[{id:"c1",athleteId:"b",name:"C",date:"2026-01-01",priority:"<x>"}]});
+              const a=o.athletes[0],s=o.sessions[0];return [/^[a-z0-9]+$/.test(a.id),s.athleteId===a.id,s.date,s.due,s.dueTime,s.mood,o.assessments.length,o.assessments[0].score,'kind' in o.assessments[0],o.comps[0].priority,Array.isArray(a.goals),typeof a.consent]})()""")
+            ok(r == [True, True, "", "", "", None, 1, 4, False, "B", True, "object"], f"Hand-made backup values are made safe ({r})")
             # calendar marks held sessions, follow-ups and competitions as separate dots
             r = await pg.evaluate("""(()=>{const t=today(),id=db.athletes[0].id;S.cal=null;
               db.sessions.push({id:uid(),athleteId:id,date:t,note:'x',mood:null,nextStep:'Calendar follow-up',cue:'',due:addDays(t,1),dueTime:'09:30',done:false});
@@ -349,6 +360,9 @@ async def main():
             # ---------- lock, auto-lock wiring, sign out
             await pg.evaluate("A.lock('Auto-locked after inactivity')"); await pg.wait_for_timeout(900)
             ok("Locked automatically" in await pg.inner_text("body"), "Auto-lock explains why the app locked")
+            await unlock(pg, "new passcode 2026")
+            await pg.evaluate("db.settings.autoLock=15;lastAct=Date.now()-16*60000;Object.defineProperty(document,'visibilityState',{value:'visible',configurable:true});document.dispatchEvent(new Event('visibilitychange'))"); await pg.wait_for_timeout(900)
+            ok(await pg.evaluate("!VAULT") and "Unlock your records" in await pg.inner_text("body"), "Returning to the app after the idle limit locks it straight away")
             await unlock(pg, "new passcode 2026")
             await pg.evaluate("A.lock()"); await pg.wait_for_timeout(800)
             ok(await pg.evaluate("VAULT===null && db.athletes.length===0") and "Unlock your records" in await pg.inner_text("body"), "Lock clears the key and the decrypted records")
