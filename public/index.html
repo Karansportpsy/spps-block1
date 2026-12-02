@@ -327,7 +327,8 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 .bar .tr{position:relative;flex:1;width:22px;border-radius:99px;background:var(--card2);display:flex;align-items:flex-end}
 .bar .fl{width:100%;border-radius:99px}
 .bar .tip{position:absolute;top:-24px;left:50%;transform:translateX(-50%);font-size:11px;background:var(--ink);color:var(--bg);padding:1px 7px;border-radius:6px;white-space:nowrap}
-.bar span{font-size:12px;color:var(--mute)}
+.bar span{font-size:12px;color:var(--mute)}.bar span.now{color:var(--ink);font-weight:600}.bars{container-type:inline-size}.lb1{display:none}@container (max-width:310px){.lb3{display:none}.lb1{display:inline}}.bars.dn{gap:4px}.bars.dn .bar .tr{width:100%;max-width:22px}.bars.dn .bar span{font-size:10px}
+.pvseg{display:inline-flex;gap:2px;background:var(--card2);border-radius:11px;padding:3px}.pvseg button{border:0;background:none;color:var(--mute);min-height:36px;padding:0 12px;border-radius:8px;font-size:12px;font-weight:500;cursor:pointer}.pvseg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.25)}.pvseg button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}.pvnav{display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap}.pvnav button:disabled{opacity:.45;cursor:default}
 .list .it{display:flex;align-items:center;gap:12px;padding:10px;border-radius:16px;background:var(--card2);margin-bottom:8px}
 .list .it.hot{background:var(--brandgrad);color:#fff}
 .list .it.hot .mute{color:rgba(255,255,255,.85)}.list .it.hot .tag{background:rgba(255,255,255,.16);color:#fff}.list .it.hot .go{background:var(--gold)}
@@ -439,7 +440,7 @@ details.more summary{cursor:pointer;font-size:13px;color:var(--mute);padding:8px
 /* ================= Storage (same key as v1: existing records load unchanged) ================= */
 const KEY="spps_block1_v1";
 const LOGO="logo.webp";
-const APP_VERSION="1.15.0"; const LEGAL_VERSION="2026-11-29.2";
+const APP_VERSION="1.16.0"; const LEGAL_VERSION="2026-11-29.2";
 const blank=()=>({athletes:[],sessions:[],assessments:[],shares:[],disclosures:[],notifs:{},log:[],drafts:{},comps:[],tools:[],results:[],settings:{practitioner:"",staleDays:21,moodLow:2,changePct:10,passHash:"",passSalt:"",autoLock:15,theme:"dark",lastAthlete:"",lastBackup:""}});
 /* Earlier builds stored item-level questionnaire answers; keep the scores as results and drop the item answers */
 const migrateForms=d=>{if(d&&Array.isArray(d.forms)&&d.forms.length){d.results=d.results||[];d.forms.forEach(fm=>{const rows=(d.assessments||[]).filter(x=>x.formId===fm.id);if(!rows.length)return;
@@ -679,14 +680,43 @@ function jargonHTML(t,limit){const h=jargonHits(t);let o="";if(h.j.length)o+=`<s
 /* ================= Charts ================= */
 const ws=d=>{const x=new Date(d+"T00:00:00");x.setDate(x.getDate()-((x.getDay()+6)%7));return iso(x)};
 function smooth(p,lo,hi){if(p.length<2)return"";let d=`M${p[0][0].toFixed(1)} ${p[0][1].toFixed(1)}`;const cl=v=>Math.max(hi,Math.min(lo,v));for(let i=0;i<p.length-1;i++){const a=p[i-1]||p[i],b=p[i],c=p[i+1],e=p[i+2]||c;d+=` C${(b[0]+(c[0]-a[0])/6).toFixed(1)} ${cl(b[1]+(c[1]-a[1])/6).toFixed(1)},${(c[0]-(e[0]-b[0])/6).toFixed(1)} ${cl(c[1]-(e[1]-b[1])/6).toFixed(1)},${c[0].toFixed(1)} ${c[1].toFixed(1)}`}return d}
-function weekly(){const w0=ws(today());const wk=[];for(let i=11;i>=0;i--)wk.push(addDays(w0,-7*i));const cnt=(arr)=>wk.map(w=>arr.filter(d=>d>=w&&d<addDays(w,7)).length);
-  return {wk,a:cnt(db.sessions.map(s=>s.date)),b:cnt(db.sessions.filter(s=>s.nextStep).map(s=>s.date))}}
-function lineChart(){const {wk,a,b}=weekly();const W=640,H=230,L=34,R=12,T=14,B=30;const mx=Math.max(2,...a,...b);const top=Math.ceil(mx/2)*2;
-  const x=i=>L+i*(W-L-R)/(wk.length-1),y=v=>H-B-v/top*(H-T-B);
+/* ================= Activity views: days, weeks, months, years =================
+   One choice (kept on this device) drives both the Activity line and the sessions bars on Today. */
+const PERS=[["day","Days"],["week","Weeks"],["month","Months"],["year","Years"]],PER_KEYS={a:"spps-activity-view",s:"spps-sessions-view"},PER_DEF={a:"week",s:"day"},GRAD=["#4fd0cb,#29ABA7","#f6a8bb,#EB829C","#e9c463,#D3A32D","#2fa58a,#177D69","#3f9bd0,#1673A3","#f6a8bb,#EB829C","#4fd0cb,#29ABA7"];
+const perNow=tile=>{try{const v=localStorage.getItem(PER_KEYS[tile]);return PERS.some(p=>p[0]===v)?v:PER_DEF[tile]}catch(e){return PER_DEF[tile]}};
+const ymd=(y,m,d)=>iso(new Date(y,m,d)),mShort=(y,m)=>new Date(y,m,1).toLocaleDateString(undefined,{month:"short"}),mLong=(y,m)=>new Date(y,m,1).toLocaleDateString(undefined,{month:"long",year:"numeric"}),dShort=d=>new Date(d+"T00:00:00").toLocaleDateString(undefined,{day:"numeric",month:"short"});
+const perSeg=(per,tile)=>`<div class="pvseg" role="group" aria-label="Show ${tile==="a"?"activity":"sessions"} by">${PERS.map(([k,l])=>`<button type="button" class="${per===k?"on":""}" aria-pressed="${per===k}" onclick="A.per('${tile}','${k}')">${l}</button>`).join("")}</div>`;
+const nS=n=>n+" session"+(n===1?"":"s");
+/* Activity trend: sessions and next steps agreed, in the last 30 days, 12 weeks, 12 months or 5 years */
+function actSeries(per){const t=today(),Y=+t.slice(0,4),M=+t.slice(5,7)-1,B=[];let range;
+  if(per==="day"){range="Last 30 days";for(let i=29;i>=0;i--){const d=addDays(t,-i);B.push({lo:d,hi:addDays(d,1),l:dShort(d),t:fmt(d)})}}
+  else if(per==="month"){range="Last 12 months";for(let i=11;i>=0;i--){const o=new Date(Y,M-i,1),y=o.getFullYear(),m=o.getMonth();B.push({lo:ymd(y,m,1),hi:ymd(y,m+1,1),l:mShort(y,m)+(m===0||i===11?" "+String(y).slice(2):""),t:mLong(y,m)})}}
+  else if(per==="year"){range="Last 5 years";for(let i=4;i>=0;i--){const y=Y-i;B.push({lo:y+"-01-01",hi:(y+1)+"-01-01",l:""+y,t:""+y})}}
+  else{range="Last 12 weeks";const w0=ws(t);for(let i=11;i>=0;i--){const lo=addDays(w0,-7*i);B.push({lo,hi:addDays(lo,7),l:dShort(lo),t:"Week of "+fmt(lo)})}}
+  const cnt=f=>B.map(x=>db.sessions.filter(s=>s.date>=x.lo&&s.date<x.hi&&f(s)).length);
+  return {per,B,range,a:cnt(()=>true),b:cnt(s=>!!s.nextStep)}}
+function lineChart(AS){const {per,B,a,b}=AS,n=B.length,W=640,H=230,L=34,R=12,T=14,Bt=30,mx=Math.max(2,...a,...b),top=Math.ceil(mx/2)*2,stp=Math.ceil(n/6),
+  x=i=>L+i*(W-L-R)/(n-1),y=v=>H-Bt-v/top*(H-T-Bt);
   let g="";for(let k=0;k<=4;k++){const v=top*k/4,yy=y(v);g+=`<line x1="${L}" x2="${W-R}" y1="${yy}" y2="${yy}" stroke="var(--line)"/><text x="${L-8}" y="${yy+4}" text-anchor="end">${Number.isInteger(v)?v:v.toFixed(1)}</text>`}
-  wk.forEach((w,i)=>{if(i%2===1||i===wk.length-1)g+=`<text x="${x(i)}" y="${H-8}" text-anchor="middle">${new Date(w+"T00:00:00").toLocaleDateString(undefined,{day:"numeric",month:"short"})}</text>`});
-  const pa=a.map((v,i)=>[x(i),y(v)]),pb=b.map((v,i)=>[x(i),y(v)]);
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Sessions and next steps per week, last 12 weeks">${g}<defs><linearGradient id="ar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#29ABA7" stop-opacity=".35"/><stop offset="1" stop-color="#29ABA7" stop-opacity="0"/></linearGradient></defs><path d="${smooth(pa,y(0),y(top))} L${x(wk.length-1)} ${y(0)} L${x(0)} ${y(0)}Z" fill="url(#ar)"/><path d="${smooth(pb,y(0),y(top))}" fill="none" stroke="var(--gold)" stroke-width="2" stroke-dasharray="5 5"/><path d="${smooth(pa,y(0),y(top))}" fill="none" stroke="var(--pu)" stroke-width="3.5" stroke-linecap="round"/>${pa.map((p,i)=>`<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="var(--pu)"><title>Week of ${esc(fmt(wk[i]))}: ${a[i]} sessions, ${b[i]} next steps</title></circle>`).join("")}</svg>`}
+  B.forEach((q,i)=>{if((n-1-i)%stp===0)g+=`<text x="${x(i)}" y="${H-8}" text-anchor="middle">${esc(q.l)}</text>`});
+  const pa=a.map((v,i)=>[x(i),y(v)]),pb=b.map((v,i)=>[x(i),y(v)]),unit={day:"day",week:"week",month:"month",year:"year"}[per];
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Sessions and next steps per ${unit}. ${esc(AS.range)}.">${g}<defs><linearGradient id="ar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#29ABA7" stop-opacity=".35"/><stop offset="1" stop-color="#29ABA7" stop-opacity="0"/></linearGradient></defs><path d="${smooth(pa,y(0),y(top))} L${x(n-1)} ${y(0)} L${x(0)} ${y(0)}Z" fill="url(#ar)"/><path d="${smooth(pb,y(0),y(top))}" fill="none" stroke="var(--gold)" stroke-width="2" stroke-dasharray="5 5"/><path d="${smooth(pa,y(0),y(top))}" fill="none" stroke="var(--pu)" stroke-width="3.5" stroke-linecap="round"/>${pa.map((p,i)=>`<circle cx="${p[0]}" cy="${p[1]}" r="${n>14?2.6:3.5}" fill="var(--pu)"><title>${esc(B[i].t)}: ${a[i]} sessions, ${b[i]} next steps</title></circle>`).join("")}</svg>`}
+/* Sessions bars: the days of a week, the weeks of a month, the months of a year, or five years. po steps back one week, month, year or five years. */
+function barSet(per,po){const t=today(),Y=+t.slice(0,4),M=+t.slice(5,7)-1,B=[];let title,cs;
+  if(per==="day"){const w=addDays(ws(t),-7*po);cs=w;["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].forEach((l,i)=>{const d=addDays(w,i);B.push({lo:d,hi:addDays(d,1),l,t:fmt(d),now:d===t})});
+    title=po===0?"Sessions this week":po===1?"Sessions last week":"Sessions in the week of "+fmt(w)}
+  else if(per==="week"){const o=new Date(Y,M-po,1),y=o.getFullYear(),m=o.getMonth(),ms=ymd(y,m,1),me=ymd(y,m+1,1);cs=ms;
+    for(let w=ws(ms);w<me;w=addDays(w,7)){const lo=w<ms?ms:w,e=addDays(w,7),hi=e>me?me:e;B.push({lo,hi,l:dShort(lo),t:"Week from "+fmt(lo),now:t>=lo&&t<hi})}
+    title=po===0?"Sessions this month":po===1?"Sessions last month":"Sessions in "+mLong(y,m)}
+  else if(per==="month"){const y=Y-po;cs=y+"-01-01";for(let m=0;m<12;m++)B.push({lo:ymd(y,m,1),hi:ymd(y,m+1,1),l:mShort(y,m),s:mShort(y,m).charAt(0).toUpperCase(),t:mLong(y,m),now:y===Y&&m===M});
+    title=po===0?"Sessions this year":po===1?"Sessions last year":"Sessions in "+y}
+  else{const end=Y-5*po;cs=(end-4)+"-01-01";for(let y=end-4;y<=end;y++)B.push({lo:y+"-01-01",hi:(y+1)+"-01-01",l:""+y,t:""+y,now:y===Y});title="Sessions by year"+(po?", "+(end-4)+" to "+end:"")}
+  const n=B.map(x=>db.sessions.filter(s=>s.date>=x.lo&&s.date<x.hi).length),first=db.sessions.reduce((m,s)=>!m||s.date<m?s.date:m,"");
+  return {B,n,title,total:n.reduce((s,v)=>s+v,0),prev:!!first&&first<cs,next:po>0}}
+function barTile(per,po){const {B,n,title,total,prev,next}=barSet(per,po),mx=Math.max(3,...n),top=Math.max(...n);
+  return `<div class="hd"><h2>${esc(title)}</h2><span style="flex:1"></span>${perSeg(per,"s")}</div>
+  <div class="bars${B.length>7?" dn":""}" role="img" aria-label="${esc(title)}: ${B.map((x,i)=>esc(x.l)+" "+n[i]).join(", ")}">${B.map((x,i)=>`<div class="bar" data-n="${n[i]}" title="${esc(x.t)}: ${nS(n[i])}"><div class="tr">${n[i]?`<div class="fl" style="height:${n[i]/mx*100}%;background:linear-gradient(${GRAD[i%7]})"></div>`:""}${n[i]&&n[i]===top?`<span class="tip">${n[i]}</span>`:""}</div><span${x.now?' class="now"':""}>${x.s?`<span class="lb3">${esc(x.l)}</span><span class="lb1">${esc(x.s)}</span>`:esc(x.l)}</span></div>`).join("")}</div>
+  <div class="pvnav"><button type="button" class="b sm sec" onclick="A.perGo(1)" ${prev?"":"disabled"}>‹ Earlier</button><button type="button" class="b sm sec" onclick="A.perGo(-1)" ${next?"":"disabled"}>Later ›</button><span class="small mute">${nS(total)} shown</span></div>`}
 function spark(pts,opts={}){
   if(pts.length<1)return"";const W=340,H=110,p=24;const vs=pts.map(x=>x.v);let lo=opts.min!=null?opts.min:Math.min(...vs),hi=opts.max!=null?opts.max:Math.max(...vs);if(lo===hi){lo-=1;hi+=1}
   const x=i=>p+(pts.length===1?(W-2*p)/2:i*(W-2*p)/(pts.length-1)),y=v=>H-p-(v-lo)/(hi-lo)*(H-2*p);
@@ -704,7 +734,7 @@ function undoable(label,fn,msg){const prev=JSON.stringify(db);fn();save();render
 /* ================= Actions ================= */
 let draftT;
 const A={
- go(v,id,tab){S.view=v;if(id!==undefined)S.id=id;S.tab=tab||"overview";S.ath=false;S.aedit=null;S.disc=false;S.dd=null;S.edit=null;S.pending=null;S.addOpen=false;if(v==="athlete"&&S.id){db.settings.lastAthlete=S.id;save()}render();window.scrollTo(0,0)},
+ go(v,id,tab){S.po=0;S.view=v;if(id!==undefined)S.id=id;S.tab=tab||"overview";S.ath=false;S.aedit=null;S.disc=false;S.dd=null;S.edit=null;S.pending=null;S.addOpen=false;if(v==="athlete"&&S.id){db.settings.lastAthlete=S.id;save()}render();window.scrollTo(0,0)},
  tab(t){S.tab=t;S.ath=false;S.aedit=null;S.disc=false;S.dd=null;S.edit=null;S.pending=null;S.tb=null;S.re=null;render()},
  async unlock(e){e.preventDefault();const p=$("pw").value,b=$("unb");if(b){b.disabled=true;b.textContent="Unlocking…"}
   const {cache,remote}=PENDING||{};let env,base,dirty=false,conflict=null;
@@ -864,6 +894,8 @@ const A={
  nRestore(k){undoable("Restore a notification",()=>{delete db.notifs[k]},"Restored.")},
  nReadAll(){buildNotifs().forEach(x=>{if(!nState(x.key))A.nSet(x.key,{nst:"read"})});save();render();toast("Marked all as read.")},
  nFilter(v){S.nf=v;render()},
+ per(tile,k){if(!PER_KEYS[tile]||!PERS.some(q=>q[0]===k))return;try{localStorage.setItem(PER_KEYS[tile],k)}catch(e){}S.po=0;render()},
+ perGo(n){S.po=Math.max(0,(S.po||0)+n);render()},
  async alOn(){if(!alSup()){toast("This browser cannot show pop-ups.");render();return}
   let p=Notification.permission;if(p==="default"){try{p=await Notification.requestPermission()}catch(e){p="denied"}}
   if(p!=="granted"){render();toast("Pop-ups were not allowed, so nothing was turned on.");return}
@@ -985,9 +1017,8 @@ function vHome(){
   /* continue where you left off */
   const drafts=Object.keys(db.drafts).map(id=>({a:ath(id),d:db.drafts[id]})).filter(x=>x.a);
   const la=ath(db.settings.lastAthlete);
-  /* weekday bars */
-  const wd=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],wc=wd.map((_,i)=>thisWeek.filter(s=>s.date===addDays(w0,i)).length),wmax=Math.max(3,...wc);
-  const grad=["#4fd0cb,#29ABA7","#f6a8bb,#EB829C","#e9c463,#D3A32D","#2fa58a,#177D69","#3f9bd0,#1673A3","#f6a8bb,#EB829C","#4fd0cb,#29ABA7"];
+  /* activity views */
+  const perA=perNow("a"),perS=perNow("s"),po=S.po||0,AS=actSeries(perA);
   const shown=S.showAll?need:need.slice(0,5);
   const sh=[["Coach summary allowed",db.athletes.filter(a=>a.consent&&a.consent.recorded&&a.consent.coach).length,"var(--g)"],["Not shared",db.athletes.filter(a=>a.consent&&a.consent.recorded&&!a.consent.coach).length,"var(--bl)"],["Not recorded",db.athletes.filter(a=>!a.consent||!a.consent.recorded).length,"var(--pk)"]];
   const comp=db.athletes.map(complete);const stepNames=comp[0].st.map(x=>x[0]).slice(1);
@@ -997,9 +1028,9 @@ function vHome(){
   <div class="dash"><div class="stack">
   ${isMon?`<div class="card" style="border-color:var(--acc)"><div class="hd"><h2>New week: quick review</h2></div><p class="mute">${notSeen14} athlete${notSeen14===1?"":"s"} not seen in 14 days or more · ${due.length} next step${due.length===1?"":"s"} due within a week · ${comp7} competition${comp7===1?"":"s"} in the next 7 days · ${urgent} urgent flag${urgent===1?"":"s"}.</p></div>`:""}
   <div class="stats">${st("s1","Active athletes",db.athletes.length,"View all athletes","A.go('athletes')",ill.a)}${st("s2","Need attention",need.length,urgent?urgent+" urgent":"See list below","document.getElementById('needs').scrollIntoView({behavior:'smooth'})",ill.b)}${st("s3","Due within 7 days",due.length,"See what is due","document.getElementById('dues').scrollIntoView({behavior:'smooth'})",ill.c)}${st("s4","Sessions this month",monthS,thisWeek.length+" this week","void 0",ill.d)}</div>
-  <div class="g2"><div class="card"><div class="hd"><h2>Activity</h2><span style="flex:1"></span><span class="tag">Last 12 weeks</span></div><div class="chart">${lineChart()}</div><div class="legend"><span><i></i>Sessions</span><span><i class="d"></i>Next steps agreed</span></div></div>
+  <div class="g2"><div class="card"><div class="hd"><h2>Activity</h2><span style="flex:1"></span>${perSeg(perA,"a")}</div><p class="small mute" style="margin:0 0 6px">${esc(AS.range)}</p><div class="chart">${lineChart(AS)}</div><div class="legend"><span><i></i>Sessions</span><span><i class="d"></i>Next steps agreed</span><span style="flex:1"></span><span>${nS(AS.a.reduce((s,v)=>s+v,0))} · ${AS.b.reduce((s,v)=>s+v,0)} next step${AS.b.reduce((s,v)=>s+v,0)===1?"":"s"}</span></div></div>
   ${calCard()}</div>
-  <div class="g2b"><div class="card"><div class="hd"><h2>Sessions this week</h2></div><div class="bars">${wd.map((d,i)=>`<div class="bar"><div class="tr">${wc[i]?`<div class="fl" style="height:${wc[i]/wmax*100}%;background:linear-gradient(${grad[i]})"></div>`:""}${wc[i]&&wc[i]===Math.max(...wc)?`<span class="tip">${wc[i]}</span>`:""}</div><span>${d}</span></div>`).join("")}</div></div>
+  <div class="g2b"><div class="card">${barTile(perS,po)}</div>
   <div class="card" id="needs"><div class="hd"><h2>Needs attention (${need.length})</h2></div>
    ${need.length?`<div class="list">${shown.map((x,i)=>{const bad=x.r.some(q=>q.lvl==="bad");return `<div class="it ${i===0&&bad?"hot":""}">${av(x.a.name)}<div class="tx"><b>${esc(x.a.name)}</b><span class="mute small">${esc(x.a.sport)}</span><div>${x.r.filter(q=>q.lvl!=="info").map(q=>`<span class="tag ${q.lvl==="bad"?"bad":"warn"}">${q.lvl==="bad"?"Urgent · ":"Watch · "}${esc(q.txt)}</span>`).join("")}</div></div><button class="go" onclick="A.go('athlete','${x.a.id}')" aria-label="Open ${esc(x.a.name)}">${ic("arrow")}</button></div>`}).join("")}</div>${need.length>5?`<button class="b sec sm" onclick="A.showAll()">${S.showAll?"Show top 5":"Show all "+need.length}</button>`:""}`
    :`<div class="caught">${ic("check",'style="color:var(--ok)"')}<div><b>All caught up.</b><p class="mute small" style="margin:0">Nobody flagged. Flags come from overdue next steps, long gaps, low mood ratings and scores worse than baseline.</p></div></div>`}

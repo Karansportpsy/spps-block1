@@ -666,6 +666,70 @@ async def main():
             ok(await pg.evaluate("document.documentElement.scrollWidth<=innerWidth+1"), "The pop-up settings fit a phone screen")
             await pg.set_viewport_size({"width": 1440, "height": 1000})
             await pg.evaluate(f"""(()=>{{db.athletes=db.athletes.filter(a=>a.id!=='{al_a}');db.sessions=db.sessions.filter(s=>s.athleteId!=='{al_a}');db.notifs={{}};alClear();A.go('home')}})()"""); await pg.wait_for_timeout(200)
+            # activity views: days, weeks, months, years (expected values worked out independently here, not by the app's code)
+            import datetime as dt
+            VT = dt.date.fromisoformat(await pg.evaluate("today()"))
+            def v_mon(d): return d - dt.timedelta(days=d.weekday())
+            def v_addm(y, m, k): n = y * 12 + (m - 1) + k; return n // 12, n % 12 + 1
+            def v_cnt(rows, lo, hi, step=False): return sum(1 for d, s in rows if lo <= d < hi and (s or not step))
+            def v_act(per, rows):
+                if per == "day": bk = [(VT - dt.timedelta(days=i), VT - dt.timedelta(days=i - 1)) for i in range(29, -1, -1)]
+                elif per == "week": bk = [(v_mon(VT) - dt.timedelta(days=7 * i), v_mon(VT) - dt.timedelta(days=7 * i - 7)) for i in range(11, -1, -1)]
+                elif per == "month":
+                    bk = []
+                    for i in range(11, -1, -1):
+                        y, m = v_addm(VT.year, VT.month, -i); y2, m2 = v_addm(y, m, 1); bk.append((dt.date(y, m, 1), dt.date(y2, m2, 1)))
+                else: bk = [(dt.date(VT.year - i, 1, 1), dt.date(VT.year - i + 1, 1, 1)) for i in range(4, -1, -1)]
+                return [v_cnt(rows, a, b) for a, b in bk], [v_cnt(rows, a, b, True) for a, b in bk]
+            def v_bars(per, po, rows):
+                if per == "day": w = v_mon(VT) - dt.timedelta(days=7 * po); bk = [(w + dt.timedelta(days=i), w + dt.timedelta(days=i + 1)) for i in range(7)]; cs = w
+                elif per == "week":
+                    y, m = v_addm(VT.year, VT.month, -po); ms = dt.date(y, m, 1); y2, m2 = v_addm(y, m, 1); me = dt.date(y2, m2, 1); bk = []; w = v_mon(ms); cs = ms
+                    while w < me: bk.append((max(w, ms), min(w + dt.timedelta(days=7), me))); w += dt.timedelta(days=7)
+                elif per == "month": y = VT.year - po; bk = [(dt.date(y, m, 1), dt.date(y + (m == 12), m % 12 + 1, 1)) for m in range(1, 13)]; cs = dt.date(y, 1, 1)
+                else: end = VT.year - 5 * po; bk = [(dt.date(y, 1, 1), dt.date(y + 1, 1, 1)) for y in range(end - 4, end + 1)]; cs = dt.date(end - 4, 1, 1)
+                first = min((d for d, s in rows), default=None)
+                return [v_cnt(rows, a, b) for a, b in bk], bool(first and first < cs)
+            offs = [0, 0, -1, -3, -10, -40, -100, -400, -800]; stepoffs = {0, -10, -400}
+            v_ath = await pg.evaluate("""(o)=>{const t=today(),cs={recorded:true,coach:false,coachName:'',fields:{},date:'',note:''},a={id:uid(),name:'Vera Views',sport:'X',level:'',start:addDays(t,-900),goals:[],consent:cs};db.athletes.push(a);
+              o.forEach(([n,st])=>db.sessions.push({id:uid(),athleteId:a.id,date:addDays(t,n),note:'',mood:null,nextStep:st?'step':'',cue:'',due:'',dueTime:'',done:false,athleteNote:'',tags:[],readOn:''}));render();return a.id}""", [[n, n in stepoffs] for n in offs])
+            await pg.evaluate("localStorage.removeItem('spps-activity-view');localStorage.removeItem('spps-sessions-view');A.go('home')"); await pg.wait_for_timeout(300)
+            rows = [(dt.date.fromisoformat(d), bool(s)) for d, s in await pg.evaluate("db.sessions.map(s=>[s.date,s.nextStep])")]
+            ok(await pg.locator(".pvseg").count() == 2, "The activity and sessions tiles each have a Days / Weeks / Months / Years switch")
+            ok(await pg.locator(".pvseg").nth(0).locator("button.on").inner_text() == "Weeks" and await pg.locator(".pvseg").nth(1).locator("button.on").inner_text() == "Days" and await pg.locator("h2:has-text('Sessions this week')").count() == 1 and await pg.locator("text=Last 12 weeks").count() == 1, "The tiles open on weeks (activity) and days (sessions this week), as before")
+            POINTS = "[...document.querySelectorAll('.chart svg circle title')].map(e=>e.textContent)"
+            BARS = "[...document.querySelectorAll('.bars .bar')].map(e=>+e.dataset.n)"
+            for per, label, npts, rng in [("day", "Days", 30, "Last 30 days"), ("week", "Weeks", 12, "Last 12 weeks"), ("month", "Months", 12, "Last 12 months"), ("year", "Years", 5, "Last 5 years")]:
+                await pg.locator(".pvseg").nth(0).locator(f"button:has-text('{label}')").click(); await pg.wait_for_timeout(250)
+                pts = [tuple(map(int, re.search(r": (\d+) sessions, (\d+) next steps", x).groups())) for x in await pg.evaluate(POINTS)]
+                ea, eb = v_act(per, rows)
+                ok([p[0] for p in pts] == ea and [p[1] for p in pts] == eb and len(pts) == npts, f"Activity by {per}: {npts} points match the records ({sum(ea)} sessions)")
+                ok(await pg.locator(f"text={rng}").count() >= 1 and await pg.locator(".pvseg").nth(0).locator("button.on").inner_text() == label, f"Activity says '{rng}' and marks {label} as chosen")
+            ok(await pg.evaluate("localStorage.getItem('spps-activity-view')") == "year", "The activity choice is remembered on this device")
+            await pg.evaluate("A.go('athletes')"); await pg.evaluate("A.go('home')"); await pg.wait_for_timeout(250)
+            ok(await pg.locator(".pvseg").nth(0).locator("button.on").inner_text() == "Years" and await pg.locator(".pvseg").nth(1).locator("button.on").inner_text() == "Days", "Leaving Today and coming back keeps both choices separately")
+            for per, label, nb, t0, t1 in [("day", "Days", 7, "Sessions this week", "Sessions last week"), ("week", "Weeks", None, "Sessions this month", "Sessions last month"), ("month", "Months", 12, "Sessions this year", "Sessions last year"), ("year", "Years", 5, "Sessions by year", "Sessions by year, ")]:
+                await pg.locator(".pvseg").nth(1).locator(f"button:has-text('{label}')").click(); await pg.wait_for_timeout(250)
+                bars = await pg.evaluate(BARS); eb0, ep0 = v_bars(per, 0, rows)
+                ok(bars == eb0 and (nb is None or len(bars) == nb) and await pg.locator(f"h2:has-text('{t0}')").count() == 1, f"Sessions by {per}: {len(bars)} bars match the records, titled '{t0}'")
+                ok(await pg.locator("button:has-text('Later')").is_disabled() and (await pg.locator("button:has-text('Earlier')").is_disabled()) == (not ep0), f"{label}: 'Later' is off on the current period and 'Earlier' is on only while older sessions exist")
+                if ep0:
+                    await pg.locator("button:has-text('Earlier')").click(); await pg.wait_for_timeout(250)
+                    eb1, ep1 = v_bars(per, 1, rows); bars = await pg.evaluate(BARS)
+                    ok(bars == eb1 and await pg.locator(f"h2:has-text('{t1}')").count() == 1 and not await pg.locator("button:has-text('Later')").is_disabled(), f"{label}: stepping back one period shows that period's sessions ({sum(bars)}) and enables 'Later'")
+                    await pg.locator("button:has-text('Later')").click(); await pg.wait_for_timeout(200)
+                    ok(await pg.evaluate(BARS) == eb0, f"{label}: 'Later' returns to the current period")
+            await pg.locator(".pvseg").nth(1).locator("button:has-text('Months')").click(); await pg.wait_for_timeout(200)
+            await pg.locator("button:has-text('Earlier')").click(); await pg.evaluate("A.go('home')"); await pg.wait_for_timeout(200)
+            ok(await pg.locator("h2:has-text('Sessions this year')").count() == 1, "Opening Today again starts on the current period, not an old one")
+            ok(await pg.locator(".pvseg button[aria-pressed=true]").count() == 2 and await pg.locator(".pvseg").first.get_attribute("role") == "group", "The switches tell screen readers which view is chosen")
+            await pg.set_viewport_size({"width": 390, "height": 844}); await pg.wait_for_timeout(300)
+            await pg.locator(".pvseg").nth(1).scroll_into_view_if_needed(); await pg.screenshot(path=str(ROOT / "tests" / "out" / "phone-activity-views.png"))
+            ok(await pg.evaluate("document.documentElement.scrollWidth<=innerWidth+1") and await pg.evaluate("[...document.querySelectorAll('.bars .bar span:not(.tip)')].filter(e=>e.getClientRects().length).every(e=>e.getBoundingClientRect().width>0&&e.getBoundingClientRect().right<=innerWidth)") and await pg.evaluate("[...document.querySelectorAll('.bars .lb3')].filter(e=>e.getClientRects().length).length")==12, "Twelve month bars and their labels fit a phone screen, with three-letter month names")
+            await pg.set_viewport_size({"width": 1440, "height": 1000}); await pg.wait_for_timeout(300)
+            ok(await pg.evaluate("[...document.querySelectorAll('.bars .lb1')].filter(e=>e.getClientRects().length).length")==12 and await pg.evaluate("[...document.querySelectorAll('.bars .lb3')].filter(e=>e.getClientRects().length).length")==0, "In the narrower laptop tile the month names shrink to single letters so they do not run together")
+            await pg.evaluate("window.scrollTo(0,0)"); await pg.wait_for_timeout(150); await pg.screenshot(path=str(ROOT / "tests" / "out" / "laptop-activity-views.png"), full_page=False)
+            await pg.evaluate(f"""(()=>{{db.athletes=db.athletes.filter(a=>a.id!=='{v_ath}');db.sessions=db.sessions.filter(s=>s.athleteId!=='{v_ath}');localStorage.removeItem('spps-activity-view');localStorage.removeItem('spps-sessions-view');A.go('home')}})()"""); await pg.wait_for_timeout(200)
             # calendar marks held sessions, follow-ups and competitions as separate dots
             r = await pg.evaluate("""(()=>{const t=today(),id=db.athletes[0].id;S.cal=null;
               db.sessions.push({id:uid(),athleteId:id,date:t,note:'x',mood:null,nextStep:'Calendar follow-up',cue:'',due:addDays(t,1),dueTime:'09:30',done:false});
