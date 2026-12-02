@@ -417,6 +417,7 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 .athsheet .an{border:1px solid #d6dde6;border-left:5px solid #1673A3;border-radius:10px;padding:10px 14px;margin:10px 0;background:#f7fafc;break-inside:avoid}.athsheet .an.nw{border-left-color:#D3A32D}.athsheet .an p{margin:6px 0}
 .tg{display:inline-block;padding:2px 10px;border-radius:99px;background:#e8f1f8;color:#0B2555;font-size:12.5px;font-weight:600;margin:0 6px 0 0}.athsheet .tg.rd{background:#e3f4ee;color:#177D69}
 details.more summary{cursor:pointer;font-size:13px;color:var(--mute);padding:8px 0}details.more[open] summary{color:var(--ink)}
+.abt{display:grid;grid-template-columns:104px 1fr;gap:8px 12px;font-size:14px;margin:0}.abt dt{color:var(--mute)}.abt dd{margin:0;word-break:break-word}.abt a{color:inherit}
 .anote{border-left:3px solid var(--acc);padding:2px 0 2px 10px;margin:8px 0}.anote .tg{background:var(--infobg);color:var(--info)}
 @media print{.side,.top,.noprint,.ptabs,.toast{display:none!important}.app{display:block}body{background:#fff;color:#111}.main{padding:0}.sheet{padding:0;border-radius:0}}
 </style>
@@ -431,7 +432,7 @@ details.more summary{cursor:pointer;font-size:13px;color:var(--mute);padding:8px
 /* ================= Storage (same key as v1: existing records load unchanged) ================= */
 const KEY="spps_block1_v1";
 const LOGO="logo.webp";
-const APP_VERSION="1.12.0"; const LEGAL_VERSION="2026-11-29.2";
+const APP_VERSION="1.13.0"; const LEGAL_VERSION="2026-11-29.2";
 const blank=()=>({athletes:[],sessions:[],assessments:[],shares:[],disclosures:[],log:[],drafts:{},comps:[],tools:[],results:[],settings:{practitioner:"",staleDays:21,moodLow:2,changePct:10,passHash:"",passSalt:"",autoLock:15,theme:"dark",lastAthlete:"",lastBackup:""}});
 /* Earlier builds stored item-level questionnaire answers; keep the scores as results and drop the item answers */
 const migrateForms=d=>{if(d&&Array.isArray(d.forms)&&d.forms.length){d.results=d.results||[];d.forms.forEach(fm=>{const rows=(d.assessments||[]).filter(x=>x.formId===fm.id);if(!rows.length)return;
@@ -443,7 +444,7 @@ const hydrate=d=>d?clean(Object.assign(blank(),migrateForms(d),{settings:Object.
 const NOTE_TAGS=[["homework","Homework"],["practice","Practice"],["think","Think about"],["bring","Bring next time"],["question","Question to answer"]];
 const ID_RE=/^[A-Za-z0-9_-]{1,64}$/,DATE_RE=/^\d{4}-\d{2}-\d{2}$/,TIME_RE=/^\d{2}:\d{2}$/;
 const K_ID=new Set(["id","athleteId","compId","toolId","formId"]),K_NUM=new Set(["score","importance","mood","rating","readiness","value","staleDays","moodLow","changePct","autoLock","min","max","step","edits"]),
- K_DATE=new Set(["date","due","end","start","doneDate","lastBackup","readOn"]),K_ENUM={priority:["A","B","C"],dir:["higher","lower","none"],reasonType:["other","self","others","child","law"],informed:["not_yet","before","after","no"]},TS_RE=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}[0-9T:.+Z-]*$/;
+ K_DATE=new Set(["date","due","end","start","doneDate","lastBackup","readOn","dob","ageOn"]),K_ENUM={priority:["A","B","C"],dir:["higher","lower","none"],reasonType:["other","self","others","child","law"],informed:["not_yet","before","after","no"]},EMAIL_RE=/^[^\s@]+@[^\s@]+\.[^\s@]+$/,PHONE_RE=/^[0-9+()\-\s.]{6,20}$/,TS_RE=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}[0-9T:.+Z-]*$/;
 function clean(d){const map={},fixId=v=>{if(v==null||v==="")return v===null?null:"";v=String(v);if(ID_RE.test(v))return v;return map[v]||(map[v]=uid())};
   const walk=o=>{if(Array.isArray(o)){o.forEach(x=>{if(x&&typeof x==="object")walk(x)});return}
    if(!o||typeof o!=="object")return;for(const k of Object.keys(o)){const v=o[k];
@@ -452,6 +453,10 @@ function clean(d){const map={},fixId=v=>{if(v==null||v==="")return v===null?null
     else if(K_NUM.has(k)&&typeof v!=="boolean"){if(v===null||v===""||v===undefined)o[k]=v===""?"":null;else{const n=Number(v);o[k]=Number.isFinite(n)?n:null}}
     else if(K_DATE.has(k)){if(v!=null&&typeof v!=="object")o[k]=DATE_RE.test(String(v))?String(v):""}
     else if(k==="dueTime")o[k]=TIME_RE.test(String(v||""))?String(v):"";
+    else if(k==="age"){const n=typeof v==="number"?v:(typeof v==="string"&&/^\d{1,3}$/.test(v)?+v:NaN);o[k]=Number.isInteger(n)&&n>=3&&n<=100?n:null}
+    else if(k==="phone")o[k]=typeof v==="string"&&PHONE_RE.test(v.trim())&&(v.match(/\d/g)||[]).length>=6?v.trim():"";
+    else if(k==="email")o[k]=typeof v==="string"&&v.length<=120&&EMAIL_RE.test(v.trim())?v.trim():"";
+    else if(k==="organisation"||k==="experience"||k==="address")o[k]=typeof v==="string"?v.slice(0,k==="address"?300:k==="experience"?200:120):"";
     else if(k==="editedOn"||k==="ts"){if(v!=null&&typeof v!=="object")o[k]=TS_RE.test(String(v))?String(v):""}
     else if(K_ENUM[k]){if(v!=null&&!K_ENUM[k].includes(v))o[k]=K_ENUM[k][k==="priority"?1:0]}
     else if(k==="type"&&typeof v==="string"&&typeof STYPES==="object"&&!STYPES[v])o[k]="raw";
@@ -769,8 +774,9 @@ const A={
   if(!confirm("Replace your current records with the version saved "+new Date(data.saved_at).toLocaleString()+"? The current version stays in history."))return;
   try{db=hydrate(await openEnv(data.envelope,VAULT));log("Restored an earlier version ("+new Date(data.saved_at).toLocaleString()+")");S.history=null;render();toast("Earlier version restored.")}catch(e){toast("Could not open that version.")}},
  addAthlete(e){e.preventDefault();const f=new FormData(e.target);const a={id:uid(),name:f.get("name").trim(),sport:f.get("sport").trim(),level:f.get("level").trim(),start:f.get("start")||today(),goals:[],presenting:"",consent:{recorded:false,coach:false,coachName:"",fields:{...SHARE_DEFAULT},date:"",note:""}};
-  if(!a.name)return;db.athletes.push(a);log("Created athlete record",a.id);persistStorage();A.go("athlete",a.id,"record");toast("Record created. Next: goals and sharing rules.")},
+  if(!a.name)return;const bd=applyDetails(a,f);if(bd){bad(e,bd);return}db.athletes.push(a);log("Created athlete record",a.id);persistStorage();A.go("athlete",a.id,"record");toast("Record created. Next: goals and sharing rules.")},
  saveRecord(e){e.preventDefault();const a=ath(S.id),f=new FormData(e.target);a.name=f.get("name").trim();a.sport=f.get("sport").trim();a.level=f.get("level").trim();a.start=f.get("start");a.presenting=f.get("presenting");
+  const bd=applyDetails(a,f);if(bd){bad(e,bd);return}
   a.goals=f.get("goals").split("\n").map(x=>x.trim()).filter(Boolean);log("Edited record",a.id);render();toast("Record saved")},
  saveConsent(e){e.preventDefault();const a=ath(S.id),f=new FormData(e.target);
   a.consent={recorded:true,coach:f.get("coach")==="yes",coachName:f.get("coachName").trim(),date:f.get("date")||today(),note:f.get("note").trim(),fields:Object.fromEntries(SHARE_ITEMS.map(([k])=>[k,["yes","ask","no"].includes(f.get("r_"+k))?f.get("r_"+k):"no"]))};
@@ -919,7 +925,7 @@ const A={
  calDay(d){S.calDay=S.calDay===d?null:d;render()},
  showAll(){S.showAll=!S.showAll;render()},
  toggleAdd(){S.addOpen=!S.addOpen;render();if(S.addOpen)setTimeout(()=>{const i=document.querySelector('input[name=name]');i&&i.focus()},0)},
- search(v){const o=$("sr");if(!o)return;v=v.trim().toLowerCase();if(!v){o.innerHTML="";return}const r=db.athletes.filter(a=>(a.name+" "+a.sport+" "+a.level).toLowerCase().includes(v)).slice(0,6);
+ search(v){const o=$("sr");if(!o)return;v=v.trim().toLowerCase();if(!v){o.innerHTML="";return}const r=db.athletes.filter(a=>(a.name+" "+a.sport+" "+a.level+" "+(a.organisation||"")).toLowerCase().includes(v)).slice(0,6);
   o.innerHTML=r.length?r.map(a=>`<button onclick="A.go('athlete','${a.id}')">${av(a.name)}<span><b>${esc(a.name)}</b><br><span class="mute small">${esc(a.sport)}</span></span></button>`).join(""):'<div class="mute small" style="padding:8px 10px">No athlete matches.</div>'},
 };
 function finishUnlock(){S.lockNote="";S.unlocked=true;S.vaultState="open";PENDING=null;lastAct=Date.now();applyTheme();persistStorage();
@@ -995,7 +1001,7 @@ function calCard(){const now=new Date();const c=S.cal||{y:now.getFullYear(),m:no
   <div class="cal">${["M","T","W","T","F","S","S"].map(d=>`<div class="dw">${d}</div>`).join("")}${cells}</div><div class="legend" style="margin-top:8px"><span><b class="lgd" style="background:var(--teal)"></b>Session</span><span><b class="lgd" style="background:var(--gold)"></b>Follow-up</span><span><b class="lgd" style="background:var(--pink)"></b>Competition</span></div>${det}</div>`}
 function vAthletes(){
   return `<div class="hd"><div><h1>Athletes</h1><p class="sub" style="margin:0">One private record per athlete.</p></div><span style="flex:1"></span><button class="b" onclick="A.toggleAdd()">${S.addOpen?"Close":"+ Add athlete"}</button></div>
-  ${S.addOpen?`<div class="card" style="margin:14px 0"><h2>Add athlete</h2><form onsubmit="A.addAthlete(event)"><div class="f2"><div><label class="l">Name or code</label><input class="i" name="name" required></div><div><label class="l">Sport</label><input class="i" name="sport"></div><div><label class="l">Level</label><input class="i" name="level" placeholder="e.g. state, academy"></div><div><label class="l">Start date</label><input class="i" type="date" name="start" value="${today()}"></div></div><p style="margin-top:14px"><button class="b">Create record</button></p></form></div>`:""}
+  ${S.addOpen?`<div class="card" style="margin:14px 0"><h2>Add athlete</h2><form onsubmit="A.addAthlete(event)"><div class="f2"><div><label class="l">Name or code</label><input class="i" name="name" required></div><div><label class="l">Sport</label><input class="i" name="sport"></div><div><label class="l">Level</label><input class="i" name="level" placeholder="e.g. state, academy"></div><div><label class="l">Start date</label><input class="i" type="date" name="start" value="${today()}"></div></div><details class="more" style="margin-top:10px"><summary>More details: date of birth, organisation, experience, contact</summary><div style="margin-top:10px">${detailFields({},"n")}</div></details><p style="margin-top:14px"><button class="b">Create record</button></p></form></div>`:""}
   <div class="card" style="margin-top:14px">${db.athletes.length?`<div class="list">${db.athletes.map(a=>{const c=complete(a);const r=attention(a);const bad=r.some(q=>q.lvl==="bad");return `<div class="it">${av(a.name)}<div class="tx"><b>${esc(a.name)}</b><span class="mute small">${esc(a.sport)}${a.level?" · "+esc(a.level):""} · ${sess(a.id).length} session${sess(a.id).length===1?"":"s"}</span><div>${a.consent&&a.consent.recorded?(a.consent.coach?'<span class="tag ok">Coach summary allowed</span>':'<span class="tag">Not shared</span>'):'<span class="tag warn">Sharing not recorded</span>'}${bad?'<span class="tag bad">Urgent flag</span>':""}</div></div>${ring(c.pct,46)}<button class="go" onclick="A.go('athlete','${a.id}')" aria-label="Open ${esc(a.name)}">${ic("arrow")}</button></div>`}).join("")}</div>`:'<div class="empty">No athletes yet.</div>'}</div>`;
 }
 function vAthlete(){
@@ -1005,7 +1011,7 @@ function vAthlete(){
   const body=S.tab==="overview"?tOverview(a):S.tab==="sessions"?tSessions(a):S.tab==="comps"?tComps(a):S.tab==="assess"?tAssess(a):S.tab==="progress"?tProgress(a):S.tab==="summary"?tSummary(a):tRecord(a);
   const c=complete(a);
   return `<div class="noprint"><a href="#" onclick="A.go('athletes');return false" class="small mute">← All athletes</a></div>
-  <div class="card noprint" style="margin-top:10px"><div class="head">${av(a.name,1)}<div class="tx"><h1 style="margin:0">${esc(a.name)}</h1><p class="mute" style="margin:0">${esc(a.sport)}${a.level?" · "+esc(a.level):""} · started ${fmt(a.start)}</p><p style="margin:8px 0 0"><button class="b sm" onclick="A.showAthlete()">Athlete screen</button></p></div><div class="hc">${ring(c.pct,64)}<div class="small"><b>Record ${c.pct}% complete</b><br><span class="mute">${c.st.filter(x=>!x[1]).map(x=>x[0]).slice(0,2).join(", ")||"All setup steps done"}</span></div></div></div></div>
+  <div class="card noprint" style="margin-top:10px"><div class="head">${av(a.name,1)}<div class="tx"><h1 style="margin:0">${esc(a.name)}</h1><p class="mute" style="margin:0">${esc(a.sport)}${a.level?" · "+esc(a.level):""} ${ageOf(a)!=null?" · age "+ageOf(a):""}${a.organisation?" · "+esc(a.organisation):""} · started ${fmt(a.start)}</p><p style="margin:8px 0 0"><button class="b sm" onclick="A.showAthlete()">Athlete screen</button></p></div><div class="hc">${ring(c.pct,64)}<div class="small"><b>Record ${c.pct}% complete</b><br><span class="mute">${c.st.filter(x=>!x[1]).map(x=>x[0]).slice(0,2).join(", ")||"All setup steps done"}</span></div></div></div></div>
   <div class="ptabs noprint" role="tablist">${tabs.map(t=>`<button role="tab" aria-selected="${S.tab===t[0]}" class="${S.tab===t[0]?"on":""}" onclick="A.tab('${t[0]}')">${t[1]}</button>`).join("")}</div>${body}`;
 }
 /* ---- athlete overview: status, four tiles, goals, change since baseline, last session, next competition */
@@ -1026,6 +1032,8 @@ function ovMini(vals){if(!vals.length)return"";const W=160,H=34,p=4,lo=1,hi=5;
   const x=i=>vals.length===1?W/2:p+i*(W-2*p)/(vals.length-1),y=v=>H-p-(v-lo)/(hi-lo)*(H-2*p);
   const d=vals.map((v,i)=>(i?"L":"M")+x(i).toFixed(1)+" "+y(v).toFixed(1)).join(" ");
   return `<svg class="o-msp" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Mood over the last ${vals.length} session${vals.length===1?"":"s"}: ${vals.join(", ")}"><path d="${d} L${x(vals.length-1)} ${H} L${x(0)} ${H}Z" fill="rgba(41,171,167,.15)"/><path d="${d}" fill="none" stroke="#29ABA7" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>${vals.map((v,i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="2.6" fill="#29ABA7"/>`).join("")}</svg>`}
+function aboutCard(a){const ag=ageOf(a),row=(k,v)=>v?`<dt>${k}</dt><dd>${v}</dd>`:"";
+  return `<div class="card"><div class="hd"><h2>About</h2><span style="flex:1"></span><button class="b sm sec" onclick="A.tab('record')">Edit</button></div><dl class="abt">${row("Age",ag!=null?ag+(a.dob?" (born "+fmt(a.dob)+")":""):"")}${row("Organisation",esc(a.organisation||""))}${row("Experience",esc(a.experience||""))}${row("Phone",a.phone?`<a href="tel:${esc(a.phone.replace(/[^0-9+]/g,""))}">${esc(a.phone)}</a>`:"")}${row("Email",a.email?`<a href="mailto:${esc(a.email)}">${esc(a.email)}</a>`:"")}${row("Address",nl2(a.address))}</dl></div>`}
 function tOverview(a){
   const t=today(),ss=sess(a.id),l=lastSession(a.id),ops=openSteps(a.id),att=attention(a),c=complete(a),rows=ovRows(a);
   const flags=att.filter(x=>x.lvl!=="info"),top=att.find(x=>x.lvl==="bad")||att.find(x=>x.lvl==="warn");
@@ -1043,6 +1051,7 @@ function tOverview(a){
   </div>
   <div class="o-two"><div class="ovs">
     <div class="card"><div class="hd"><h2>Goals</h2><span style="flex:1"></span><button class="b sm sec" onclick="A.tab('record')">${(a.goals||[]).length?"Edit":"Add goals"}</button></div>${(a.goals||[]).length?`<div class="o-goals">${a.goals.map(g=>`<span class="o-goal"><i></i>${esc(g)}</span>`).join("")}</div>`:'<div class="o-empty" style="padding:0">No goals written yet.</div>'}</div>
+    ${hasDetails(a)?aboutCard(a):""}
     ${ovChange(a,rows)}
   </div><div class="ovs">
     <div class="card o-ls"><div class="hd"><h2>Last session</h2><span style="flex:1"></span><button class="b sm" onclick="A.tab('sessions')">+ New session</button></div>
@@ -1053,6 +1062,23 @@ function tOverview(a){
   </div></div></div>`;
 }
 const fmtTs=ts=>{const d=ts?new Date(ts):null;return d&&!isNaN(d)?d.toLocaleString([],{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}):""};
+const ageOf=a=>{if(a.dob&&DATE_RE.test(a.dob)){const d=new Date(a.dob+"T00:00:00"),n=new Date(today()+"T00:00:00");let y=n.getFullYear()-d.getFullYear();if(n.getMonth()<d.getMonth()||(n.getMonth()===d.getMonth()&&n.getDate()<d.getDate()))y--;return y>=0?y:null}
+  if(typeof a.age==="number"){return a.age+(a.ageOn&&DATE_RE.test(a.ageOn)?Math.max(0,Math.floor(days(a.ageOn,today())/365.25)):0)}return null};
+const hasDetails=a=>["dob","age","experience","organisation","phone","email","address"].some(k=>a[k]);
+const detailFields=(a,p)=>{const g=k=>esc(a[k]||"");return `<div class="f2"><div><label class="l" for="${p}dob">Date of birth</label><input class="i" id="${p}dob" type="date" name="dob" value="${g("dob")}" max="${today()}" autocomplete="off"></div><div><label class="l" for="${p}age">Age <span class="mute small">(only if you do not have the date of birth)</span></label><input class="i" id="${p}age" name="age" type="number" inputmode="numeric" min="3" max="100" value="${a.dob||ageOf(a)==null?"":ageOf(a)}" autocomplete="off"></div>
+  <div><label class="l" for="${p}org">Organisation</label><input class="i" id="${p}org" name="organisation" maxlength="120" value="${g("organisation")}" placeholder="Club, academy, institute or team" autocomplete="off"></div><div><label class="l" for="${p}exp">Experience</label><input class="i" id="${p}exp" name="experience" maxlength="200" value="${g("experience")}" placeholder="e.g. 8 years, national level" autocomplete="off"></div>
+  <div><label class="l" for="${p}ph">Phone number</label><input class="i" id="${p}ph" name="phone" type="tel" inputmode="tel" maxlength="20" value="${g("phone")}" autocomplete="off"></div><div><label class="l" for="${p}em">Email <span class="mute small">(optional)</span></label><input class="i" id="${p}em" name="email" type="email" inputmode="email" maxlength="120" value="${g("email")}" autocomplete="off"></div></div>
+  <label class="l" for="${p}ad">Address</label><textarea class="i" id="${p}ad" name="address" rows="2" maxlength="300" autocomplete="off">${g("address")}</textarea>`};
+/* Reads the personal details from a form onto the athlete. Returns [fieldName, message] when something is wrong, otherwise null. */
+function applyDetails(a,f){const g=k=>(f.get(k)||"").trim(),dob=g("dob"),age=g("age"),ph=g("phone"),em=g("email");
+  if(dob&&(!DATE_RE.test(dob)||dob>today()||dob<"1900-01-01"))return["dob","Check the date of birth. It cannot be in the future."];
+  if(!dob&&age&&!(/^\d{1,3}$/.test(age)&&+age>=3&&+age<=100))return["age","Age must be a whole number from 3 to 100."];
+  if(ph&&!(PHONE_RE.test(ph)&&(ph.match(/\d/g)||[]).length>=6))return["phone","Check the phone number. Use digits, spaces, + or -."];
+  if(em&&!(EMAIL_RE.test(em)&&em.length<=120))return["email","Check the email address, or leave it empty."];
+  const was=ageOf(a);a.dob=dob;
+  if(dob){a.age=null;a.ageOn=""}else if(age){if(+age!==was||!a.ageOn){a.age=+age;a.ageOn=today()}}else{a.age=null;a.ageOn=""}
+  a.organisation=g("organisation").slice(0,120);a.experience=g("experience").slice(0,200);a.phone=ph;a.email=em;a.address=g("address").slice(0,300);return null}
+const bad=(e,r)=>{toast(r[1]);const el=e.target.querySelector("[name="+r[0]+"]"),dt=el&&el.closest("details");if(dt)dt.open=true;if(el)el.focus()};
 const nl2=t=>esc(t||"").replace(/\n/g,"<br>");
 const editedTag=x=>x.editedOn?`<span class="tag" title="This was corrected after it was first saved">Edited ${fmtTs(x.editedOn)}${x.edits>1?" · "+x.edits+" times":""}</span>`:"";
 /* The athlete screen: built only from the fields listed here. The private session note is never read by it. */
@@ -1259,6 +1285,7 @@ function shareHist(sh){return `<div class="card" style="margin-top:16px"><h2>Sha
 function tRecord(a){
   const c=a.consent||{fields:{}};const f=c.fields||{};
   return `<div class="g2"><div class="card"><h2>Athlete record</h2><form onsubmit="A.saveRecord(event)"><div class="f2"><div><label class="l">Name or code</label><input class="i" name="name" value="${esc(a.name)}" required></div><div><label class="l">Sport</label><input class="i" name="sport" value="${esc(a.sport)}"></div><div><label class="l">Level</label><input class="i" name="level" value="${esc(a.level)}"></div><div><label class="l">Start date</label><input class="i" type="date" name="start" value="${esc(a.start)}"></div></div>
+  <fieldset style="margin-top:14px"><legend>Personal details</legend><p class="fhint">Kept only in your encrypted records. Never put in a coach summary or on the athlete screen.</p>${detailFields(a,"r")}</fieldset>
   <label class="l">Why they came (private)</label><textarea class="i" name="presenting">${esc(a.presenting)}</textarea><label class="l">Goals, in the athlete's words (one per line)</label><textarea class="i" name="goals">${esc((a.goals||[]).join("\n"))}</textarea><p style="margin-top:12px"><button class="b">Save record</button></p></form></div>
   <div class="card"><div class="hd"><h2>What may the coach see?</h2></div><form onsubmit="A.saveConsent(event)">
   <label class="l">May a coach summary be shared?</label><select class="i" name="coach"><option value="no" ${c.coach?"":"selected"}>No, nothing is shared</option><option value="yes" ${c.coach?"selected":""}>Yes, a one-page summary</option></select>
@@ -1277,6 +1304,7 @@ function vPrivacy(){
   <tr><td>Policies</td><td>${LEGAL_DOCS.map(([k,l])=>legalLink(k,l)).join(" · ")}</td></tr>
   <tr><td>Who can sign in?</td><td>Only you, with your email and password (${esc(USER?USER.email:"")}). Athletes, coaches and others have no access.</td></tr>
   <tr><td>Where is the data?</td><td>Encrypted on this device, and the same encrypted copy saved to your account on Supabase servers in Mumbai, India. The server never receives your passcode or anything readable; nobody, including SPPS administrators, can open your records.</td></tr>
+  <tr><td>Athlete details</td><td>Each athlete record can hold name or code, sport, level, date of birth or age, organisation, experience, phone, email and address, if you enter them. They stay inside your encrypted records and are never put into a coach summary or on the athlete screen.</td></tr>
   <tr><td>What is stored?</td><td>${n("athletes")} athlete records, ${n("sessions")} session notes, ${n("assessments")} scores, ${n("shares")} shared summaries, ${Object.keys(db.drafts).length} unsaved drafts.</td></tr>
   <tr><td>What can a coach receive?</td><td>Only the items the athlete agreed to (some only with their approval each time), on a one-page summary you write and preview. Score changes are shown in plain words only. Session notes are never included.</td></tr>
   <tr><td>Encryption</td><td>Always on. Every record is encrypted in your browser with AES-256-GCM using a key made from your records passcode (PBKDF2-SHA-256, 600,000 rounds) before it is stored or uploaded. The key is held in memory only while unlocked; locking clears it.</td></tr>
