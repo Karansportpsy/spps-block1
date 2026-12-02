@@ -385,15 +385,16 @@ async def main():
             await pg.evaluate(f"db.sessions=db.sessions.filter(s=>s.id!=='{sid}');render()")
             # quick log: mood, short note, one next step; extras tucked away
             await pg.evaluate(f"S.pending=null;S.edit=null;A.go('athlete','{said}','sessions')"); await pg.wait_for_timeout(300)
-            ok(await pg.locator("details.more").get_attribute("open") is None and not await pg.locator("#sdate").is_visible(), "Session form shows only mood, note and next step; the rest is under More options")
+            ok(await pg.locator("details.more").get_attribute("open") is None and await pg.locator("#sdate").is_visible() and not await pg.locator("#cue").is_visible() and await pg.input_value("#sdate") == await pg.evaluate("today()"), "Session form shows the session date (today by default), mood, note and next step; the rest is under More options")
             n0 = await pg.evaluate(f"db.sessions.filter(s=>s.athleteId==='{said}').length")
             await pg.click(".chips:has(input[name=mood]) label:has-text('4 · Good')")
-            await pg.fill("#sn", "Calm; trusted the routine."); await pg.fill("#ns", "Quick step one")
+            await pg.fill("#sdate", await pg.evaluate("addDays(today(),-3)")); await pg.fill("#sn", "Calm; trusted the routine."); await pg.fill("#ns", "Quick step one")
             due = await pg.input_value("#due"); want = await pg.evaluate("addDays(today(),7)")
             ok(due == want and "one week ahead" not in await pg.inner_text("#duehint") and "Follow-up set for" in await pg.inner_text("#duehint"), "Typing a next step fills in a follow-up one week ahead")
             await pg.click("text=Save session"); await pg.wait_for_timeout(300)
             r = await pg.evaluate(f"(()=>{{const x=db.sessions.filter(s=>s.athleteId==='{said}').pop();return [x.mood,x.note,x.nextStep,x.due===addDays(today(),7),x.athleteNote,x.editedOn||null,db.sessions.filter(s=>s.athleteId==='{said}').length]}})()")
             ok(r == [4, "Calm; trusted the routine.", "Quick step one", True, "", None, n0 + 1], f"A quick log saves in one pass ({r})")
+            ok(await pg.evaluate(f"db.sessions.filter(s=>s.athleteId==='{said}').pop().date") == await pg.evaluate("addDays(today(),-3)"), "A session can be logged for an earlier date straight from the quick log")
             ok("Edited" not in await pg.inner_text(".main"), "A session that was never corrected has no Edited mark")
             # edited-on mark only when something really changed
             qid = await pg.evaluate(f"db.sessions.filter(s=>s.athleteId==='{said}').pop().id")
