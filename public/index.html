@@ -416,6 +416,13 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 .athsheet{max-width:780px}.athsheet h3{margin:22px 0 6px;font-size:16px;color:#0B2555}.athsheet li{margin:5px 0;font-size:15.5px}.athsheet p{font-size:15.5px}.athsheet .small{font-size:13px}
 .athsheet .an{border:1px solid #d6dde6;border-left:5px solid #1673A3;border-radius:10px;padding:10px 14px;margin:10px 0;background:#f7fafc;break-inside:avoid}.athsheet .an.nw{border-left-color:#D3A32D}.athsheet .an p{margin:6px 0}
 .tg{display:inline-block;padding:2px 10px;border-radius:99px;background:#e8f1f8;color:#0B2555;font-size:12.5px;font-weight:600;margin:0 6px 0 0}.athsheet .tg.rd{background:#e3f4ee;color:#177D69}
+.nb{position:relative}.nbadge{font-style:normal;margin-left:auto;min-width:20px;height:20px;border-radius:10px;padding:0 6px;display:grid;place-items:center;background:var(--bad,#d6455d);color:#fff;font-size:11px;font-weight:700}
+@media(max-width:900px){.nbadge{position:absolute;top:4px;left:calc(50% + 6px);margin:0;min-width:18px;height:18px;font-size:10px}}
+.nlist{display:flex;flex-direction:column}.nit{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}.nit:last-child{border-bottom:0}
+.ndot{flex:none;width:10px;height:10px;border-radius:50%;margin-top:6px;background:var(--line)}.nit.new .ndot{background:var(--acc)}.nit.bad.new .ndot{background:var(--bad,#d6455d)}.nit.warn.new .ndot{background:var(--gold,#D3A32D)}
+.ntx{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.ntx b{font-weight:500}.nit.new .ntx b{font-weight:700}.nact{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:380px}
+@media(max-width:640px){.nit{flex-wrap:wrap}.nact{max-width:none;justify-content:flex-start;margin-left:22px}}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 details.more summary{cursor:pointer;font-size:13px;color:var(--mute);padding:8px 0}details.more[open] summary{color:var(--ink)}
 .abt{display:grid;grid-template-columns:104px 1fr;gap:8px 12px;font-size:14px;margin:0}.abt dt{color:var(--mute)}.abt dd{margin:0;word-break:break-word}.abt a{color:inherit}
 .anote{border-left:3px solid var(--acc);padding:2px 0 2px 10px;margin:8px 0}.anote .tg{background:var(--infobg);color:var(--info)}
@@ -432,8 +439,8 @@ details.more summary{cursor:pointer;font-size:13px;color:var(--mute);padding:8px
 /* ================= Storage (same key as v1: existing records load unchanged) ================= */
 const KEY="spps_block1_v1";
 const LOGO="logo.webp";
-const APP_VERSION="1.13.0"; const LEGAL_VERSION="2026-11-29.2";
-const blank=()=>({athletes:[],sessions:[],assessments:[],shares:[],disclosures:[],log:[],drafts:{},comps:[],tools:[],results:[],settings:{practitioner:"",staleDays:21,moodLow:2,changePct:10,passHash:"",passSalt:"",autoLock:15,theme:"dark",lastAthlete:"",lastBackup:""}});
+const APP_VERSION="1.14.0"; const LEGAL_VERSION="2026-11-29.2";
+const blank=()=>({athletes:[],sessions:[],assessments:[],shares:[],disclosures:[],notifs:{},log:[],drafts:{},comps:[],tools:[],results:[],settings:{practitioner:"",staleDays:21,moodLow:2,changePct:10,passHash:"",passSalt:"",autoLock:15,theme:"dark",lastAthlete:"",lastBackup:""}});
 /* Earlier builds stored item-level questionnaire answers; keep the scores as results and drop the item answers */
 const migrateForms=d=>{if(d&&Array.isArray(d.forms)&&d.forms.length){d.results=d.results||[];d.forms.forEach(fm=>{const rows=(d.assessments||[]).filter(x=>x.formId===fm.id);if(!rows.length)return;
   d.results.push({id:fm.id,athleteId:fm.athleteId,toolId:"",tool:rows[0].instrument.split(" · ")[0],date:fm.date,compId:fm.compId||"",note:"",values:rows.map(r=>({name:(r.instrument.split(" · ")[1]||r.instrument).replace(/\s*\(.*\)$/,""),level:"sub",type:"raw",dir:r.dir,value:r.score}))});
@@ -444,7 +451,7 @@ const hydrate=d=>d?clean(Object.assign(blank(),migrateForms(d),{settings:Object.
 const NOTE_TAGS=[["homework","Homework"],["practice","Practice"],["think","Think about"],["bring","Bring next time"],["question","Question to answer"]];
 const ID_RE=/^[A-Za-z0-9_-]{1,64}$/,DATE_RE=/^\d{4}-\d{2}-\d{2}$/,TIME_RE=/^\d{2}:\d{2}$/;
 const K_ID=new Set(["id","athleteId","compId","toolId","formId"]),K_NUM=new Set(["score","importance","mood","rating","readiness","value","staleDays","moodLow","changePct","autoLock","min","max","step","edits"]),
- K_DATE=new Set(["date","due","end","start","doneDate","lastBackup","readOn","dob","ageOn"]),K_ENUM={priority:["A","B","C"],dir:["higher","lower","none"],reasonType:["other","self","others","child","law"],informed:["not_yet","before","after","no"]},EMAIL_RE=/^[^\s@]+@[^\s@]+\.[^\s@]+$/,PHONE_RE=/^[0-9+()\-\s.]{6,20}$/,TS_RE=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}[0-9T:.+Z-]*$/;
+ K_DATE=new Set(["date","due","end","start","doneDate","lastBackup","readOn","dob","ageOn","until"]),K_ENUM={priority:["A","B","C"],dir:["higher","lower","none"],reasonType:["other","self","others","child","law"],informed:["not_yet","before","after","no"],nst:["read","done","snooze"]},EMAIL_RE=/^[^\s@]+@[^\s@]+\.[^\s@]+$/,PHONE_RE=/^[0-9+()\-\s.]{6,20}$/,TS_RE=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}[0-9T:.+Z-]*$/;
 function clean(d){const map={},fixId=v=>{if(v==null||v==="")return v===null?null:"";v=String(v);if(ID_RE.test(v))return v;return map[v]||(map[v]=uid())};
   const walk=o=>{if(Array.isArray(o)){o.forEach(x=>{if(x&&typeof x==="object")walk(x)});return}
    if(!o||typeof o!=="object")return;for(const k of Object.keys(o)){const v=o[k];
@@ -458,7 +465,7 @@ function clean(d){const map={},fixId=v=>{if(v==null||v==="")return v===null?null
     else if(k==="email")o[k]=typeof v==="string"&&v.length<=120&&EMAIL_RE.test(v.trim())?v.trim():"";
     else if(k==="organisation"||k==="experience"||k==="address")o[k]=typeof v==="string"?v.slice(0,k==="address"?300:k==="experience"?200:120):"";
     else if(k==="editedOn"||k==="ts"){if(v!=null&&typeof v!=="object")o[k]=TS_RE.test(String(v))?String(v):""}
-    else if(K_ENUM[k]){if(v!=null&&!K_ENUM[k].includes(v))o[k]=K_ENUM[k][k==="priority"?1:0]}
+    else if(Object.prototype.hasOwnProperty.call(K_ENUM,k)){if(v!=null&&!K_ENUM[k].includes(v))o[k]=K_ENUM[k][k==="priority"?1:0]}
     else if(k==="type"&&typeof v==="string"&&typeof STYPES==="object"&&!STYPES[v])o[k]="raw";
     else if(k==="goals"&&typeof v==="string")o[k]=v?[v]:[];
     else if(k==="kind"&&v!=="profile")delete o[k];
@@ -588,7 +595,8 @@ check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
 cal:'<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
 flag:'<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
 sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/>',
-moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>'};
+moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+bell:'<path d="M6 9a6 6 0 0 1 12 0c0 6 2 7.5 2 8.5H4c0-1 2-2.5 2-8.5z"/><path d="M10 21a2 2 0 0 0 4 0"/>'};
 const ic=(k,c="")=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${c}>${I[k]}</svg>`;
 const AVC=["#29ABA7","#EB829C","#7cc0ea","#D3A32D","#5fc2a6","#f3b5c4","#e5c56a"];
 const av=(n,lg)=>{let h=0;for(const ch of String(n))h=(h*31+ch.charCodeAt(0))>>>0;const w=String(n).trim().split(/\s+/).filter(Boolean);const ini=((w[0]||"?")[0]+(w.length>1?w[w.length-1][0]:"")).toUpperCase();return `<span class="av${lg?" lg":""}" style="background:${AVC[h%AVC.length]}" aria-hidden="true">${esc(ini)}</span>`};
@@ -848,6 +856,15 @@ const A={
   log("Recorded a safety disclosure made without consent",S.id);S.disc=false;S.dd=null;save();render();toast("Disclosure recorded. Nothing was sent from this app.")},
  addDiscNote(e,id){e.preventDefault();const x=(db.disclosures||[]).find(q=>q.id===id),t=(new FormData(e.target).get("text")||"").trim();if(!x||!t){toast("Write the follow-up note first.");return}
   x.follow=x.follow||[];x.follow.push({date:today(),text:t,ts:new Date().toISOString()});log("Added a note to a safety disclosure record",x.athleteId);save();render();toast("Follow-up note added.")},
+ nSet(k,o){db.notifs=db.notifs||{};db.notifs[k]=Object.assign({date:today()},o)},
+ nOpen(k){const x=buildNotifs().find(q=>q.key===k);if(!x){render();return}const n=nState(k);if(!n)A.nSet(k,{nst:"read"});save();
+  if(x.a&&ath(x.a))A.go("athlete",x.a,x.tab||"overview");else A.go(x.view||"settings")},
+ nSnooze(k,n){undoable("Snooze a notification",()=>A.nSet(k,{nst:"snooze",until:addDays(today(),n)}),"Snoozed until "+fmt(addDays(today(),n))+".");nGC()},
+ nDismiss(k){undoable("Dismiss a notification",()=>A.nSet(k,{nst:"done"}),"Dismissed.")},
+ nRestore(k){undoable("Restore a notification",()=>{delete db.notifs[k]},"Restored.")},
+ nReadAll(){buildNotifs().forEach(x=>{if(!nState(x.key))A.nSet(x.key,{nst:"read"})});save();render();toast("Marked all as read.")},
+ nFilter(v){S.nf=v;render()},
+ saveNotifPrefs(e){e.preventDefault();const f=new FormData(e.target);db.settings.notif={};NOTIF_CATS.forEach(([k])=>{db.settings.notif[k]=f.has(k)});log("Changed notification choices");save();render();toast("Notification choices saved.")},
  showAthlete(){S.ath=true;S.athAll=false;render();window.scrollTo(0,0)},
  hideAthlete(){S.ath=false;render();window.scrollTo(0,0)},
  readNote(id,on){const s=db.sessions.find(x=>x.id===id);if(!s||!s.athleteNote)return;undoable(on?"Mark note as read":"Remove read mark",()=>{s.readOn=on?today():"";log(on?"Athlete read their note":"Removed the read mark on a note",s.athleteId)},on?"Marked as read by the athlete.":"Read mark removed.")},
@@ -931,9 +948,9 @@ const A={
 function finishUnlock(){S.lockNote="";S.unlocked=true;S.vaultState="open";PENDING=null;lastAct=Date.now();applyTheme();persistStorage();
   if(!readCache())save();render();setTimeout(()=>pull(true),1500)}
 /* ================= Views ================= */
-function shell(content){const v=S.view;const nb=(k,l,i)=>`<button class="nb ${v===k||(k==="athletes"&&v==="athlete")?"on":""}" onclick="A.go('${k}')" aria-label="${l}">${ic(i)}<span>${l}</span></button>`;
+function shell(content){const v=S.view;const nc=(()=>{try{return notifCount()}catch(e){return 0}})(),nb=(k,l,i,b)=>`<button class="nb ${v===k||(k==="athletes"&&v==="athlete")?"on":""}" onclick="A.go('${k}')" aria-label="${l}${b?", "+b+" new":""}">${ic(i)}<span>${l}</span>${b?`<em class="nbadge">${b>99?"99+":b}</em>`:""}</button>`;
  const p=db.settings.practitioner;
- return `<div class="app${S.ath&&S.view==="athlete"?" ath":""}"><nav class="side noprint" aria-label="Main"><a class="brand" href="#" onclick="A.go('home');return false" aria-label="SPPS home"><img src="${LOGO}" alt="SPPS – Sport Psychology Practitioner Suite"></a>${nb("home","Today","home")}${nb("athletes","Athletes","users")}${nb("privacy","Privacy & access","shield")}<div class="sp"></div>${nb("settings","Settings","gear")}${ENC?`<button class="nb lockb" onclick="A.lock()">${ic("lock")}<span>Lock</span></button>`:""}</nav>
+ return `<div class="app${S.ath&&S.view==="athlete"?" ath":""}"><nav class="side noprint" aria-label="Main"><a class="brand" href="#" onclick="A.go('home');return false" aria-label="SPPS home"><img src="${LOGO}" alt="SPPS – Sport Psychology Practitioner Suite"></a>${nb("home","Today","home")}${nb("athletes","Athletes","users")}${nb("notifs","Notifications","bell",nc)}${nb("privacy","Privacy & access","shield")}<div class="sp"></div>${nb("settings","Settings","gear")}${ENC?`<button class="nb lockb" onclick="A.lock()">${ic("lock")}<span>Lock</span></button>`:""}</nav>
  <div class="main"><img class="mlogo noprint" src="${LOGO}" alt="SPPS"><div class="top noprint"><div class="search">${ic("search")}<input type="search" placeholder="Find an athlete…" aria-label="Find an athlete" oninput="A.search(this.value)" autocomplete="off"><div class="sr" id="sr"></div></div><div class="sp"></div>${syncPill()}${themeBtn()}<div class="me"><div><b>${esc(p||"Practitioner")}</b><span>${esc(USER?USER.email:"")}</span></div>${av(p||"P")}</div></div>${conflictBar()}${content}</div></div>`}
 function syncPill(){const s=SYNC.state,l={saved:"Saved to your account",saving:"Saving…",offline:"Offline · will sync",error:"Not synced yet",conflict:"Needs your choice"}[s]||"Saved";
   return `<span class="syncp ${s}" id="syncp" role="status" title="${l}${SYNC.at?" · "+SYNC.at.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):""}"><i></i><span>${l}</span></span>`}
@@ -1317,10 +1334,62 @@ function vPrivacy(){
   <div class="card" style="margin-top:16px"><div class="hd"><h2>Earlier versions</h2><span style="flex:1"></span>${S.history?"":'<button class="b sm sec" onclick="A.loadHistory()">Show earlier versions</button>'}</div><p class="small mute">Every save keeps the previous version in your account, so a mistake or an unwanted overwrite can be undone.</p>${historyList()}</div>
   <div class="card" style="margin-top:16px"><h2>Access log (latest ${Math.min(db.log.length,100)})</h2>${db.log.length?`<div class="tw"><table><tr><th>When</th><th>What</th><th>Athlete</th></tr>${db.log.slice(0,100).map(l=>`<tr><td>${new Date(l.ts).toLocaleString()}</td><td>${esc(l.action)}</td><td>${esc(l.athlete)}</td></tr>`).join("")}</table></div>`:'<span class="mute">Empty.</span>'}</div>`;
 }
+/* ================= Notification centre =================
+   Everything here is worked out on this device from your records. Nothing is sent anywhere. Each item has a key
+   that includes what triggered it, so a changed follow-up date or a new session brings it back as new. */
+const NOTIF_CATS=[["followups","Follow-ups and next steps"],["competitions","Competitions"],["athletes","Athlete flags and birthdays"],["notes","Notes for athletes not yet marked as read"],["housekeeping","Backups, drafts and records"]];
+const notifPrefs=()=>Object.assign({followups:true,competitions:true,athletes:true,notes:true,housekeeping:true},db.settings.notif||{});
+const nState=k=>{const n=db.notifs&&Object.prototype.hasOwnProperty.call(db.notifs,k)?db.notifs[k]:null;if(n&&n.nst==="snooze"&&(!n.until||n.until<=today()))return null;return n};
+const nHidden=n=>!!n&&(n.nst==="done"||n.nst==="snooze");
+function buildNotifs(){
+  const t=today(),P=notifPrefs(),out=[],add=o=>{if(P[o.cat])out.push(o)},A_=(a,o)=>add(Object.assign({a:a.id},o));
+  db.athletes.forEach(a=>{
+    const ss=sess(a.id),ls=ss[ss.length-1],nm=a.name;
+    openSteps(a.id).forEach(x=>{if(!x.due)return;const d=days(t,x.due),b={cat:"followups",tab:"sessions",w:x.due};
+      if(d<0)A_(a,{...b,key:`fu:${x.id}:${x.due}:over`,lvl:"bad",title:`Follow-up overdue: ${nm}`,detail:`${x.nextStep} · was due ${fmtST(x.due,x.dueTime)}`});
+      else if(d===0)A_(a,{...b,key:`fu:${x.id}:${x.due}:today`,lvl:"warn",title:`Follow-up today: ${nm}`,detail:`${x.nextStep} · ${fmtST(x.due,x.dueTime)}`});
+      else if(d<=3)A_(a,{...b,key:`fu:${x.id}:${x.due}:soon`,lvl:"info",title:`Follow-up ${d===1?"tomorrow":"in "+d+" days"}: ${nm}`,detail:`${x.nextStep} · ${fmtST(x.due,x.dueTime)}`})});
+    comps(a.id).forEach(c=>{const b={cat:"competitions",tab:"comps",w:c.date};
+      if(cLive(c,t)){const raw=days(t,c.date),dd=Math.max(0,raw);
+        if(dd<=7&&!c.plan)A_(a,{...b,key:`cp:${c.id}:noplan`,lvl:c.priority==="A"?"bad":"warn",title:`No plan yet: ${c.name}`,detail:`${nm} · ${cStat(c)}`});
+        if(dd<=7&&c.plan&&c.plan.readiness&&c.plan.readiness<=2)A_(a,{...b,key:`cp:${c.id}:ready:${c.plan.readiness}`,lvl:"bad",title:`Low readiness before ${c.name}`,detail:`${nm} · readiness ${c.plan.readiness}/5 · ${cStat(c)}`});
+        if(cOn(c,t)||raw===1)A_(a,{...b,key:`cp:${c.id}:go:${t}`,lvl:"info",title:cOn(c,t)?`In progress: ${c.name}`:`Tomorrow: ${c.name}`,detail:nm})}
+      if(cEnd(c)<t&&!c.review&&days(cEnd(c),t)<=30)A_(a,{...b,key:`cp:${c.id}:review`,lvl:"info",title:`Review pending: ${c.name}`,detail:`${nm} · ended ${fmt(cEnd(c))}`})});
+    const at={cat:"athletes",tab:"overview"};
+    if(!ls){if(a.start&&days(a.start,t)>=7)A_(a,{...at,key:`stale:${a.id}:none`,lvl:"info",w:a.start,title:`No session yet: ${nm}`,detail:`Record started ${fmt(a.start)}`})}
+    else if(days(ls.date,t)>db.settings.staleDays)A_(a,{...at,key:`stale:${a.id}:${ls.id}`,lvl:"warn",w:ls.date,title:`Not seen for ${days(ls.date,t)} days: ${nm}`,detail:`Last session ${fmt(ls.date)}`});
+    const ms=ss.filter(x=>x.mood),m=ms[ms.length-1],pm=ms[ms.length-2];
+    if(m){if(m.mood<=db.settings.moodLow)A_(a,{...at,key:`mood:${m.id}:low`,lvl:"bad",w:m.date,title:`Low mood rating: ${nm}`,detail:`${m.mood}/5 at the session on ${fmt(m.date)}`});
+      else if(pm&&pm.mood-m.mood>=2)A_(a,{...at,key:`mood:${m.id}:drop`,lvl:"warn",w:m.date,title:`Mood dropped: ${nm}`,detail:`${pm.mood} to ${m.mood} out of 5`})}
+    Object.entries(seriesBy(a.id)).forEach(([n,l])=>{const c=change(l);if(c&&c.verdict==="worse")A_(a,{...at,key:`worse:${a.id}:${n}:${c.last.id||c.last.date}`,lvl:"warn",w:c.last.date,title:`${n} is below baseline: ${nm}`,detail:`${c.base.score} to ${c.last.score}`})});
+    if(a.dob){const md=a.dob.slice(5),k=[0,1,2,3].find(i=>addDays(t,i).slice(5)===md);
+      if(k!==undefined){const yr=addDays(t,k).slice(0,4);A_(a,{...at,key:`bd:${a.id}:${yr}`,lvl:"info",w:addDays(t,k),title:`Birthday ${k===0?"today":k===1?"tomorrow":"in "+k+" days"}: ${nm}`,detail:`Turns ${+yr-+a.dob.slice(0,4)}`})}}
+    ss.filter(x=>x.athleteNote&&x.athleteNote.trim()&&!x.readOn&&days(x.date,t)>=3).forEach(x=>A_(a,{cat:"notes",tab:"sessions",key:`note:${x.id}`,lvl:"info",w:x.date,title:`Note not marked as read: ${nm}`,detail:`From the session on ${fmt(x.date)}`}))});
+  const hk={cat:"housekeeping"};
+  if(db.athletes.length){const lb=db.settings.lastBackup,age=lb?days(lb,t):null;
+    if(age===null)add({...hk,key:"bk:never",lvl:"info",view:"settings",title:"No backup downloaded yet",detail:"Your account keeps the latest 20 versions. A downloaded copy is a second safety net."});
+    else if(age>30)add({...hk,key:`bk:${lb}`,lvl:age>90?"warn":"info",view:"settings",title:`Last backup was ${age} days ago`,detail:"Download a fresh encrypted backup in Settings."})}
+  Object.entries(db.drafts||{}).forEach(([id,d])=>{const a=ath(id);if(a&&d&&d.ts&&days(String(d.ts).slice(0,10),t)>=1)add({...hk,key:`dr:${id}:${d.ts}`,lvl:"info",a:id,tab:"sessions",w:String(d.ts).slice(0,10),title:`Unsaved session draft: ${a.name}`,detail:`Started ${fmtTs(d.ts)}`})});
+  (db.disclosures||[]).filter(x=>!(x.follow||[]).length&&days(x.date,t)>=7&&ath(x.athleteId)).forEach(x=>add({...hk,key:`disc:${x.id}`,lvl:"info",a:x.athleteId,tab:"summary",w:x.date,title:"A safety disclosure record has no follow-up note",detail:`${ath(x.athleteId).name} · recorded ${fmt(x.date)}`}));
+  const L={bad:0,warn:1,info:2};return out.sort((x,y)=>L[x.lvl]-L[y.lvl]||(x.w||"").localeCompare(y.w||""))}
+const notifCount=()=>buildNotifs().filter(x=>x.lvl!=="info"&&!nState(x.key)).length;
+function nGC(){const keys=new Set(buildNotifs().map(x=>x.key)),cut=addDays(today(),-30);let ch=false;
+  Object.keys(db.notifs||{}).forEach(k=>{const n=db.notifs[k];if(!keys.has(k)&&(!n||!n.date||n.date<cut)){delete db.notifs[k];ch=true}});if(ch)save()}
+function vNotifs(){
+  const all=buildNotifs(),f=S.nf||"all",cat=Object.fromEntries(NOTIF_CATS),list=all.filter(x=>f==="all"||x.cat===f),act=[],hid=[];
+  list.forEach(x=>{const n=nState(x.key);(nHidden(n)?hid:act).push({...x,n})});
+  const unread=all.filter(x=>!nState(x.key)).length,G=[["bad","Urgent"],["warn","Today and soon"],["info","Good to know"]];
+  const item=(x,hidden)=>`<div class="nit ${x.lvl}${!x.n?" new":""}"><span class="ndot" aria-hidden="true"></span><div class="ntx"><b>${esc(x.title)}</b>${!x.n?'<span class="sr-only"> (new)</span>':""}<span class="small mute">${esc(x.detail||"")}</span><span class="tag" style="align-self:flex-start">${esc(cat[x.cat]||"")}</span>${hidden&&x.n.nst==="snooze"?`<span class="small mute">Snoozed until ${fmt(x.n.until)}</span>`:""}</div>
+   <div class="nact" data-k="${esc(x.key)}">${hidden?`<button class="b sm sec" onclick="A.nRestore(this.parentNode.dataset.k)">Restore</button>`:`<button class="b sm" onclick="A.nOpen(this.parentNode.dataset.k)">Open</button><button class="b sm sec" onclick="A.nSnooze(this.parentNode.dataset.k,1)">Snooze 1 day</button><button class="b sm sec" onclick="A.nSnooze(this.parentNode.dataset.k,7)">1 week</button><button class="b sm sec" onclick="A.nDismiss(this.parentNode.dataset.k)">Dismiss</button>`}</div></div>`;
+  return `<h1>Notifications</h1><p class="sub">${unread?unread+" new":"Nothing new"} · worked out from your records on this device. Nothing is sent anywhere.</p>
+  <div class="row noprint" style="margin-bottom:14px"><select class="i" style="max-width:300px" aria-label="Show" onchange="A.nFilter(this.value)"><option value="all">Everything</option>${NOTIF_CATS.map(([k,l])=>`<option value="${k}" ${f===k?"selected":""}>${esc(l)}</option>`).join("")}</select>${unread?`<button class="b sec" onclick="A.nReadAll()">Mark all as read</button>`:""}<span style="flex:1"></span><button class="b sm sec" onclick="A.go('settings')">Choose what appears</button></div>
+  ${act.length?G.map(([l,h])=>{const g=act.filter(x=>x.lvl===l);return g.length?`<div class="card" style="margin-bottom:14px"><div class="hd"><h2>${h} (${g.length})</h2></div><div class="nlist">${g.map(x=>item(x,false)).join("")}</div></div>`:""}).join(""):`<div class="card"><div class="caught">${ic("check",'style="color:var(--ok)"')}<div><b>All caught up.</b><p class="mute small" style="margin:0">Follow-ups, competitions, athlete flags, unread notes and housekeeping show here when they need you.</p></div></div></div>`}
+  ${hid.length?`<details class="more"><summary>Dismissed or snoozed (${hid.length})</summary><div class="card" style="margin-top:8px"><div class="nlist">${hid.map(x=>item(x,true)).join("")}</div></div></details>`:""}`}
 function vSettings(){
   const s=db.settings;
   return `<h1>Settings</h1><p class="sub">Your account, name, flag rules, appearance and security.</p>
   <div class="card" style="margin-bottom:16px"><h2>Account</h2><p class="small">Signed in as <b>${esc(USER?USER.email:"")}</b></p><form onsubmit="A.changeLogin(event)"><div class="f2"><div><label class="l" for="lp">New sign-in password</label><input class="i" id="lp" name="lp" type="password" autocomplete="new-password"></div><div><label class="l" for="lp2">Type it again</label><input class="i" id="lp2" name="lp2" type="password" autocomplete="new-password"></div></div><div class="row" style="margin-top:12px"><button class="b sec">Change sign-in password</button><button type="button" class="b sec" onclick="A.signOut()">Sign out of this device</button></div></form></div>
+  <div class="card" style="margin-bottom:16px"><h2>Notifications</h2><p class="small mute">Choose what appears in the notification centre. Urgent follow-ups and low mood ratings are also shown on Today.</p><form onsubmit="A.saveNotifPrefs(event)">${NOTIF_CATS.map(([k,l])=>`<label class="small" style="display:flex;gap:10px;align-items:center;margin:8px 0"><input type="checkbox" name="${k}" ${notifPrefs()[k]?"checked":""}> ${esc(l)}</label>`).join("")}<p style="margin:12px 0 0"><button class="b">Save choices</button></p></form></div>
   <div class="card"><form onsubmit="A.saveSettings(event)"><div class="f2"><div><label class="l">Your name (shown on coach summaries)</label><input class="i" name="practitioner" value="${esc(s.practitioner)}"></div><div><label class="l">Flag if no session for (days)</label><input class="i" type="number" name="staleDays" value="${s.staleDays}" min="1"></div><div><label class="l">Flag if mood rating is at or below</label><input class="i" type="number" name="moodLow" value="${s.moodLow}" min="1" max="5"></div><div><label class="l">Call a change real from (%)</label><input class="i" type="number" name="changePct" value="${s.changePct}" min="1"></div><div><label class="l">Auto-lock after idle (minutes, 0 = off)</label><input class="i" type="number" name="autoLock" value="${s.autoLock}" min="0"></div><div><label class="l">Theme</label><select class="i" name="theme">${[["dark","Dark"],["light","Light"],["pink","Pink"],["system","Match this device"]].map(([v,l])=>`<option value="${v}" ${themePref()===v?"selected":""}>${l}</option>`).join("")}</select></div></div>
   <div style="height:14px"></div><button class="b">Save</button></form></div>
   <div class="card" style="margin-top:16px"><h2>Records passcode</h2><p class="small mute">This passcode encrypts your records and is never sent anywhere. It is separate from your sign-in password. Changing it re-encrypts everything; your other devices will ask for the new one.</p><form onsubmit="A.setPass(event)"><div class="f2"><div><label class="l" for="cp">Current passcode</label><input class="i" id="cp" type="password" autocomplete="current-password"></div><div><label class="l" for="np">New passcode</label><input class="i" id="np" type="password" autocomplete="new-password"></div><div><label class="l" for="np2">Type it again</label><input class="i" id="np2" type="password" autocomplete="new-password"></div></div><p class="row" style="margin-top:12px"><button class="b">Change passcode</button></p></form><p class="small mute">At least 8 characters. Write it down somewhere safe: it cannot be reset or recovered.</p></div>
@@ -1493,7 +1562,7 @@ function historyList(){const h=S.history;if(!h)return"";if(h==="loading")return'
 function render(){
   const r=$("root");
   const gate=gateHTML();if(gate!==null){r.innerHTML=gate;const i=r.querySelector("input:not([type=checkbox])");if(i&&!r.querySelector(".auth [data-nofocus]"))setTimeout(()=>i.focus(),0);return}
-  let v="";try{v=S.view==="home"?vHome():S.view==="athletes"?vAthletes():S.view==="athlete"?vAthlete():S.view==="privacy"?vPrivacy():vSettings()}catch(e){console.error(e);v=`<div class="card">Something went wrong: ${esc(e.message)}</div>`}
+  let v="";try{v=S.view==="home"?vHome():S.view==="athletes"?vAthletes():S.view==="athlete"?vAthlete():S.view==="privacy"?vPrivacy():S.view==="notifs"?vNotifs():vSettings()}catch(e){console.error(e);v=`<div class="card">Something went wrong: ${esc(e.message)}</div>`}
   r.innerHTML=shell(v);
   const on=r.querySelector(".ptabs button.on");if(on&&on.parentElement.scrollWidth>on.parentElement.clientWidth){const p=on.parentElement;p.scrollLeft=Math.max(0,on.offsetLeft-(p.clientWidth-on.offsetWidth)/2)}
 }

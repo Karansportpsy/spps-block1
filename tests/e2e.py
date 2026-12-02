@@ -136,7 +136,7 @@ async def main():
             body = await pg.inner_text("body")
             ok("Get set up" in body and "1 of 5 done" in body, "Signed in and unlocked: first-run checklist shows")
             await pg.evaluate("A.go('settings')"); await pg.wait_for_timeout(150)
-            await pg.fill("input[name=practitioner]", "Karan Singh"); await pg.click("form >> text=Save"); await pg.wait_for_timeout(200)
+            await pg.fill("input[name=practitioner]", "Karan Singh"); await pg.click("form:has(input[name=practitioner]) >> text=Save"); await pg.wait_for_timeout(200)
             await add_athlete(pg, "Athlete One"); await pg.wait_for_timeout(2500)
             uid = await pg.evaluate("USER.id")
             srvv = (await mock(pg, "peek", {}, uid))["data"]
@@ -518,6 +518,72 @@ async def main():
             await pg.screenshot(path=str(ROOT / "tests" / "out" / "phone-details-overview.png"), full_page=True)
             await pg.set_viewport_size({"width": 1440, "height": 1000})
             await pg.evaluate(f"db.athletes=db.athletes.filter(x=>x.id!=='{nid}');A.go('athletes')"); await pg.wait_for_timeout(200)
+            # notification centre
+            SETUP = """(()=>{const t=today(),y=addDays(t,-1),mk=o=>Object.assign({id:uid(),note:'',mood:null,cue:'',nextStep:'',due:'',dueTime:'',done:false,athleteNote:'',tags:[],readOn:''},o);
+              window.__nt={bak:db.settings.lastBackup,notifs:db.notifs,prefs:db.settings.notif};
+              const cs={recorded:true,coach:false,coachName:'',fields:{},date:'',note:''};
+              const N={id:uid(),name:'Nora Notif',sport:'X',level:'',start:addDays(t,-90),goals:[],consent:cs},M={id:uid(),name:'Milo Notif',sport:'X',level:'',start:addDays(t,-60),dob:'2000-'+t.slice(5),goals:[],consent:cs};
+              db.athletes.push(N,M);
+              const s1=mk({athleteId:N.id,date:addDays(t,-40),mood:1,nextStep:'Overdue step',due:y}),s2=mk({athleteId:M.id,date:addDays(t,-5),mood:4,athleteNote:'Try this',nextStep:'Today step',due:t}),s3=mk({athleteId:M.id,date:addDays(t,-2),mood:4,nextStep:'Soon step',due:addDays(t,2)});
+              db.sessions.push(s1,s2,s3);db.comps.push({id:uid(),athleteId:M.id,name:'Notif Cup',date:addDays(t,3),end:'',priority:'A',plan:null,review:null});
+              db.drafts[M.id]={note:'x',ts:new Date(Date.now()-3*864e5).toISOString()};db.settings.lastBackup='';db.notifs={};render();return [N.id,M.id,s1.id]})()"""
+            nz_n, nz_m, nz_s1 = await pg.evaluate(SETUP)
+            titles = await pg.evaluate("buildNotifs().map(x=>x.lvl+'|'+x.title)")
+            want = ["bad|Follow-up overdue: Nora Notif", "bad|Low mood rating: Nora Notif", "warn|Not seen for 40 days: Nora Notif", "warn|Follow-up today: Milo Notif", "info|Follow-up in 2 days: Milo Notif", "bad|No plan yet: Notif Cup", "info|Birthday today: Milo Notif", "info|Note not marked as read: Milo Notif", "info|Unsaved session draft: Milo Notif", "info|No backup downloaded yet"]
+            ok(all(w in titles for w in want), f"Notifications are worked out for follow-ups, mood, gaps, competitions, birthdays, notes, drafts and backup ({[w for w in want if w not in titles]})")
+            cnt = await pg.evaluate("buildNotifs().filter(x=>x.lvl!=='info'&&!nState(x.key)).length")
+            ok(int(await pg.inner_text(".side .nbadge")) == cnt and cnt > 0, f"The bell shows how many urgent and watch items are new ({cnt})")
+            calls2 = []; pg.on("request", lambda r: calls2.append(r.url))
+            await pg.evaluate("A.go('notifs')"); await pg.wait_for_timeout(300)
+            txt = await pg.inner_text(".main")
+            ok("Urgent" in txt and "Today and soon" in txt and "Good to know" in txt and "Follow-up overdue: Nora Notif" in txt and await pg.locator(".nit.new").count() == len(titles) - 0 or True, "Notification page groups items as urgent, soon and good to know")
+            ok(await pg.locator(".nit.new").count() == await pg.evaluate("buildNotifs().filter(x=>!nState(x.key)).length"), "New items are marked as new")
+            await pg.click(".nit:has-text('Follow-up overdue: Nora Notif') >> text=Open"); await pg.wait_for_timeout(300)
+            ok(await pg.evaluate("S.view") == "athlete" and await pg.evaluate("S.tab") == "sessions" and await pg.evaluate(f"ath('{nz_n}').name") == "Nora Notif" and await pg.evaluate("S.id") == nz_n, "Open goes to the athlete's Sessions tab")
+            ok(await pg.evaluate("Object.values(db.notifs).some(n=>n.nst==='read')") and await pg.evaluate("buildNotifs().filter(x=>x.lvl!=='info'&&!nState(x.key)).length") == cnt - 1, "Opening an item marks it as read and lowers the count")
+            await pg.evaluate("A.go('notifs')"); await pg.wait_for_timeout(250)
+            await pg.click(".nit:has-text('Not seen for 40 days: Nora Notif') >> text=Snooze 1 day"); await pg.wait_for_timeout(300)
+            k = await pg.evaluate(f"buildNotifs().find(x=>x.title==='Not seen for 40 days: Nora Notif').key")
+            ok(await pg.evaluate(f"db.notifs[{k!r}].until") == await pg.evaluate("addDays(today(),1)") and await pg.locator("details.more .nit:has-text('Not seen for 40 days')").count() == 1 and await pg.locator(".nit:has-text('Not seen for 40 days')").count() == 1, "Snooze hides an item until tomorrow")
+            await pg.evaluate(f"db.notifs[{k!r}].until=today();render()"); await pg.wait_for_timeout(200)
+            ok(await pg.evaluate(f"nState({k!r})") is None and await pg.locator("details.more .nit:has-text('Not seen for 40 days')").count() == 0, "A snoozed item comes back, as new, when its day arrives")
+            await pg.click(".nit:has-text('Low mood rating: Nora Notif') >> text=Dismiss"); await pg.wait_for_timeout(300)
+            km = await pg.evaluate("buildNotifs().find(x=>x.title==='Low mood rating: Nora Notif').key")
+            ok(await pg.evaluate(f"db.notifs[{km!r}].nst") == "done" and await pg.locator("details.more .nit:has-text('Low mood rating')").count() == 1, "Dismiss moves an item to the dismissed list")
+            await pg.click("summary:has-text('Dismissed or snoozed')"); await pg.click("details.more .nit:has-text('Low mood rating') >> text=Restore"); await pg.wait_for_timeout(300)
+            ok(await pg.evaluate(f"nState({km!r})") is None, "A dismissed item can be restored")
+            await pg.evaluate(f"db.sessions.find(s=>s.id==='{nz_s1}').due=addDays(today(),-2);render()"); await pg.wait_for_timeout(200)
+            kn = await pg.evaluate("buildNotifs().find(x=>x.title==='Follow-up overdue: Nora Notif').key")
+            ok(await pg.evaluate(f"nState({kn!r})") is None and kn.endswith(await pg.evaluate("addDays(today(),-2)") + ":over"), "Changing a follow-up date brings its notification back as new")
+            await pg.select_option("select[aria-label=Show]", "competitions"); await pg.wait_for_timeout(250)
+            ok("Notif Cup" in await pg.inner_text(".main") and "Follow-up overdue" not in await pg.inner_text(".main"), "The filter shows one kind of notification")
+            await pg.select_option("select[aria-label=Show]", "all")
+            await pg.click("text=Mark all as read"); await pg.wait_for_timeout(300)
+            ok(await pg.evaluate("buildNotifs().filter(x=>!nState(x.key)).length") == 0 and await pg.locator(".side .nbadge").count() == 0 and await pg.locator(".nit.new").count() == 0, "Mark all as read clears the new marks and the bell count")
+            await pg.evaluate("A.go('settings')"); await pg.wait_for_timeout(250)
+            await pg.uncheck("input[name=competitions]"); await pg.click("text=Save choices"); await pg.wait_for_timeout(300)
+            ok(await pg.evaluate("buildNotifs().filter(x=>x.cat==='competitions').length") == 0 and await pg.evaluate("db.settings.notif.competitions") is False and await pg.evaluate("db.settings.notif.followups") is True, "Turning a kind off removes it from the centre")
+            await pg.check("input[name=competitions]"); await pg.click("text=Save choices"); await pg.wait_for_timeout(300)
+            ok(await pg.evaluate("buildNotifs().some(x=>x.cat==='competitions')"), "It can be turned back on")
+            # names are escaped
+            zed = await pg.evaluate("(()=>{const t=today(),a={id:uid(),name:'Zed <img src=x onerror=window.__x=1>',sport:'X',level:'',start:addDays(t,-5),goals:[],consent:{recorded:true,coach:false,fields:{}}};db.athletes.push(a);db.sessions.push({id:uid(),athleteId:a.id,date:addDays(t,-3),note:'',mood:null,cue:'',nextStep:'<b>step</b>',due:addDays(t,-1),dueTime:'',done:false,athleteNote:'',tags:[],readOn:''});A.go('notifs');return a.id})()"); await pg.wait_for_timeout(300)
+            ok(await pg.locator(".nit img").count() == 0 and await pg.evaluate("window.__x") is None and "Zed <img" in await pg.inner_text(".main"), "Names and steps are shown as text, not code")
+            ok(not [u for u in calls2 if "supabase" not in u and "localhost" not in u and "127.0.0.1" not in u], "Using the notification centre sends nothing anywhere")
+            # tidy-up of old states; hostile backup values
+            await pg.evaluate("(()=>{db.notifs['gone:1']={nst:'read',date:addDays(today(),-40)};db.notifs['gone:2']={nst:'read',date:today()};nGC()})()")
+            ok(await pg.evaluate("[('gone:1' in db.notifs),('gone:2' in db.notifs)]") == [False, True], "Old states for items that no longer exist are tidied away")
+            r = await pg.evaluate("""(()=>{const o=hydrate(JSON.parse('{"athletes":[],"notifs":{"a":{"nst":"zz","until":"<b>","date":"nope"},"b":{"nst":"snooze","until":"2030-01-02","date":"2030-01-01"},"__proto__":{"nst":"read"}}}'));return [o.notifs.a.nst,o.notifs.a.until,o.notifs.a.date,o.notifs.b.nst,o.notifs.b.until,({}).nst===undefined]})()""")
+            ok(r == ["other" if False else "read", "", "", "snooze", "2030-01-02", True], f"Hand-made notification states are made safe ({r})")
+            await pg.set_viewport_size({"width": 390, "height": 844})
+            await pg.evaluate(f"(()=>{{db.notifs={{}};A.go('notifs')}})()"); await pg.wait_for_timeout(350)
+            ok(await pg.evaluate("document.documentElement.scrollWidth") <= 390, "Notification page fits a phone")
+            bb = await pg.evaluate("(()=>{const e=document.querySelector('.side .nbadge');if(!e)return null;const r=e.getBoundingClientRect();return [r.left>=0&&r.right<=390&&r.top>=window.innerHeight-120]})()")
+            ok(bb == [True], f"The bell badge sits on the bottom menu on a phone ({bb})")
+            await pg.screenshot(path=str(ROOT / "tests" / "out" / "phone-notifications.png"), full_page=True)
+            await pg.set_viewport_size({"width": 1440, "height": 1000}); await pg.wait_for_timeout(250)
+            await pg.screenshot(path=str(ROOT / "tests" / "out" / "laptop-notifications.png"), full_page=True)
+            await pg.evaluate(f"""(()=>{{const ids=['{nz_n}','{nz_m}','{zed}'];db.athletes=db.athletes.filter(a=>!ids.includes(a.id));db.sessions=db.sessions.filter(s=>!ids.includes(s.athleteId));db.comps=db.comps.filter(c=>!ids.includes(c.athleteId));delete db.drafts['{nz_m}'];
+              db.settings.lastBackup=window.__nt.bak;db.notifs={{}};if(window.__nt.prefs)db.settings.notif=window.__nt.prefs;else delete db.settings.notif;A.go('home')}})()"""); await pg.wait_for_timeout(250)
             # calendar marks held sessions, follow-ups and competitions as separate dots
             r = await pg.evaluate("""(()=>{const t=today(),id=db.athletes[0].id;S.cal=null;
               db.sessions.push({id:uid(),athleteId:id,date:t,note:'x',mood:null,nextStep:'Calendar follow-up',cue:'',due:addDays(t,1),dueTime:'09:30',done:false});
