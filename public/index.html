@@ -439,7 +439,7 @@ details.more summary{cursor:pointer;font-size:13px;color:var(--mute);padding:8px
 /* ================= Storage (same key as v1: existing records load unchanged) ================= */
 const KEY="spps_block1_v1";
 const LOGO="logo.webp";
-const APP_VERSION="1.14.1"; const LEGAL_VERSION="2026-11-29.2";
+const APP_VERSION="1.15.0"; const LEGAL_VERSION="2026-11-29.2";
 const blank=()=>({athletes:[],sessions:[],assessments:[],shares:[],disclosures:[],notifs:{},log:[],drafts:{},comps:[],tools:[],results:[],settings:{practitioner:"",staleDays:21,moodLow:2,changePct:10,passHash:"",passSalt:"",autoLock:15,theme:"dark",lastAthlete:"",lastBackup:""}});
 /* Earlier builds stored item-level questionnaire answers; keep the scores as results and drop the item answers */
 const migrateForms=d=>{if(d&&Array.isArray(d.forms)&&d.forms.length){d.results=d.results||[];d.forms.forEach(fm=>{const rows=(d.assessments||[]).filter(x=>x.formId===fm.id);if(!rows.length)return;
@@ -537,7 +537,7 @@ async function loadVault(){
   try{remote=await fetchRemote()}catch(e){offline=true}
   PENDING={cache,remote,offline};
   S.vaultState=(!remote&&!cache)?(offline?"offline-new":"none"):"locked";render()}
-function signedOutReset(){VAULT=null;USER=null;db=blank();REMOTE_V=0;CONFLICT=null;PENDING=null;clearTimeout(pushT);S={...S,view:"home",id:null,tb:null,re:null,cp:null,restore:null,pending:null,edit:null,vaultState:null,authView:"signin",recovery:false}}
+function signedOutReset(){alClear();VAULT=null;USER=null;db=blank();REMOTE_V=0;CONFLICT=null;PENDING=null;clearTimeout(pushT);S={...S,view:"home",id:null,tb:null,re:null,cp:null,restore:null,pending:null,edit:null,vaultState:null,authView:"signin",recovery:false}}
 async function boot(){
   if(!SB){S.auth="noconfig";render();return}
   S.authView=showLanding()?"landing":(location.hash==="#signup"?"signup":"signin");
@@ -719,7 +719,7 @@ const A={
     finishUnlock();return}
   catch(err){}
   if(b){b.disabled=false;b.textContent="Unlock"}$("lockerr").textContent="Wrong passcode."},
- async lock(reason){log(reason||"Locked");S.lockNote=reason&&/inactivity/i.test(reason)?"Locked automatically after a period without activity, to keep your notes private.":"";await saveQ;await push();VAULT=null;db=blank();applyTheme();S={...S,unlocked:false,ath:false,aedit:null,disc:false,dd:null,view:"home",id:null,tb:null,re:null,cp:null,restore:null,pending:null,edit:null,history:null};if(USER)loadVault();else render()},
+ async lock(reason){log(reason||"Locked");S.lockNote=reason&&/inactivity/i.test(reason)?"Locked automatically after a period without activity, to keep your notes private.":"";await saveQ;await push();try{alTick()}catch(e){}VAULT=null;db=blank();applyTheme();S={...S,unlocked:false,ath:false,aedit:null,disc:false,dd:null,view:"home",id:null,tb:null,re:null,cp:null,restore:null,pending:null,edit:null,history:null};if(USER)loadVault();else render()},
  /* ---- account */
  authView(v){S.authView=v;S.authMsg=null;render();window.scrollTo(0,0);setTimeout(()=>{const i=document.querySelector(".auth input");i&&i.focus()},0)},
  async signIn(e){e.preventDefault();const f=new FormData(e.target),btn=e.target.querySelector("button:not(.rv)");btn.disabled=true;
@@ -864,6 +864,13 @@ const A={
  nRestore(k){undoable("Restore a notification",()=>{delete db.notifs[k]},"Restored.")},
  nReadAll(){buildNotifs().forEach(x=>{if(!nState(x.key))A.nSet(x.key,{nst:"read"})});save();render();toast("Marked all as read.")},
  nFilter(v){S.nf=v;render()},
+ async alOn(){if(!alSup()){toast("This browser cannot show pop-ups.");render();return}
+  let p=Notification.permission;if(p==="default"){try{p=await Notification.requestPermission()}catch(e){p="denied"}}
+  if(p!=="granted"){render();toast("Pop-ups were not allowed, so nothing was turned on.");return}
+  alSet({on:true});alSeed();log("Turned on pop-up alerts on this device");render();A.alTest()},
+ alOff(){alSet({on:false});alClear(true);log("Turned off pop-up alerts on this device");render();toast("Pop-ups are off on this device.")},
+ alSave(e){e.preventDefault();const f=new FormData(e.target),t=v=>TIME_RE.test(v||"")?v:"";alSet({morning:t(f.get("morning")),eve:t(f.get("eve")),pend:t(f.get("pend")),lead:+f.get("lead"),names:f.has("names")});alSeed();log("Changed pop-up alert settings");render();toast("Pop-up settings saved.")},
+ alTest(){return alShow({key:"test:"+Date.now(),title:"SPPS test pop-up",body:"If you can see this, pop-ups work on this device.",go:"home"})},
  saveNotifPrefs(e){e.preventDefault();const f=new FormData(e.target);db.settings.notif={};NOTIF_CATS.forEach(([k])=>{db.settings.notif[k]=f.has(k)});log("Changed notification choices");save();render();toast("Notification choices saved.")},
  showAthlete(){S.ath=true;S.athAll=false;render();window.scrollTo(0,0)},
  hideAthlete(){S.ath=false;render();window.scrollTo(0,0)},
@@ -946,7 +953,7 @@ const A={
   o.innerHTML=r.length?r.map(a=>`<button onclick="A.go('athlete','${a.id}')">${av(a.name)}<span><b>${esc(a.name)}</b><br><span class="mute small">${esc(a.sport)}</span></span></button>`).join(""):'<div class="mute small" style="padding:8px 10px">No athlete matches.</div>'},
 };
 function finishUnlock(){S.lockNote="";S.unlocked=true;S.vaultState="open";PENDING=null;lastAct=Date.now();applyTheme();persistStorage();
-  if(!readCache())save();render();setTimeout(()=>pull(true),1500)}
+  if(!readCache())save();if(GOAFTER){S.view=GOAFTER;S.id=null;S.tab="overview";GOAFTER=null}render();setTimeout(()=>pull(true),1500);setTimeout(alTick,2500)}
 /* ================= Views ================= */
 function shell(content){const v=S.view;const nc=(()=>{try{return notifCount()}catch(e){return 0}})(),nb=(k,l,i,b)=>`<button class="nb ${v===k||(k==="athletes"&&v==="athlete")?"on":""}" onclick="A.go('${k}')" aria-label="${l}${b?", "+b+" new":""}">${ic(i)}<span>${l}</span>${b?`<em class="nbadge">${b>99?"99+":b}</em>`:""}</button>`;
  const p=db.settings.practitioner;
@@ -1323,6 +1330,7 @@ function vPrivacy(){
   <tr><td>Who can sign in?</td><td>Only you, with your email and password (${esc(USER?USER.email:"")}). Athletes, coaches and others have no access.</td></tr>
   <tr><td>Where is the data?</td><td>Encrypted on this device, and the same encrypted copy saved to your account on Supabase servers in Mumbai, India. The server never receives your passcode or anything readable; nobody, including SPPS administrators, can open your records.</td></tr>
   <tr><td>Athlete details</td><td>Each athlete record can hold name or code, sport, level, date of birth or age, organisation, experience, phone, email and address, if you enter them. They stay inside your encrypted records and are never put into a coach summary or on the athlete screen.</td></tr>
+  <tr><td>Pop-up alerts</td><td>Chosen separately on each device and kept in that device's own storage, not in your records. Pop-ups are worked out on the device and never contain notes, mood or scores. While your records are locked, a plain list of upcoming alert times and counts stays on the device so reminders can still appear; it holds no names or notes. It is removed when you turn pop-ups off or sign out.</td></tr>
   <tr><td>What is stored?</td><td>${n("athletes")} athlete records, ${n("sessions")} session notes, ${n("assessments")} scores, ${n("shares")} shared summaries, ${Object.keys(db.drafts).length} unsaved drafts.</td></tr>
   <tr><td>What can a coach receive?</td><td>Only the items the athlete agreed to (some only with their approval each time), on a one-page summary you write and preview. Score changes are shown in plain words only. Session notes are never included.</td></tr>
   <tr><td>Encryption</td><td>Always on. Every record is encrypted in your browser with AES-256-GCM using a key made from your records passcode (PBKDF2-SHA-256, 600,000 rounds) before it is stored or uploaded. The key is held in memory only while unlocked; locking clears it.</td></tr>
@@ -1376,6 +1384,80 @@ function buildNotifs(){
 const notifCount=()=>buildNotifs().filter(x=>x.lvl!=="info"&&!nState(x.key)).length;
 function nGC(){const keys=new Set(buildNotifs().map(x=>x.key)),cut=addDays(today(),-30);let ch=false;
   Object.keys(db.notifs||{}).forEach(k=>{const n=db.notifs[k];if(!keys.has(k)&&(!n||!n.date||n.date<cut)){delete db.notifs[k];ch=true}});if(ch)save()}
+/* ================= Pop-up alerts (this device only) =================
+   These choices live in this browser's own storage, not in your encrypted records, so a phone and a laptop each choose for themselves.
+   Pop-ups are worked out and shown on this device while SPPS is open or running in the background. Nothing is sent to a server.
+   So that reminders still appear while your records are locked, a plain list of upcoming alert times and counts is kept on this device.
+   It holds no names, notes, scores or athlete ids. Names are shown only while SPPS is unlocked and you have ticked the box. */
+const AL_CFG="spps-alerts",AL_SCH="spps-alerts-sched",AL_FIRED="spps-alerts-fired";let GOAFTER=null;
+const alRead=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k)||"null");return v&&typeof v==="object"?v:d}catch(e){return d}};
+const alWrite=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const alSup=()=>"Notification" in window,alPerm=()=>alSup()?Notification.permission:"unsupported";
+function alCfg(){const o=alRead(AL_CFG,{}),t=v=>typeof v==="string"&&TIME_RE.test(v)?v:"",L=[-1,0,5,10,15,30,60];
+  return {on:o.on===true,names:o.names===true,lead:L.includes(+o.lead)&&o.lead!==""&&o.lead!=null?+o.lead:15,morning:"morning" in o?t(o.morning):"08:00",eve:t(o.eve),pend:"pend" in o?t(o.pend):"17:00"}}
+const alSet=p=>alWrite(AL_CFG,Object.assign(alCfg(),p));
+function alClear(keepCfg){try{localStorage.removeItem(AL_SCH);localStorage.removeItem(AL_FIRED);if(!keepCfg)localStorage.removeItem(AL_CFG)}catch(e){}}
+const alAt=(d,t)=>new Date(d+"T"+t+":00").getTime(),alN=(k,w)=>k+" "+w+(k===1?"":"s");
+/* What is on one day, from the records. Follow-ups switched off in the notification centre are left out here too. */
+function alDay(d){const P=notifPrefs(),st=P.followups?db.sessions.filter(s=>s.nextStep&&!s.done&&s.due&&ath(s.athleteId)):[],
+  timed=st.filter(s=>s.due===d&&s.dueTime).sort((a,b)=>a.dueTime.localeCompare(b.dueTime));
+  return {st,timed,untimed:st.filter(s=>s.due===d&&!s.dueTime),over:st.filter(s=>s.due<d),cc:P.competitions?db.comps.filter(c=>ath(c.athleteId)&&c.date<=d&&cEnd(c)>=d):[]}}
+function alBrief(x,withOver,names){const b=[];
+  if(x.timed.length)b.push(names?x.timed.slice(0,4).map(s=>tmS(s.dueTime)+" "+ath(s.athleteId).name).join("; ")+(x.timed.length>4?" and "+(x.timed.length-4)+" more":""):alN(x.timed.length,"session")+", first at "+tmS(x.timed[0].dueTime));
+  if(x.untimed.length)b.push(alN(x.untimed.length,"follow-up")+" due");
+  if(x.cc.length)b.push(alN(x.cc.length,"competition"));
+  if(withOver&&x.over.length)b.push(alN(x.over.length,"overdue action"));
+  return b.join(" · ")}
+/* Every alert that could fire for today and tomorrow. Needs the records to be open. */
+function alItems(){const C=alCfg(),t=today(),out=[],H=36e5,M=6e4;
+  [t,addDays(t,1)].forEach(d=>{const x=alDay(d),nx=alDay(addDays(d,1));
+    if(C.morning&&(x.timed.length+x.untimed.length+x.cc.length+(d===t?x.over.length:0)))
+      out.push({key:`m:${d}`,at:alAt(d,C.morning),grace:6*H,kind:"briefing",go:"home",title:"Today in SPPS",body:alBrief(x,d===t,C.names),gt:"Today in SPPS",gb:alBrief(x,d===t,false)});
+    if(C.eve&&(nx.timed.length+nx.untimed.length+nx.cc.length))
+      out.push({key:`e:${d}`,at:alAt(d,C.eve),grace:4*H,kind:"preview",go:"home",title:"Tomorrow in SPPS",body:alBrief(nx,false,C.names),gt:"Tomorrow in SPPS",gb:alBrief(nx,false,false)});
+    if(C.lead>=0)x.timed.forEach(s=>{if(nHidden(nState(`fu:${s.id}:${s.due}:today`)))return;
+      const ti=C.lead?"Session in "+C.lead+" minutes":"Session starting now",g="Starts at "+tmS(s.dueTime)+". Open SPPS for details.";
+      out.push({key:`r:${s.id}:${d}:${s.dueTime}:${C.lead}`,at:alAt(d,s.dueTime)-C.lead*M,grace:(C.lead+5)*M,kind:"session",go:"home",title:ti,body:C.names?ath(s.athleteId).name+" · "+tmS(s.dueTime):g,gt:ti,gb:g})});
+    if(C.pend){const pd=x.st.filter(s=>s.due<=d),ov=pd.filter(s=>s.due<d).length;
+      if(pd.length){const g=alN(pd.length,"pending action")+(ov?", "+ov+" overdue":""),nm=[...new Set(pd.map(s=>ath(s.athleteId).name))];
+        out.push({key:`p:${d}`,at:alAt(d,C.pend),grace:3*H,kind:"pending",go:"notifs",title:"Pending actions",body:C.names?g+" · "+nm.slice(0,3).join(", ")+(nm.length>3?" and "+(nm.length-3)+" more":""):g,gt:"Pending actions",gb:g})}}});
+  return out}
+/* While locked, only the plain list kept on this device is available. Check its shape before trusting it. */
+function alLoad(){const o=alRead(AL_SCH,{}),a=Array.isArray(o.items)?o.items:[];
+  return a.filter(x=>x&&typeof x.key==="string"&&Number.isFinite(x.at)&&Number.isFinite(x.grace)&&typeof x.title==="string"&&typeof x.body==="string").slice(0,200).map(x=>({key:x.key.slice(0,120),at:x.at,grace:x.grace,kind:String(x.kind||"").slice(0,12),go:x.go==="notifs"?"notifs":"home",title:x.title.slice(0,80),body:x.body.slice(0,240)}))}
+async function alShow(x){const opt={body:x.body||"",tag:x.key,icon:"icons/icon-192.png",data:{go:x.go||"home"}};
+  if(alPerm()==="granted"){try{const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();
+    if(reg&&reg.showNotification)await reg.showNotification(x.title,opt);else new Notification(x.title,opt);return true}catch(e){}}
+  if(document.visibilityState==="visible")toast(x.title+(x.body?". "+x.body:""));return false}
+function alTick(){const C=alCfg();if(!C.on)return;let items;
+  if(VAULT){try{items=alItems()}catch(e){return}
+    alWrite(AL_SCH,{ts:Date.now(),items:items.map(x=>({key:x.key,at:x.at,grace:x.grace,kind:x.kind,go:x.go,title:x.gt,body:x.gb}))})}
+  else items=alLoad();
+  const now=Date.now(),F=alRead(AL_FIRED,{});let ch=false;
+  items.filter(x=>x.at<=now&&now<=x.at+x.grace&&!F[x.key]).forEach(x=>{F[x.key]=now;ch=true;alShow(x)});
+  Object.keys(F).forEach(k=>{if(now-F[k]>3*864e5){delete F[k];ch=true}});if(ch)alWrite(AL_FIRED,F)}
+/* After turning on or changing times: treat what is already due as seen, so nothing pops up in a burst. */
+function alSeed(){if(!VAULT)return;const F=alRead(AL_FIRED,{}),now=Date.now();try{alItems().forEach(x=>{if(x.at<=now&&now<=x.at+x.grace)F[x.key]=now})}catch(e){}alWrite(AL_FIRED,F)}
+/* Tapping a pop-up opens SPPS on Today or the notification centre. If records are locked it waits until they are unlocked. */
+function alOpen(go){go=go==="notifs"?"notifs":"home";if(VAULT&&S.unlocked)A.go(go);else GOAFTER=go}
+function alCard(){const C=alCfg(),p=alPerm(),live=C.on&&p==="granted",ios=/iphone|ipad|ipod/i.test(navigator.userAgent),
+  msg=p==="unsupported"?(ios&&!standalone()?"On iPhone and iPad, first add SPPS to your Home Screen (Share, then Add to Home Screen), open it from there, and come back here.":"This browser cannot show pop-ups. SPPS will show a message on screen instead while it is open."):p==="denied"?"Pop-ups are blocked for SPPS in this browser. Allow notifications for this site in your browser or phone settings, then come back here.":"",
+  tf=(n,l,v,h)=>`<div><label class="l" for="al-${n}">${l}</label><input class="i" id="al-${n}" type="time" name="${n}" value="${esc(v)}" style="max-width:150px"><span class="small mute" style="display:block;margin-top:4px">${h}</span></div>`;
+  return `<div class="card" style="margin-bottom:16px"><h2>Pop-up alerts on this device</h2>
+  <p class="small mute">Pop-ups for today's sessions, session reminders and pending actions. Each device is set up on its own. A follow-up with a time counts as a scheduled session.</p>
+  ${msg?`<p class="small">${esc(msg)}</p>`:""}
+  ${live?`<p class="small"><span class="tag ok">On</span> for this device.</p>
+  <form onsubmit="A.alSave(event)"><div class="f2">${tf("morning","Today's sessions, each morning at",C.morning,"Empty turns it off.")}${tf("eve","Tomorrow's sessions, each evening at",C.eve,"Empty turns it off.")}
+  <div><label class="l" for="al-lead">Session reminder</label><select class="i" id="al-lead" name="lead" style="max-width:220px">${[[-1,"Off"],[0,"At the start time"],[5,"5 minutes before"],[10,"10 minutes before"],[15,"15 minutes before"],[30,"30 minutes before"],[60,"1 hour before"]].map(([v,l])=>`<option value="${v}" ${C.lead===v?"selected":""}>${l}</option>`).join("")}</select><span class="small mute" style="display:block;margin-top:4px">For follow-ups that have a time.</span></div>
+  ${tf("pend","Pending actions, each day at",C.pend,"Open and overdue next steps. Empty turns it off.")}</div>
+  <label class="small" style="display:flex;gap:10px;align-items:flex-start;margin:12px 0"><input type="checkbox" name="names" ${C.names?"checked":""} style="margin-top:3px"><span>Show athlete names in pop-ups. Pop-ups can appear on a locked screen, so by default they show only times and counts.</span></label>
+  <div class="row"><button class="b">Save</button><button type="button" class="b sec" onclick="A.alTest()">Send a test pop-up</button><button type="button" class="b sec" onclick="A.alOff()">Turn off</button></div></form>`
+  :`${C.on?`<p class="small"><button class="b sm sec" onclick="A.alOff()">Turn off</button></p>`:p==="unsupported"||p==="denied"?"":`<p style="margin:12px 0 0"><button class="b" onclick="A.alOn()">Turn on pop-ups</button></p>`}`}
+  <details class="more" style="margin-top:14px"><summary>How it works and its limits</summary><div class="small mute" style="margin-top:8px">
+  <p>Everything is worked out on this device. Nothing is sent to a server, and pop-ups never show notes, mood or scores.</p>
+  <p>Pop-ups appear while SPPS is open on this device, as the installed app or in a browser tab, including in the background. If SPPS is fully closed or the phone has put it to sleep, nothing can appear. Opening it again shows anything still current.</p>
+  <p>While your records are locked, reminders still appear, using a plain list of times and counts kept on this device. It holds no names, notes or scores, and names show only while SPPS is unlocked.</p>
+  <p>Pop-ups when SPPS is fully closed would need a push service that holds your session times on a server. That is not part of this version.</p></div></details></div>`}
 function vNotifs(){
   const all=buildNotifs(),f=S.nf||"all",cat=Object.fromEntries(NOTIF_CATS),list=all.filter(x=>f==="all"||x.cat===f),act=[],hid=[];
   list.forEach(x=>{const n=nState(x.key);(nHidden(n)?hid:act).push({...x,n})});
@@ -1383,6 +1465,7 @@ function vNotifs(){
   const item=(x,hidden)=>`<div class="nit ${x.lvl}${!x.n?" new":""}"><span class="ndot" aria-hidden="true"></span><div class="ntx"><b>${esc(x.title)}</b>${!x.n?'<span class="sr-only"> (new)</span>':""}<span class="small mute">${esc(x.detail||"")}</span><span class="tag" style="align-self:flex-start">${esc(cat[x.cat]||"")}</span>${hidden&&x.n.nst==="snooze"?`<span class="small mute">Snoozed until ${fmt(x.n.until)}</span>`:""}</div>
    <div class="nact" data-k="${esc(x.key)}">${hidden?`<button class="b sm sec" onclick="A.nRestore(this.parentNode.dataset.k)">Restore</button>`:`<button class="b sm" onclick="A.nOpen(this.parentNode.dataset.k)">Open</button><button class="b sm sec" onclick="A.nSnooze(this.parentNode.dataset.k,1)">Snooze 1 day</button><button class="b sm sec" onclick="A.nSnooze(this.parentNode.dataset.k,7)">1 week</button><button class="b sm sec" onclick="A.nDismiss(this.parentNode.dataset.k)">Dismiss</button>`}</div></div>`;
   return `<h1>Notifications</h1><p class="sub">${unread?unread+" new":"Nothing new"} · worked out from your records on this device. Nothing is sent anywhere.</p>
+  <p class="small mute noprint" style="margin:-8px 0 14px">Pop-ups on this device: ${alCfg().on&&alPerm()==="granted"?"on":"off"} · <a href="#" onclick="A.go('settings');return false">Set up pop-ups</a></p>
   <div class="row noprint" style="margin-bottom:14px"><select class="i" style="max-width:300px" aria-label="Show" onchange="A.nFilter(this.value)"><option value="all">Everything</option>${NOTIF_CATS.map(([k,l])=>`<option value="${k}" ${f===k?"selected":""}>${esc(l)}</option>`).join("")}</select>${unread?`<button class="b sec" onclick="A.nReadAll()">Mark all as read</button>`:""}<span style="flex:1"></span><button class="b sm sec" onclick="A.go('settings')">Choose what appears</button></div>
   ${act.length?G.map(([l,h])=>{const g=act.filter(x=>x.lvl===l);return g.length?`<div class="card" style="margin-bottom:14px"><div class="hd"><h2>${h} (${g.length})</h2></div><div class="nlist">${g.map(x=>item(x,false)).join("")}</div></div>`:""}).join(""):`<div class="card"><div class="caught">${ic("check",'style="color:var(--ok)"')}<div><b>All caught up.</b><p class="mute small" style="margin:0">Follow-ups, competitions, athlete flags, unread notes and housekeeping show here when they need you.</p></div></div></div>`}
   ${hid.length?`<details class="more"><summary>Dismissed or snoozed (${hid.length})</summary><div class="card" style="margin-top:8px"><div class="nlist">${hid.map(x=>item(x,true)).join("")}</div></div></details>`:""}`}
@@ -1390,6 +1473,7 @@ function vSettings(){
   const s=db.settings;
   return `<h1>Settings</h1><p class="sub">Your account, name, flag rules, appearance and security.</p>
   <div class="card" style="margin-bottom:16px"><h2>Account</h2><p class="small">Signed in as <b>${esc(USER?USER.email:"")}</b></p><form onsubmit="A.changeLogin(event)"><div class="f2"><div><label class="l" for="lp">New sign-in password</label><input class="i" id="lp" name="lp" type="password" autocomplete="new-password"></div><div><label class="l" for="lp2">Type it again</label><input class="i" id="lp2" name="lp2" type="password" autocomplete="new-password"></div></div><div class="row" style="margin-top:12px"><button class="b sec">Change sign-in password</button><button type="button" class="b sec" onclick="A.signOut()">Sign out of this device</button></div></form></div>
+  ${alCard()}
   <div class="card" style="margin-bottom:16px"><h2>Notifications</h2><p class="small mute">Choose what appears in the notification centre. Urgent follow-ups and low mood ratings are also shown on Today.</p><form onsubmit="A.saveNotifPrefs(event)">${NOTIF_CATS.map(([k,l])=>`<label class="small" style="display:flex;gap:10px;align-items:center;margin:8px 0"><input type="checkbox" name="${k}" ${notifPrefs()[k]?"checked":""}> ${esc(l)}</label>`).join("")}<p style="margin:12px 0 0"><button class="b">Save choices</button></p></form></div>
   <div class="card"><form onsubmit="A.saveSettings(event)"><div class="f2"><div><label class="l">Your name (shown on coach summaries)</label><input class="i" name="practitioner" value="${esc(s.practitioner)}"></div><div><label class="l">Flag if no session for (days)</label><input class="i" type="number" name="staleDays" value="${s.staleDays}" min="1"></div><div><label class="l">Flag if mood rating is at or below</label><input class="i" type="number" name="moodLow" value="${s.moodLow}" min="1" max="5"></div><div><label class="l">Call a change real from (%)</label><input class="i" type="number" name="changePct" value="${s.changePct}" min="1"></div><div><label class="l">Auto-lock after idle (minutes, 0 = off)</label><input class="i" type="number" name="autoLock" value="${s.autoLock}" min="0"></div><div><label class="l">Theme</label><select class="i" name="theme">${[["dark","Dark"],["light","Light"],["pink","Pink"],["system","Match this device"]].map(([v,l])=>`<option value="${v}" ${themePref()===v?"selected":""}>${l}</option>`).join("")}</select></div></div>
   <div style="height:14px"></div><button class="b">Save</button></form></div>
@@ -1573,9 +1657,9 @@ setInterval(()=>{idleLock()},30000);
 window.addEventListener("online",()=>{SYNC={state:"saving"};syncUI();schedulePush(0);pull(true)});
 window.addEventListener("offline",()=>{SYNC={state:"offline"};syncUI()});
 const idleLock=()=>{const m=db.settings.autoLock;if(VAULT&&m>0&&Date.now()-lastAct>m*60000){A.lock("Auto-locked after inactivity");return true}return false};
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){if(!idleLock())pull(true)}else{schedulePush(0)}});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){if(!idleLock())pull(true);alTick()}else{schedulePush(0)}});
 window.addEventListener("pageshow",()=>{idleLock()});
-setInterval(()=>pull(true),120000);
+setInterval(()=>pull(true),120000);setInterval(()=>{try{alTick()}catch(e){}},30000);
 document.addEventListener("click",e=>{if(!e.target.closest(".search")){const o=$("sr");if(o)o.innerHTML=""}});
 /* ---- Keep records from being cleared, installation, offline and updates */
 let installEvt=null;
@@ -1587,11 +1671,13 @@ window.addEventListener("appinstalled",()=>{installEvt=null;persistStorage();toa
 if("serviceWorker" in navigator&&(location.protocol==="https:"||["localhost","127.0.0.1"].includes(location.hostname))){
   let wantReload=false;
   navigator.serviceWorker.addEventListener("controllerchange",()=>{if(wantReload)location.reload()});
+  navigator.serviceWorker.addEventListener("message",e=>{if(e.data&&e.data.type==="alert-open")alOpen(e.data.go)});
   navigator.serviceWorker.register("sw.js").then(reg=>{
     const ask=w=>toast("A new version of SPPS is ready.",()=>{wantReload=true;w.postMessage("skipWaiting")},"Reload");
     if(reg.waiting&&navigator.serviceWorker.controller)ask(reg.waiting);
     reg.addEventListener("updatefound",()=>{const w=reg.installing;if(w)w.addEventListener("statechange",()=>{if(w.state==="installed"&&navigator.serviceWorker.controller)ask(w)})});
     setInterval(()=>reg.update().catch(()=>{}),3600000)}).catch(()=>{})}
+{const g=new URLSearchParams(location.search).get("go");if(g){alOpen(g);try{history.replaceState(null,"",location.pathname+location.hash)}catch(e){}}}
 applyTheme();boot();
 </script>
 </body>
