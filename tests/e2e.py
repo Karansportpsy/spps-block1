@@ -51,7 +51,7 @@ async def main():
     time.sleep(0.8)
     try:
         async with async_playwright() as p:
-            b = await p.chromium.launch()
+            b = await p.chromium.launch(channel="chromium")  # full Chromium: the lighter headless shell cannot show notifications
             ctx = await b.new_context(viewport={"width": 1440, "height": 1000}, accept_downloads=True)
             pg = await ctx.new_page(); errs, foreign = [], []; watch(pg, errs, foreign)
 
@@ -585,6 +585,87 @@ async def main():
             await pg.screenshot(path=str(ROOT / "tests" / "out" / "laptop-notifications.png"), full_page=True)
             await pg.evaluate(f"""(()=>{{const ids=['{nz_n}','{nz_m}','{zed}'];db.athletes=db.athletes.filter(a=>!ids.includes(a.id));db.sessions=db.sessions.filter(s=>!ids.includes(s.athleteId));db.comps=db.comps.filter(c=>!ids.includes(c.athleteId));delete db.drafts['{nz_m}'];
               db.settings.lastBackup=window.__nt.bak;db.notifs={{}};if(window.__nt.prefs)db.settings.notif=window.__nt.prefs;else delete db.settings.notif;A.go('home')}})()"""); await pg.wait_for_timeout(250)
+            # pop-up alerts on this device
+            await ctx.grant_permissions(["notifications"], origin=U.rstrip("/"))
+            await pg.evaluate("A.go('settings')"); await pg.wait_for_timeout(300)
+            ok(await pg.locator("h2:has-text('Pop-up alerts on this device')").count() == 1, "Settings has a pop-up alerts card")
+            ok(await pg.locator("button:has-text('Turn on pop-ups')").count() == 1 and await pg.evaluate("alCfg().on===false"), "Pop-ups stay off until the practitioner turns them on")
+            await pg.click("button:has-text('Turn on pop-ups')"); await pg.wait_for_timeout(800)
+            ok(await pg.evaluate("alCfg().on===true&&alPerm()==='granted'") and await pg.locator("text=for this device.").count() >= 1, "Turning on asks the browser for permission and switches alerts on")
+            SHOWN = "navigator.serviceWorker.getRegistration().then(r=>r.getNotifications()).then(l=>l.map(n=>({t:n.title,b:n.body,k:n.tag,g:(n.data||{}).go})))"
+            CLR = "navigator.serviceWorker.getRegistration().then(r=>r.getNotifications()).then(l=>{l.forEach(n=>n.close());return l.length})"
+            async def al_reset(): await pg.evaluate("localStorage.removeItem('spps-alerts-fired')"); await pg.evaluate(CLR); await pg.wait_for_timeout(150)
+            await pg.evaluate("navigator.serviceWorker.ready.then(()=>1)")
+            first = await pg.evaluate(SHOWN)
+            ok(any("SPPS test pop-up" in x["t"] for x in first), "Turning on shows a test pop-up so the practitioner can see it works")
+            AL_SETUP = """(()=>{const t=today(),mk=o=>Object.assign({id:uid(),note:'',mood:null,cue:'',nextStep:'',due:'',dueTime:'',done:false,athleteNote:'',tags:[],readOn:''},o);
+              const cs={recorded:true,coach:false,coachName:'',fields:{},date:'',note:''};
+              const a={id:uid(),name:'Alma Alert',sport:'X',level:'',start:addDays(t,-30),goals:[],consent:cs};db.athletes.push(a);
+              const mod=new Date().getHours()*60+new Date().getMinutes(),off=mod>=1420?-2:10,d=new Date(Date.now()+off*6e4),hm=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+              const s=mk({athleteId:a.id,date:addDays(t,-3),nextStep:'Secret step text',note:'Secret private note',due:t,dueTime:hm});
+              db.sessions.push(s);alSet({morning:'',eve:'',pend:'',lead:15,names:false});return [a.id,s.id,hm]})()"""
+            al_a, al_s, al_hm = await pg.evaluate(AL_SETUP); await al_reset()
+            await pg.evaluate("alTick()"); await pg.wait_for_timeout(300)
+            got = await pg.evaluate(SHOWN)
+            ok(len(got) == 1 and got[0]["t"] == "Session in 15 minutes" and got[0]["k"].startswith("r:"), "A follow-up with a time at today's date gets a session reminder: " + str(got))
+            ok(len(got) == 1 and "Alma" not in got[0]["b"] and "Secret" not in got[0]["b"] and "Starts at" in got[0]["b"], "By default the pop-up shows the time only: no name, note or next step")
+            await pg.evaluate("alTick();alTick()"); await pg.wait_for_timeout(300)
+            ok(len(await pg.evaluate(SHOWN)) == 1, "The same reminder is not shown twice")
+            await pg.evaluate("alSet({names:true})"); await al_reset(); await pg.evaluate("alTick()"); await pg.wait_for_timeout(300)
+            got = await pg.evaluate(SHOWN)
+            ok(len(got) == 1 and "Alma Alert" in got[0]["b"] and "Secret" not in got[0]["b"], "With names switched on the pop-up shows the athlete's name but never the note or next step")
+            sch = await pg.evaluate("localStorage.getItem('spps-alerts-sched')")
+            ok(sch and "Alma" not in sch and "Secret" not in sch and al_a not in sch, "The list kept for locked reminders holds no names, notes or athlete ids")
+            await pg.evaluate("alSet({names:false})"); await al_reset()
+            await pg.evaluate("A.lock('test')"); await pg.wait_for_timeout(1500)
+            ok(await pg.evaluate("VAULT===null&&db.athletes.length===0"), "Records are locked for the reminder check")
+            await pg.evaluate("alTick()"); await pg.wait_for_timeout(300)
+            got = await pg.evaluate(SHOWN)
+            ok(len(got) == 1 and got[0]["t"] == "Session in 15 minutes" and "Alma" not in got[0]["b"], "A reminder still appears while records are locked, without names: " + str(got))
+            await pg.evaluate("navigator.serviceWorker.dispatchEvent(new MessageEvent('message',{data:{type:'alert-open',go:'notifs'}}))")
+            ok(await pg.evaluate("GOAFTER==='notifs'"), "Tapping a pop-up while locked waits for the unlock")
+            await unlock(pg)
+            ok(await pg.evaluate("S.view==='notifs'") and await pg.locator("h1:has-text('Notifications')").count() == 1, "After unlocking, the tapped pop-up opens the notification centre")
+            await pg.evaluate("A.go('settings')"); await al_reset()
+            await pg.evaluate(f"A.nDismiss('fu:{al_s}:'+today()+':today')"); await pg.evaluate("alTick()"); await pg.wait_for_timeout(300)
+            ok(len(await pg.evaluate(SHOWN)) == 0, "A follow-up dismissed in the notification centre gets no reminder")
+            await pg.evaluate(f"A.nRestore('fu:{al_s}:'+today()+':today')"); await pg.evaluate("alTick()"); await pg.wait_for_timeout(300)
+            ok(len(await pg.evaluate(SHOWN)) == 1, "Restoring it brings the reminder back")
+            await pg.evaluate("alSet({lead:-1})"); await al_reset(); await pg.evaluate("alTick()"); await pg.wait_for_timeout(300)
+            ok(len(await pg.evaluate(SHOWN)) == 0, "Reminders can be switched off")
+            await pg.evaluate("alSet({lead:15})")
+            mod = await pg.evaluate("new Date().getHours()*60+new Date().getMinutes()")
+            if mod < 3: warn(False, "Skipped briefing and pending pop-up checks: too close to midnight")
+            else:
+                await pg.evaluate("(()=>{const d=new Date(Date.now()-60000),h=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');alSet({morning:h,pend:h,eve:h,lead:-1})})()")
+                await al_reset(); await pg.evaluate("alTick()"); await pg.wait_for_timeout(400)
+                got = await pg.evaluate(SHOWN); ti = {x["t"]: x for x in got}
+                ok("Today in SPPS" in ti and "1 session" in ti["Today in SPPS"]["b"] and "Alma" not in ti["Today in SPPS"]["b"], "The morning pop-up summarises today's sessions: " + str(got))
+                npend = await pg.evaluate("alDay(today()).st.filter(s=>s.due<=today()).length")
+                ok("Pending actions" in ti and ti["Pending actions"]["b"].startswith(f"{npend} pending action") and npend >= 1 and ti["Pending actions"]["g"] == "notifs", "The pending-actions pop-up counts open next steps and opens the notification centre")
+                ok("Tomorrow in SPPS" not in ti, "No evening preview is sent when nothing is planned for tomorrow")
+                await pg.evaluate("alSet({names:true})"); await al_reset(); await pg.evaluate("alTick()"); await pg.wait_for_timeout(400)
+                ti = {x["t"]: x for x in await pg.evaluate(SHOWN)}
+                ok("Alma Alert" in ti["Today in SPPS"]["b"] and "Secret" not in json.dumps(ti), "With names on, the morning pop-up lists who is coming and still leaves out notes")
+                await pg.evaluate("alSet({names:false})")
+            # no burst when turning on
+            await pg.evaluate("alSet({on:false});alClear(true);alSet({morning:'00:00',pend:'00:00',lead:15})"); await pg.evaluate("render()")
+            await pg.evaluate(CLR); await pg.click("button:has-text('Turn on pop-ups')"); await pg.wait_for_timeout(800)
+            got = await pg.evaluate(SHOWN)
+            ok(all("SPPS test pop-up" in x["t"] for x in got), "Turning on does not fire a burst of old alerts: " + str([x["t"] for x in got]))
+            # turning off removes what the device kept
+            await pg.click("button:has-text('Turn off')"); await pg.wait_for_timeout(400)
+            ok(await pg.evaluate("alCfg().on===false&&localStorage.getItem('spps-alerts-sched')===null&&localStorage.getItem('spps-alerts-fired')===null"), "Turning off removes the schedule kept on the device")
+            await al_reset(); await pg.evaluate("alTick()"); await pg.wait_for_timeout(250)
+            ok(len(await pg.evaluate(SHOWN)) == 0, "Nothing appears once pop-ups are off")
+            src_al = (ROOT / "public" / "index.html").read_text()
+            ok("notificationclick" in (ROOT / "public" / "sw.js").read_text() and "get(\"go\")" in src_al and "alClear();VAULT=null" in src_al, "Tapping a pop-up is handled, and signing out clears the device's alert list")
+            await pg.set_viewport_size({"width": 390, "height": 844}); await pg.evaluate("alSet({on:true,morning:'08:00',pend:'17:00'});A.go('settings')"); await pg.wait_for_timeout(300)
+            await pg.evaluate("document.querySelector('h2').scrollIntoView();[...document.querySelectorAll('h2')].find(h=>/Pop-up alerts/.test(h.textContent)).scrollIntoView()")
+            await pg.screenshot(path=str(ROOT / "tests" / "out" / "phone-alerts.png"))
+            ok(await pg.evaluate("document.documentElement.scrollWidth<=innerWidth+1"), "The pop-up settings fit a phone screen")
+            await pg.set_viewport_size({"width": 1440, "height": 1000})
+            await pg.evaluate(f"""(()=>{{db.athletes=db.athletes.filter(a=>a.id!=='{al_a}');db.sessions=db.sessions.filter(s=>s.athleteId!=='{al_a}');db.notifs={{}};alClear();A.go('home')}})()"""); await pg.wait_for_timeout(200)
             # calendar marks held sessions, follow-ups and competitions as separate dots
             r = await pg.evaluate("""(()=>{const t=today(),id=db.athletes[0].id;S.cal=null;
               db.sessions.push({id:uid(),athleteId:id,date:t,note:'x',mood:null,nextStep:'Calendar follow-up',cue:'',due:addDays(t,1),dueTime:'09:30',done:false});
