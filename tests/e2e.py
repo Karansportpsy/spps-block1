@@ -2,7 +2,7 @@
 headers as Render, against an in-memory stand-in for Supabase (tests/mock_server.py + tests/mock-supabase.js).
 Requires: pip install playwright pyyaml && playwright install chromium
 Run:      python3 tests/e2e.py"""
-import asyncio, subprocess, sys, time, pathlib, re, json
+import asyncio, subprocess, sys, time, pathlib, re, json, tempfile
 from playwright.async_api import async_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -282,8 +282,8 @@ async def main():
             ok(await pg.evaluate("db.assessments.filter(q=>q.instrument==='Pre-shot routine').length") == 2, "A single score cannot reuse a profile factor name")
             await pg.evaluate("db.assessments=db.assessments.filter(q=>q.instrument!=='Pre-shot routine');S.asMode='single';render()")
             # loaded records are cleaned: real data unchanged, hand-made files cannot inject markup
-            same = await pg.evaluate("(()=>{const a=JSON.stringify(db);return JSON.stringify(hydrate(JSON.parse(a)))===a})()")
-            ok(same, "Cleaning loaded records leaves genuine records exactly as they were")
+            same = await pg.evaluate("(()=>{const a=JSON.stringify(db),b=JSON.stringify(hydrate(JSON.parse(a)));if(a===b)return true;const x=JSON.parse(a),y=JSON.parse(b);for(const k of Object.keys(x)){if(JSON.stringify(x[k])!==JSON.stringify(y[k])){if(Array.isArray(x[k])){for(let i=0;i<x[k].length;i++)if(JSON.stringify(x[k][i])!==JSON.stringify(y[k][i]))return k+i+JSON.stringify(x[k][i]).slice(0,300)+' => '+JSON.stringify(y[k][i]).slice(0,300)}return k}}return 'order'})()")
+            ok(same is True, f"Cleaning loaded records leaves genuine records exactly as they were ({same})")
             r = await pg.evaluate("""(()=>{const o=hydrate({athletes:[{id:"q');window.__x=9;('",name:"Evil",goals:"g"}],sessions:[{id:"s1",athleteId:"q');window.__x=9;('",date:"<b>",due:"x",dueTime:"<i>",mood:"<img>"}],
               assessments:[{id:"a1",athleteId:"b",instrument:"M",score:"<img src=x>",importance:"9"},{id:"a2",athleteId:"b",instrument:"M",score:"4",importance:"<x>",kind:"profile"}],comps:[{id:"c1",athleteId:"b",name:"C",date:"2026-01-01",priority:"<x>"}]});
               const a=o.athletes[0],s=o.sessions[0];return [/^[a-z0-9]+$/.test(a.id),s.athleteId===a.id,s.date,s.due,s.dueTime,s.mood,o.assessments.length,o.assessments[0].score,'kind' in o.assessments[0],o.comps[0].priority,Array.isArray(a.goals),typeof a.consent]})()""")
@@ -771,6 +771,91 @@ async def main():
             ok(await lx.evaluate("S.vaultState") == "open", "…and the first passcode opens the record on the laptop")
             ok(not errs3 and not errs4, "No script errors on the new sign-up paths")
             await cx.close(); await px.close()
+
+            # ---------- v1.18: data model, data-access layer, insight functions, encrypted backups
+            html2 = (ROOT / "public" / "index.html").read_text()
+            ok(not re.search(r"\bSB\b", html2) and html2.count("createClient(") == 1, "Only the data-access layer talks to the backend library")
+            ct = (ROOT / "docs" / "backend-contract.md").read_text()
+            ok(all(m in ct for m in ["onChange", "signUp", "signIn", "signOut", "resendConfirmation", "sendReset", "setPassword", "setMeta", "fetch()", "save(", "history()", "version(", "wipe(", "record(", "remove()"]), "Backend contract documents every adapter method")
+            ok(await pg.evaluate("DATA&&['auth','vault','legal','account'].every(k=>typeof DATA[k]==='object')"), "Adapter exposes auth, vault, legal and account")
+            ok(await pg.evaluate("db.schema") == 2, "Records carry a schema version")
+            stamped = await pg.evaluate("COLLS.every(c=>db[c].every(r=>/^[A-Za-z0-9_-]{1,64}$/.test(r.id)&&r.created&&r.updated&&r.updated>=r.created))")
+            ok(stamped, "Every athlete, session, score, result, competition and tool has an id and created/updated stamps")
+            ok(await pg.evaluate("(()=>{const by={};return db.assessments.length>0&&db.assessments.every(a=>a.mid&&(by[a.instrument]=by[a.instrument]||a.mid)===a.mid)})()"), "Every score has a measure id, and one measure has one id")
+            await pg.evaluate("(()=>{window.__f={a:JSON.stringify(db.athletes[0]),s:db.sessions[0]?db.sessions[0].updated:null}})()")
+            await pg.wait_for_timeout(40)
+            sess_ok = await pg.evaluate("(()=>{if(!db.sessions.length)return true;const s=db.sessions[0],c=s.created,u=s.updated;s.note=(s.note||'')+' ';save();return s.updated>u&&s.created===c})()")
+            ok(sess_ok, "Editing a record moves its updated stamp and leaves created alone")
+            ok(await pg.evaluate("(()=>{const a=db.athletes[0];return JSON.stringify(a)===window.__f.a})()"), "A record that was not edited keeps its stamps")
+            await pg.evaluate("db.athletes.push({id:'newstamp1',name:'Stamp Test',sport:'x'});save()")
+            ok(await pg.evaluate("(()=>{const a=db.athletes.find(x=>x.id==='newstamp1');return !!a.created&&a.created===a.updated})()"), "A new record gets created and updated stamps on its first save")
+            await pg.evaluate("db.athletes=db.athletes.filter(x=>x.id!=='newstamp1');save()")
+            mig = await pg.evaluate("""(()=>{const o=hydrate({athletes:[{id:"a1",name:"Old",start:"2024-03-02"}],sessions:[{id:"s1",athleteId:"a1",date:"2024-03-05",note:"n"}],
+              assessments:[{id:"x1",athleteId:"a1",date:"2024-03-05",instrument:"T · F (raw)",score:3},{id:"x2",athleteId:"a1",date:"2024-04-05",instrument:"T · F (raw)",score:5},{id:"x3",athleteId:"a1",date:"2024-04-05",instrument:"Other",score:1}]});
+              const again=hydrate(JSON.parse(JSON.stringify(o)));
+              return [o.schema,o.athletes[0].id,o.athletes[0].created.slice(0,10),o.sessions[0].created.slice(0,10),o.assessments[0].mid===o.assessments[1].mid,o.assessments[0].mid!==o.assessments[2].mid,JSON.stringify(again)===JSON.stringify(o),o.assessments[0].id]})()""")
+            ok(mig == [2, "a1", "2024-03-02", "2024-03-05", True, True, True, "x1"], f"A schema-1 record is upgraded, keeps its ids, gets dated stamps and measure ids, and upgrading twice changes nothing ({mig})")
+            nw = await pg.evaluate("(()=>{try{hydrate({schema:99,athletes:[]});return 'opened'}catch(e){return e.code}})()")
+            ok(nw == "newer", "A record saved by a newer version is refused, not opened")
+            # insight functions
+            ins = await pg.evaluate("""(()=>{const A1={id:"p1",name:"One"},A2={id:"p2",name:"Two"},mk=(id,at,m,date,score,dir,base)=>({id,athleteId:at,mid:m,instrument:m==="m1"?"Anx":"Conf",date,score,dir,baseline:!!base});
+              const d={athletes:[A1,A2],assessments:[mk("a1","p1","m1","2024-01-01",20,"lower",1),mk("a2","p1","m1","2024-02-01",16,"lower"),mk("a3","p1","m1","2024-03-01",12,"lower"),
+                mk("b1","p1","m2","2024-01-01",3,"higher",1),mk("b2","p1","m2","2024-02-01",3,"higher"),mk("b3","p1","m2","2024-03-01",3.1,"higher"),
+                mk("c1","p2","m1","2024-01-01",10,"lower",1),mk("c2","p2","m1","2024-03-01",14,"lower")],
+                sessions:[2,2,3,4,4,5].map((m,i)=>({id:"q"+i,athleteId:"p1",date:"2024-0"+(i+1)+"-01",mood:m})),comps:[{id:"k1",athleteId:"p1",name:"Cup",date:"2024-02-10",end:"2024-02-11"}]};
+              const I=INSIGHT,t=I.trend(I.series(d,"p1")[0]),t2=I.trend(I.series(d,"p1")[1]),sm=I.summary(d,"p1",null,"2024-06-11"),
+               cw=I.compareWindows(d,"p1","m1",{from:"2024-01-01",to:"2024-01-31"},{from:"2024-03-01",to:"2024-03-31"}),ac=I.aroundCompetition(d,"p1","k1").find(x=>x.mid==="m1"),
+               x=I.acrossAthletes(d,"m1"),md=I.mood(d,"p1"),cd=I.cadence(d,"p1","2024-06-11");
+              return {t:[t.verdict,t.direction,t.diff,t.recent,t.per30<-3.5&&t.per30>-4.6,t.n],t2:[t2.verdict,t2.direction],sm:[sm.improved,sm.steady,sm.worse,sm.measures.length],cw:[cw.a,cw.b,cw.diff,cw.better],ac:[ac.before.score,ac.after.score,ac.diff,ac.better],
+                x:x.map(q=>q.athlete+":"+q.verdict),md:[md.recent,md.before,md.delta],cd:[cd.sessions,cd.daysSince,cd.meanGap>28&&cd.meanGap<32],ins:I.trend({mid:"z",name:"z",dir:"higher",points:[{date:"2024-01-01",score:1}]}).state}})()""")
+            ok(ins["t"] == ["improved", "improving", -8, -4, True, 3], f"Trend: a falling anxiety score (lower is better) is called improved and improving ({ins['t']})")
+            ok(ins["t2"] == ["steady", "flat"], f"Trend: a score that barely moves is steady and flat ({ins['t2']})")
+            ok(ins["sm"] == [1, 1, 0, 2], f"Summary counts improved, steady and worse measures ({ins['sm']})")
+            ok(ins["cw"] == [20, 12, -8, True], f"Windows compare the mean of one measure before and after ({ins['cw']})")
+            ok(ins["ac"] == [16, 12, -4, True], f"Around a competition: last score before, first score after ({ins['ac']})")
+            ok(ins["x"] == ["One:improved", "Two:worse"], f"One measure can be compared across athletes by its id ({ins['x']})")
+            ok(ins["md"] == [4.33, 2.33, 2], f"Mood: last three ratings against the three before ({ins['md']})")
+            ok(ins["cd"] == [6, 10, True] and ins["ins"] == "insufficient", f"Cadence and single-score handling ({ins['cd']}, {ins['ins']})")
+            # encrypted backups: download, restore, refuse unsafe files
+            await pg.evaluate("A.go('privacy')"); await pg.wait_for_timeout(200)
+            names0 = await names(pg)
+            async with pg.expect_download() as d: await pg.click("button:has-text('Download a backup')")
+            dlb = await d.value; bkp = pathlib.Path(await dlb.path()); btxt = bkp.read_text(); bj = json.loads(btxt)
+            ok(bj.get("kind") == "spps-backup" and bj.get("schema") == 2 and bj["ct"] and not any(n in btxt for n in names0), "Backup file is encrypted, labelled, and shows no athlete names")
+            await add_athlete(pg, "Temp Added"); await pg.evaluate("A.go('privacy')"); await pg.wait_for_timeout(200)
+            FI = "label:has-text('Restore from a backup') input"
+            await pg.set_input_files(FI, str(bkp)); await pg.wait_for_timeout(300)
+            ok("Open" in await pg.inner_text("form.card h3") and "Temp Added" in await pg.evaluate("db.athletes.map(a=>a.name).join()"), "Choosing a backup opens a passcode step and changes nothing yet")
+            await pg.fill("#rp", "not the passcode"); await pg.click("button:has-text('Open backup')"); await pg.wait_for_timeout(1500)
+            ok("Wrong passcode for this backup" in await pg.inner_text("#toastMsg") and await pg.locator("#rvcard").count() == 0, "Wrong backup passcode is refused")
+            await pg.fill("#rp", PASS); await pg.click("button:has-text('Open backup')"); await pg.wait_for_timeout(2000)
+            pv = await pg.inner_text("#rvcard")
+            ok(f"{len(names0)} athlete" in pv and "Now in your account" in pv, "Restore shows what is in the backup next to what is in the account before replacing")
+            ok("Temp Added" in await pg.evaluate("db.athletes.map(a=>a.name).join()"), "Previewing a backup still changes nothing")
+            await pg.click("#rvgo"); await pg.wait_for_timeout(500)
+            ok(await names(pg) == names0, "Restoring replaces the records with exactly what was backed up")
+            tmpd = pathlib.Path(tempfile.mkdtemp())
+            (tmpd / "plain.json").write_text(json.dumps({"athletes": [{"id": "x", "name": "Plain"}], "sessions": []}))
+            await pg.set_input_files(FI, str(tmpd / "plain.json")); await pg.wait_for_timeout(300)
+            ok("not encrypted" in await pg.inner_text("#toastMsg") and await pg.locator("#rp").count() == 0, "An unencrypted backup is refused")
+            (tmpd / "junk.json").write_text("not json at all")
+            await pg.set_input_files(FI, str(tmpd / "junk.json")); await pg.wait_for_timeout(300)
+            ok("not an SPPS backup" in await pg.inner_text("#toastMsg"), "A file that is not a backup is refused")
+            newer = await pg.evaluate("(async()=>JSON.stringify(await sealEnv(JSON.stringify({...db,schema:99}),VAULT,vaultSalt)))()")
+            (tmpd / "newer.json").write_text(newer)
+            await pg.set_input_files(FI, str(tmpd / "newer.json")); await pg.wait_for_timeout(300)
+            await pg.fill("#rp", PASS); await pg.click("button:has-text('Open backup')"); await pg.wait_for_timeout(2000)
+            ok("newer version of SPPS" in await pg.inner_text("#toastMsg") and await pg.locator("#rvcard").count() == 0 and await names(pg) == names0, "A backup from a newer version is refused and nothing changes")
+            old = await pg.evaluate("""(async()=>{const o=JSON.parse(JSON.stringify(db));delete o.schema;COLLS.forEach(c=>(o[c]||[]).forEach(r=>{delete r.created;delete r.updated}));o.assessments.forEach(a=>delete a.mid);
+              return JSON.stringify(await sealEnv(JSON.stringify(o),VAULT,vaultSalt))})()""")
+            (tmpd / "old.json").write_text(old)
+            await pg.set_input_files(FI, str(tmpd / "old.json")); await pg.wait_for_timeout(300)
+            await pg.fill("#rp", PASS); await pg.click("button:has-text('Open backup')"); await pg.wait_for_timeout(2000)
+            ok("earlier version of SPPS" in await pg.inner_text("#rvcard"), "A backup from an earlier version says it will be brought up to date")
+            await pg.click("#rvgo"); await pg.wait_for_timeout(500)
+            up = await pg.evaluate("db.schema===2&&COLLS.every(c=>db[c].every(r=>r.created&&r.updated))&&db.assessments.every(a=>a.mid)")
+            ok(up and await names(pg) == names0, "Restoring an older backup upgrades it to the current schema")
+            await pg.wait_for_timeout(1500)
 
             # calendar marks held sessions, follow-ups and competitions as separate dots
             r = await pg.evaluate("""(()=>{const t=today(),id=db.athletes[0].id;S.cal=null;

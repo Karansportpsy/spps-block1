@@ -440,18 +440,43 @@ details.more summary{cursor:pointer;font-size:13px;color:var(--mute);padding:8px
 /* ================= Storage (same key as v1: existing records load unchanged) ================= */
 const KEY="spps_block1_v1";
 const LOGO="logo.webp";
-const APP_VERSION="1.17.0"; const LEGAL_VERSION="2026-11-29.2";
-const blank=()=>({athletes:[],sessions:[],assessments:[],shares:[],disclosures:[],notifs:{},log:[],drafts:{},comps:[],tools:[],results:[],settings:{practitioner:"",staleDays:21,moodLow:2,changePct:10,passHash:"",passSalt:"",autoLock:15,theme:"dark",lastAthlete:"",lastBackup:""}});
+const APP_VERSION="1.18.0"; const LEGAL_VERSION="2026-11-29.2";
+const SCHEMA=2;  /* 1 = records before 1.18 (ids and dates only); 2 = created/updated stamps on every record, measure id (mid) on every score */
+const blank=()=>({schema:SCHEMA,athletes:[],sessions:[],assessments:[],shares:[],disclosures:[],notifs:{},log:[],drafts:{},comps:[],tools:[],results:[],settings:{practitioner:"",staleDays:21,moodLow:2,changePct:10,passHash:"",passSalt:"",autoLock:15,theme:"dark",lastAthlete:"",lastBackup:""}});
 /* Earlier builds stored item-level questionnaire answers; keep the scores as results and drop the item answers */
 const migrateForms=d=>{if(d&&Array.isArray(d.forms)&&d.forms.length){d.results=d.results||[];d.forms.forEach(fm=>{const rows=(d.assessments||[]).filter(x=>x.formId===fm.id);if(!rows.length)return;
   d.results.push({id:fm.id,athleteId:fm.athleteId,toolId:"",tool:rows[0].instrument.split(" · ")[0],date:fm.date,compId:fm.compId||"",note:"",values:rows.map(r=>({name:(r.instrument.split(" · ")[1]||r.instrument).replace(/\s*\(.*\)$/,""),level:"sub",type:"raw",dir:r.dir,value:r.score}))});
   rows.forEach(r=>{r.resultId=fm.id;r.stype="raw";delete r.formId})})}if(d)delete d.forms;return d};
-const hydrate=d=>d?clean(Object.assign(blank(),migrateForms(d),{settings:Object.assign(blank().settings,d.settings||{}),drafts:d.drafts||{},comps:d.comps||[],tools:d.tools||[],results:d.results||[]})):blank();
+/* ---- stable ids, timestamps and schema version
+   Every athlete, session, score, result, competition, tool, summary and disclosure has an id that never changes and
+   created/updated stamps. Every score also carries a measure id (mid): the same measure keeps the same mid across
+   athletes and sessions, so later features can link data without matching on names. A record saved by a newer
+   version of SPPS is refused, never opened and rewritten by an older one. */
+const COLLS=["athletes","sessions","assessments","results","comps","tools","shares","disclosures"];
+const stampNow=()=>new Date().toISOString();
+class NewerSchema extends Error{constructor(v){super("saved by a newer version (schema "+v+")");this.code="newer";this.schema=v}}
+const NEWER_MSG="These records were saved by a newer version of SPPS. Reload this page (or reopen the app) to update, then try again.";
+const approxStamp=r=>{const x=r.date||r.start||r.cdate||"";return /^\d{4}-\d{2}-\d{2}$/.test(x)?x+"T00:00:00.000Z":stampNow()};
+function fillStamps(d){COLLS.forEach(c=>(Array.isArray(d[c])?d[c]:[]).forEach(r=>{if(!r||typeof r!=="object")return;if(!r.created)r.created=approxStamp(r);if(!r.updated)r.updated=r.created}))}
+function fillMeasureIds(d){const by={};(Array.isArray(d.assessments)?d.assessments:[]).forEach(a=>{if(a&&a.mid&&a.instrument&&!by[a.instrument])by[a.instrument]=a.mid});
+  (Array.isArray(d.assessments)?d.assessments:[]).forEach(a=>{if(!a||typeof a!=="object"||!a.instrument)return;if(!a.mid)a.mid=by[a.instrument]||(by[a.instrument]="m"+uid())})}
+const MIGRATIONS={1:d=>{fillStamps(d);fillMeasureIds(d)}};   /* MIGRATIONS[n] upgrades schema n to n+1; add the next step here */
+function migrate(d,ver){if(ver>SCHEMA)throw new NewerSchema(ver);for(let v=ver;v<SCHEMA;v++)(MIGRATIONS[v]||(()=>{}))(d);d.schema=SCHEMA;fillStamps(d);fillMeasureIds(d);return d}
+const SNAP=new WeakMap(),snapOf=r=>JSON.stringify(r,(k,v)=>(k==="created"||k==="updated")?undefined:v);
+function seedSnap(d){COLLS.forEach(c=>(d[c]||[]).forEach(r=>{if(r&&typeof r==="object")SNAP.set(r,snapOf(r))}))}
+/* called on every save: new records get created/updated, changed records get a new updated, and every score keeps a measure id */
+function touch(d){fillMeasureIds(d);const now=stampNow();COLLS.forEach(c=>(d[c]||[]).forEach(r=>{if(!r||typeof r!=="object")return;
+  if(!r.created){r.created=r.updated=now;SNAP.set(r,snapOf(r));return}
+  const t=snapOf(r);if(SNAP.has(r)&&SNAP.get(r)!==t)r.updated=now;SNAP.set(r,t)}))}
+const measureId=inst=>{const m=db.assessments.find(a=>a.instrument===inst&&a.mid);return m?m.mid:"m"+uid()};
+const hydrate=d=>{if(!d)return blank();const ver=Number(d.schema)||1;
+  const x=Object.assign(blank(),migrateForms(d),{settings:Object.assign(blank().settings,d.settings||{}),drafts:d.drafts||{},comps:d.comps||[],tools:d.tools||[],results:d.results||[]});
+  migrate(x,ver);clean(x);seedSnap(x);return x};
 /* Every record that is loaded (device cache, account, backup file) passes through here, so a damaged or hand-made file
    cannot put markup or script into the page through fields that are shown without escaping (ids, numbers, dates, codes). */
 const NOTE_TAGS=[["homework","Homework"],["practice","Practice"],["think","Think about"],["bring","Bring next time"],["question","Question to answer"]];
 const ID_RE=/^[A-Za-z0-9_-]{1,64}$/,DATE_RE=/^\d{4}-\d{2}-\d{2}$/,TIME_RE=/^\d{2}:\d{2}$/;
-const K_ID=new Set(["id","athleteId","compId","toolId","formId"]),K_NUM=new Set(["score","importance","mood","rating","readiness","value","staleDays","moodLow","changePct","autoLock","min","max","step","edits"]),
+const K_ID=new Set(["id","athleteId","compId","toolId","formId","mid"]),K_NUM=new Set(["score","importance","mood","rating","readiness","value","staleDays","moodLow","changePct","autoLock","min","max","step","edits"]),
  K_DATE=new Set(["date","due","end","start","doneDate","lastBackup","readOn","dob","ageOn","until"]),K_ENUM={priority:["A","B","C"],dir:["higher","lower","none"],reasonType:["other","self","others","child","law"],informed:["not_yet","before","after","no"],nst:["read","done","snooze"]},EMAIL_RE=/^[^\s@]+@[^\s@]+\.[^\s@]+$/,PHONE_RE=/^[0-9+()\-\s.]{6,20}$/,TS_RE=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}[0-9T:.+Z-]*$/;
 function clean(d){const map={},fixId=v=>{if(v==null||v==="")return v===null?null:"";v=String(v);if(ID_RE.test(v))return v;return map[v]||(map[v]=uid())};
   const walk=o=>{if(Array.isArray(o)){o.forEach(x=>{if(x&&typeof x==="object")walk(x)});return}
@@ -465,7 +490,7 @@ function clean(d){const map={},fixId=v=>{if(v==null||v==="")return v===null?null
     else if(k==="phone")o[k]=typeof v==="string"&&PHONE_RE.test(v.trim())&&(v.match(/\d/g)||[]).length>=6?v.trim():"";
     else if(k==="email")o[k]=typeof v==="string"&&v.length<=120&&EMAIL_RE.test(v.trim())?v.trim():"";
     else if(k==="organisation"||k==="experience"||k==="address")o[k]=typeof v==="string"?v.slice(0,k==="address"?300:k==="experience"?200:120):"";
-    else if(k==="editedOn"||k==="ts"){if(v!=null&&typeof v!=="object")o[k]=TS_RE.test(String(v))?String(v):""}
+    else if(k==="editedOn"||k==="ts"||k==="created"||k==="updated"){if(v!=null&&typeof v!=="object")o[k]=TS_RE.test(String(v))?String(v):""}
     else if(Object.prototype.hasOwnProperty.call(K_ENUM,k)){if(v!=null&&!K_ENUM[k].includes(v))o[k]=K_ENUM[k][k==="priority"?1:0]}
     else if(k==="type"&&typeof v==="string"&&typeof STYPES==="object"&&!STYPES[v])o[k]="raw";
     else if(k==="goals"&&typeof v==="string")o[k]=v?[v]:[];
@@ -483,7 +508,31 @@ function clean(d){const map={},fixId=v=>{if(v==null||v==="")return v===null?null
 /* ================= Cloud: email sign-in + end-to-end encrypted sync =================
    Records are encrypted in the browser (AES-256-GCM, key from the practitioner's passcode) before they are
    cached on the device or uploaded. Supabase only ever stores the encrypted envelope. */
-const SB=(window.supabase&&window.SPPS_CONFIG)?window.supabase.createClient(SPPS_CONFIG.url,SPPS_CONFIG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:"implicit",storageKey:"spps_auth"}}):null;
+/* ---- Data-access layer: the ONLY code that talks to Supabase.
+   The rest of the app calls DATA.auth / DATA.vault / DATA.legal / DATA.account and never imports a vendor library, so
+   moving to another backend means rewriting this one block (the contract is written up in docs/backend-contract.md). */
+const DATA=(()=>{
+  if(!(window.supabase&&window.SPPS_CONFIG))return null;
+  const c=window.supabase.createClient(SPPS_CONFIG.url,SPPS_CONFIG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:"implicit",storageKey:"spps_auth"}}),back=location.origin+"/";
+  return {
+   auth:{
+    onChange:cb=>c.auth.onAuthStateChange(cb),
+    session:()=>c.auth.getSession(),
+    signUp:(email,password,meta)=>c.auth.signUp({email,password,options:{emailRedirectTo:back,data:meta}}),
+    signIn:(email,password)=>c.auth.signInWithPassword({email,password}),
+    signOut:()=>c.auth.signOut(),
+    resendConfirmation:email=>c.auth.resend({type:"signup",email,options:{emailRedirectTo:back}}),
+    sendReset:email=>c.auth.resetPasswordForEmail(email,{redirectTo:back}),
+    setPassword:password=>c.auth.updateUser({password}),
+    setMeta:data=>c.auth.updateUser({data})},
+   vault:{
+    fetch:async()=>{const {data,error}=await c.from("vaults").select("envelope,version,updated_at,updated_by_device").maybeSingle();if(error)throw error;return data},
+    save:(envelope,expectedVersion,device)=>c.rpc("save_vault",{p_envelope:envelope,p_expected_version:expectedVersion,p_device:device}),
+    history:()=>c.from("vault_history").select("id,version,saved_at").order("version",{ascending:false}).limit(20),
+    version:id=>c.from("vault_history").select("envelope,version,saved_at").eq("id",id).maybeSingle(),
+    wipe:async userId=>{const a=await c.from("vault_history").delete().eq("user_id",userId),b=await c.from("vaults").delete().eq("user_id",userId);return {error:a.error||b.error||null}}},
+   legal:{record:row=>c.from("legal_acceptances").insert(row)},
+   account:{remove:()=>c.rpc("delete_my_account")}}})();
 let USER=null;                 /* {id,email} once signed in */
 let REMOTE_V=0;                /* server version this device's copy is based on */
 let CONFLICT=null;             /* {remote} when another device saved first */
@@ -494,13 +543,12 @@ const readCache=()=>{try{return JSON.parse(localStorage.getItem(cacheKey()))}cat
 const writeCache=(env,dirty)=>{localStorage.setItem(cacheKey(),JSON.stringify({env,v:REMOTE_V,dirty:!!dirty,ts:Date.now()}))};
 const readRaw=()=>{const c=readCache();return c?c.env:null};
 const legacyRaw=()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch(e){return null}};
-let ENC=true;                  /* the cloud version always encrypts */
 let VAULT=null,vaultSalt="";
 let db=blank();
 let saveQ=Promise.resolve();
 const sealEnv=async(s,k,salt)=>{const iv=crypto.getRandomValues(new Uint8Array(12));const ct=await crypto.subtle.encrypt({name:"AES-GCM",iv},k,enc(s));return {enc:1,v:3,alg:"AES-256-GCM; PBKDF2-SHA-256 600000",salt,iv:b64e(iv),ct:b64e(ct)}};
 const save=()=>{if(!VAULT||!USER)return;/* locked: never touch the encrypted copy */
-  const s=JSON.stringify(db),k=VAULT,salt=vaultSalt;
+  touch(db);const s=JSON.stringify(db),k=VAULT,salt=vaultSalt;
   saveQ=saveQ.then(async()=>{const env=await sealEnv(s,k,salt);writeCache(env,true);schedulePush()}).catch(()=>toast("Could not save: browser storage is full or blocked."))};
 const deviceLabel=()=>{const u=navigator.userAgent;return /android/i.test(u)?"Android phone":/iphone/i.test(u)?"iPhone":/ipad/i.test(u)?"iPad":/windows/i.test(u)?"Windows computer":/mac os/i.test(u)?"Mac":/linux/i.test(u)?"Linux computer":"Another device"};
 let pushT=null,pushing=false;
@@ -512,7 +560,7 @@ async function push(){
   pushing=true;
   try{await saveQ;const c=readCache();if(!c||!c.dirty){pushing=false;return}
     SYNC={state:"saving"};syncUI();
-    const {data,error}=await SB.rpc("save_vault",{p_envelope:c.env,p_expected_version:REMOTE_V,p_device:deviceLabel()});
+    const {data,error}=await DATA.vault.save(c.env,REMOTE_V,deviceLabel());
     pushing=false;
     if(error){if(/version_conflict/.test(error.message||"")){await fetchConflict();return}
       SYNC={state:navigator.onLine?"error":"offline",err:error.message||""};syncUI();schedulePush(20000);return}
@@ -521,7 +569,7 @@ async function push(){
     SYNC={state:"saved",at:new Date()};syncUI();
     const lg=legacyRaw();if(lg&&S.importedLegacy){localStorage.removeItem(KEY);S.importedLegacy=false}
   }catch(err){pushing=false;SYNC={state:"offline"};syncUI();schedulePush(20000)}}
-async function fetchRemote(){const {data,error}=await SB.from("vaults").select("envelope,version,updated_at,updated_by_device").maybeSingle();if(error)throw error;return data}
+const fetchRemote=()=>DATA.vault.fetch();
 async function fetchConflict(){try{const r=await fetchRemote();if(r&&r.version>REMOTE_V){CONFLICT={remote:r};SYNC={state:"conflict"};render();return}}catch(e){}SYNC={state:"error"};syncUI()}
 async function pull(quiet){
   if(!VAULT||!USER||CONFLICT||!navigator.onLine)return;
@@ -530,7 +578,7 @@ async function pull(quiet){
   let r;try{r=await fetchRemote()}catch(e){return}
   if(!r||r.version<=REMOTE_V)return;
   if(r.envelope.salt!==vaultSalt){toast("Your passcode was changed on another device. Unlock with the new passcode.");relock(r);return}
-  try{const obj=await openEnv(r.envelope,VAULT);db=hydrate(obj);REMOTE_V=r.version;writeCache(r.envelope,false);SYNC={state:"saved",at:new Date()};render();toast("Updated with changes from your "+(r.updated_by_device||"other device")+".")}catch(e){}}
+  try{const obj=await openEnv(r.envelope,VAULT);db=hydrate(obj);REMOTE_V=r.version;writeCache(r.envelope,false);SYNC={state:"saved",at:new Date()};render();toast("Updated with changes from your "+(r.updated_by_device||"other device")+".")}catch(e){if(e&&e.code==="newer")toast(NEWER_MSG)}}
 function relock(remote){VAULT=null;db=blank();CONFLICT=null;PENDING={cache:null,remote,offline:false};localStorage.removeItem(cacheKey());S.vaultState="locked";render()}
 async function loadVault(){
   S.vaultState="loading";render();recordAcceptance();
@@ -549,10 +597,10 @@ function signupWatch(){clearTimeout(signupT);
   signupT=setTimeout(async()=>{if(!PEND_SIGNUP)return;PEND_SIGNUP.tries++;if(document.visibilityState==="visible")await A.continueSignup(false);signupWatch()},15000)}
 function signedOutReset(){dropSignup();alClear();VAULT=null;USER=null;db=blank();REMOTE_V=0;CONFLICT=null;PENDING=null;clearTimeout(pushT);S={...S,view:"home",id:null,tb:null,re:null,cp:null,restore:null,pending:null,edit:null,vaultState:null,authView:"signin",recovery:false}}
 async function boot(){
-  if(!SB){S.auth="noconfig";render();return}
+  if(!DATA){S.auth="noconfig";render();return}
   S.authView=showLanding()?"landing":(location.hash==="#signup"?"signup":"signin");
   S.auth="loading";render();
-  SB.auth.onAuthStateChange((ev,session)=>{
+  DATA.auth.onChange((ev,session)=>{
     if(ev==="PASSWORD_RECOVERY"){S.recovery=true}
     const u=session&&session.user;
     if(u&&USER&&USER.id===u.id)USER.meta=u.user_metadata||{};
@@ -562,7 +610,7 @@ async function boot(){
     else if(ev==="PASSWORD_RECOVERY"||ev==="USER_UPDATED")render()});
   const hashErr=new URLSearchParams(location.hash.slice(1)).get("error_description");
   if(hashErr){S.authMsg={err:true,t:hashErr.replace(/\+/g," ")};history.replaceState(null,"",location.pathname)}
-  try{const {data}=await SB.auth.getSession();if(!data.session&&S.auth==="loading"){S.auth="out";render()}}catch(e){S.auth="out";render()}}
+  try{const {data}=await DATA.auth.session();if(!data.session&&S.auth==="loading"){S.auth="out";render()}}catch(e){S.auth="out";render()}}
 const uid=()=>{const b=crypto.getRandomValues(new Uint8Array(8));return Array.from(b,x=>(x%36).toString(36)).join("")};
 /* Local dates (v1 used toISOString, which gives yesterday's date before 05:30 in India) */
 const iso=x=>`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}-${String(x.getDate()).padStart(2,"0")}`;
@@ -635,6 +683,53 @@ function change(list){
   const verdict=small?"steady":last.dir==="none"?"changed":(good>0?"improved":"worse");
   return {base,last,diff,pct,verdict,n:list.length};
 }
+/* ================= Insight: pure functions over a record, for improvement tracking =================
+   They take the record and return plain data. Nothing here touches the page, the network or storage, so the same
+   functions can run on this device today and feed richer features later. Scores are linked by measure id (mid). */
+const INSIGHT=(()=>{
+  const dn=x=>Date.parse(x+"T00:00:00Z")/864e5,r2=n=>Math.round(n*100)/100,good=(dir,diff)=>dir==="lower"?-diff:dir==="none"?0:diff;
+  const opts=o=>Object.assign({changePct:10,step:null,minPoints:3},o||{});
+  /* every measure recorded for an athlete, oldest score first */
+  function series(d,athleteId){const out={};
+    (d.assessments||[]).filter(a=>a.athleteId===athleteId&&a.mid).sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.created||"").localeCompare(String(b.created||""))).forEach(a=>{
+      const m=out[a.mid]||(out[a.mid]={mid:a.mid,name:a.instrument,dir:a.dir||"higher",stype:a.stype||"",kind:a.kind||"",points:[]});
+      m.name=a.instrument;m.points.push({id:a.id,date:a.date,score:a.score,baseline:!!a.baseline})});
+    return Object.values(out)}
+  /* least-squares line through the scores: change per 30 days */
+  function per30(pts){const n=pts.length,xs=pts.map(p=>dn(p.date)),m=xs.reduce((t,x)=>t+x,0)/n,ys=pts.map(p=>p.score),my=ys.reduce((t,y)=>t+y,0)/n;
+    const sxx=xs.reduce((t,x)=>t+(x-m)*(x-m),0);if(!sxx)return null;return r2(xs.reduce((t,x,i)=>t+(x-m)*(ys[i]-my),0)/sxx*30)}
+  /* where one measure stands against its baseline and which way it is moving */
+  function trend(m,o){o=opts(o);const p=m.points,n=p.length,base={mid:m.mid,name:m.name,dir:m.dir,n};
+    if(n<2)return {...base,state:"insufficient"};
+    const first=p.find(x=>x.baseline)||p[0],last=p[n-1],diff=last.score-first.score,pct=first.score?diff/Math.abs(first.score)*100:0;
+    const span=Math.max(0,dn(last.date)-dn(first.date)),thr=Math.max(o.step||0,Math.abs(first.score)*o.changePct/100);
+    const steady=Math.abs(diff)<(o.step!=null&&o.step>0?o.step:Math.abs(first.score)*o.changePct/100);
+    const verdict=steady?"steady":m.dir==="none"?"changed":good(m.dir,diff)>0?"improved":"worse";
+    const sl=n>=o.minPoints?per30(p):null;
+    const fitted=sl==null?null:sl*span/30,direction=sl==null?"provisional":Math.abs(fitted)<thr?"flat":good(m.dir,fitted)>0?"improving":"worsening";
+    return {...base,state:"ok",first,last,diff:r2(diff),pct:r2(pct),verdict,recent:r2(last.score-p[n-2].score),per30:sl,spanDays:span,direction}}
+  /* mean of one measure inside two date windows, e.g. before and after an intervention block */
+  function compareWindows(d,athleteId,mid,a,b){const m=series(d,athleteId).find(x=>x.mid===mid);if(!m)return null;
+    const mean=w=>{const v=m.points.filter(p=>p.date>=w.from&&p.date<=w.to).map(p=>p.score);return v.length?r2(v.reduce((t,x)=>t+x,0)/v.length):null};
+    const A=mean(a),B=mean(b);return {mid,name:m.name,a:A,b:B,diff:A==null||B==null?null:r2(B-A),better:A==null||B==null?null:good(m.dir,B-A)>0}}
+  /* each measure's last score before a competition and first score after it */
+  function aroundCompetition(d,athleteId,compId){const c=(d.comps||[]).find(x=>x.id===compId&&x.athleteId===athleteId);if(!c)return [];const end=c.end||c.date;
+    return series(d,athleteId).map(m=>{const before=[...m.points].reverse().find(p=>p.date<=c.date),after=m.points.find(p=>p.date>end);
+      return {mid:m.mid,name:m.name,before:before||null,after:after||null,diff:before&&after?r2(after.score-before.score):null,better:before&&after?good(m.dir,after.score-before.score)>0:null}})}
+  /* the last few mood ratings against the few before them */
+  function mood(d,athleteId,n){n=n||3;const v=(d.sessions||[]).filter(s=>s.athleteId===athleteId&&typeof s.mood==="number").sort((a,b)=>String(a.date).localeCompare(String(b.date))).map(s=>s.mood);
+    if(!v.length)return null;const avg=l=>l.length?r2(l.reduce((t,x)=>t+x,0)/l.length):null,last=v.slice(-n),prev=v.slice(-2*n,-n);
+    return {n:v.length,recent:avg(last),before:avg(prev),delta:prev.length?r2(avg(last)-avg(prev)):null}}
+  /* how often sessions happen */
+  function cadence(d,athleteId,today){const ds=(d.sessions||[]).filter(s=>s.athleteId===athleteId&&s.date).map(s=>s.date).sort();if(!ds.length)return {sessions:0,lastDate:null,daysSince:null,meanGap:null};
+    const gaps=ds.slice(1).map((x,i)=>dn(x)-dn(ds[i]));return {sessions:ds.length,lastDate:ds[ds.length-1],daysSince:today?Math.round(dn(today)-dn(ds[ds.length-1])):null,meanGap:gaps.length?r2(gaps.reduce((t,x)=>t+x,0)/gaps.length):null}}
+  /* one athlete in one object */
+  function summary(d,athleteId,o,today){const t=series(d,athleteId).map(m=>trend(m,o)),ok=t.filter(x=>x.state==="ok");
+    return {athleteId,measures:t,improved:ok.filter(x=>x.verdict==="improved").length,worse:ok.filter(x=>x.verdict==="worse").length,steady:ok.filter(x=>x.verdict==="steady").length,
+      mood:mood(d,athleteId),cadence:cadence(d,athleteId,today)}}
+  /* the same measure across athletes (possible because a measure keeps one mid everywhere) */
+  function acrossAthletes(d,mid,o){return (d.athletes||[]).map(a=>{const m=series(d,a.id).find(x=>x.mid===mid);return m?{athleteId:a.id,athlete:a.name,...trend(m,o)}:null}).filter(Boolean)}
+  return {series,trend,compareWindows,aroundCompetition,mood,cadence,summary,acrossAthletes,settings:()=>({changePct:db.settings.changePct})}})();
 const stepTxt=x=>{const st=STYPES[x&&x.stype];return st&&st.step!=null?`Changes smaller than ${st.step} ${st.unit} are called steady.`:`Changes under ${db.settings.changePct}% are called steady.`};
 const dirTxt=d=>d==="lower"?"lower is better":d==="none"?"no better direction on its own":"higher is better";
 function attention(a){
@@ -756,25 +851,25 @@ const A={
     if(remote&&!dirty)writeCache(remote.envelope,false);
     if(conflict){CONFLICT={remote:conflict};SYNC={state:"conflict"}}else if(dirty)schedulePush(0);
     finishUnlock();return}
-  catch(err){}
+  catch(err){if(b){b.disabled=false;b.textContent="Unlock"}$("lockerr").textContent=err&&err.code==="newer"?NEWER_MSG:"Wrong passcode.";return}
   if(b){b.disabled=false;b.textContent="Unlock"}$("lockerr").textContent="Wrong passcode."},
  async lock(reason){log(reason||"Locked");S.lockNote=reason&&/inactivity/i.test(reason)?"Locked automatically after a period without activity, to keep your notes private.":"";await saveQ;await push();try{alTick()}catch(e){}VAULT=null;db=blank();applyTheme();S={...S,unlocked:false,ath:false,aedit:null,disc:false,dd:null,view:"home",id:null,tb:null,re:null,cp:null,restore:null,pending:null,edit:null,history:null};if(USER)loadVault();else render()},
  /* ---- account */
  authView(v){if(v!=="sent")dropSignup();S.authView=v;S.authMsg=null;render();window.scrollTo(0,0);setTimeout(()=>{const i=document.querySelector(".auth input");i&&i.focus()},0)},
  async signIn(e){e.preventDefault();const f=new FormData(e.target),btn=e.target.querySelector("button:not(.rv)");btn.disabled=true;
-  const {error}=await SB.auth.signInWithPassword({email:(f.get("email")||"").trim(),password:f.get("password")||""});btn.disabled=false;
+  const {error}=await DATA.auth.signIn((f.get("email")||"").trim(),f.get("password")||"");btn.disabled=false;
   if(error){authMsg({err:true,t:/confirm/i.test(error.message)?"Confirm your email first: open the link we sent you.":/invalid/i.test(error.message)?"Email or password is not correct.":error.message,email:(f.get("email")||"").trim(),resend:/confirm/i.test(error.message)})}},
  async signUp(e){e.preventDefault();const f=new FormData(e.target),email=(f.get("email")||"").trim(),p=f.get("password")||"",p2=f.get("password2")||"";
   if(p.length<8){authMsg({err:true,t:"Use at least 8 characters for your password."});return}
   if(p!==p2){authMsg({err:true,t:"The two passwords do not match."});return}
   if(!f.get("agree")){authMsg({err:true,t:"Please agree to the Terms of Use, Privacy Policy and Clinical Disclaimer to create an account."});return}
   const btn=e.target.querySelector("button[type=submit]")||e.target.querySelector("button:not(.rv)");btn.disabled=true;
-  const {error}=await SB.auth.signUp({email,password:p,options:{emailRedirectTo:location.origin+"/",data:legalData()}});btn.disabled=false;
+  const {error}=await DATA.auth.signUp(email,p,legalData());btn.disabled=false;
   if(error){authMsg({err:true,t:error.message});return}
   S.sentKind="signup";S.authView="sent";S.authMsg={t:"We sent a confirmation link to "+email+". Open it on any device. This screen carries on by itself once you have.",email,resend:true};
   PEND_SIGNUP={email,p,tries:0};render();signupWatch()},
  async continueSignup(manual){const w=PEND_SIGNUP;if(!w||S.auth==="in"||signupBusy)return;signupBusy=true;
-  try{const {error}=await SB.auth.signInWithPassword({email:w.email,password:w.p});
+  try{const {error}=await DATA.auth.signIn(w.email,w.p);
    if(!error){PEND_SIGNUP=null;clearTimeout(signupT);return}
    if(/confirm/i.test(error.message||"")){if(manual)toast("Not confirmed yet. Open the link in the email, then tap this again.");return}
    PEND_SIGNUP=null;clearTimeout(signupT);S.authView="signin";S.authMsg={err:true,t:"Please sign in with your email and password.",email:w.email};render()}
@@ -791,16 +886,16 @@ const A={
   el.innerHTML=first+match},
  caps(e){const w=$("capsw");if(w&&e.getModifierState)w.textContent=e.getModifierState("CapsLock")?"Caps Lock is on":""},
  async acceptLegal(e){e.preventDefault();if(!new FormData(e.target).get("agree")){authMsg({err:true,t:"Please tick the box to agree before continuing."});return}
-  const btn=e.target.querySelector("button:not(.rv)");btn.disabled=true;const {data,error}=await SB.auth.updateUser({data:legalData()});btn.disabled=false;
+  const btn=e.target.querySelector("button:not(.rv)");btn.disabled=true;const {data,error}=await DATA.auth.setMeta(legalData());btn.disabled=false;
   if(error){authMsg({err:true,t:navigator.onLine?error.message:"You're offline. Connect to the internet to accept and continue."});return}
   USER.meta=(data&&data.user&&data.user.user_metadata)||{...USER.meta,...legalData()};recordAcceptance();render()},
- async resend(){const em=S.authMsg&&S.authMsg.email;if(!em)return;const {error}=await SB.auth.resend({type:"signup",email:em,options:{emailRedirectTo:location.origin+"/"}});toast(error?error.message:"Confirmation link sent again to "+em+".")},
+ async resend(){const em=S.authMsg&&S.authMsg.email;if(!em)return;const {error}=await DATA.auth.resendConfirmation(em);toast(error?error.message:"Confirmation link sent again to "+em+".")},
  async forgot(e){e.preventDefault();const email=(new FormData(e.target).get("email")||"").trim();const btn=e.target.querySelector("button:not(.rv)");btn.disabled=true;
-  const {error}=await SB.auth.resetPasswordForEmail(email,{redirectTo:location.origin+"/"});btn.disabled=false;
+  const {error}=await DATA.auth.sendReset(email);btn.disabled=false;
   S.sentKind="reset";S.authView="sent";S.authMsg=error?{err:true,t:error.message}:{t:"If an account exists for "+email+", we sent a link to set a new password. It works once and expires after an hour."};render()},
  async newPassword(e){e.preventDefault();const f=new FormData(e.target),p=f.get("password")||"",p2=f.get("password2")||"";
   if(p.length<8){toast("Use at least 8 characters.");return}if(p!==p2){toast("The two passwords do not match.");return}
-  const {error}=await SB.auth.updateUser({password:p});if(error){toast(error.message);return}
+  const {error}=await DATA.auth.setPassword(p);if(error){toast(error.message);return}
   S.recovery=false;render();toast("Password changed. Your sign-in password is separate from your records passcode.")},
  async createVault(e){e.preventDefault();const f=new FormData(e.target),p=f.get("np")||"",p2=f.get("np2")||"";
   if(p.length<8){toast("Use at least 8 characters.");return}if(p!==p2){toast("The two passcodes do not match.");return}
@@ -813,25 +908,25 @@ const A={
   vaultSalt=rnd(16);VAULT=await deriveKey(p,vaultSalt);REMOTE_V=0;db=start;S.unlocked=true;
   log(S.importedLegacy?"Created account record from this device's records":"Created account record");finishUnlock();toast("Your encrypted record is ready. Use the same passcode on every device.")},
  async signOut(){await saveQ;await push();const c=readCache();if(c&&c.dirty&&!confirm("Some changes have not reached your account yet (no connection). Sign out anyway and lose them on this device?"))return;
-  localStorage.removeItem(cacheKey());await SB.auth.signOut();signedOutReset();S.auth="out";render();toast("Signed out. Records were removed from this device; they stay safe in your account.")},
+  localStorage.removeItem(cacheKey());await DATA.auth.signOut();signedOutReset();S.auth="out";render();toast("Signed out. Records were removed from this device; they stay safe in your account.")},
  async changeLogin(e){e.preventDefault();const f=new FormData(e.target),p=f.get("lp")||"",p2=f.get("lp2")||"";if(p.length<8){toast("Use at least 8 characters.");return}if(p!==p2){toast("The two passwords do not match.");return}
-  const {error}=await SB.auth.updateUser({password:p});if(error){toast(error.message);return}e.target.reset();log("Changed sign-in password");toast("Sign-in password changed.")},
+  const {error}=await DATA.auth.setPassword(p);if(error){toast(error.message);return}e.target.reset();log("Changed sign-in password");toast("Sign-in password changed.")},
  async deleteAccount(){if(prompt("This permanently deletes your SPPS account and every record in it, on every device. Type DELETE to confirm.")!=="DELETE")return;
-  const {error}=await SB.rpc("delete_my_account");if(error){toast("Could not delete the account: "+error.message);return}
-  localStorage.removeItem(cacheKey());await SB.auth.signOut();signedOutReset();S.auth="out";render();toast("Account and all records deleted.")},
+  const {error}=await DATA.account.remove();if(error){toast("Could not delete the account: "+error.message);return}
+  localStorage.removeItem(cacheKey());await DATA.auth.signOut();signedOutReset();S.auth="out";render();toast("Account and all records deleted.")},
  async resetRecords(){if(prompt("Start again with an empty record? Your encrypted records and their history will be deleted from your account. Type DELETE to confirm.")!=="DELETE")return;
-  const a=await SB.from("vault_history").delete().eq("user_id",USER.id);const b=await SB.from("vaults").delete().eq("user_id",USER.id);
-  if(a.error||b.error){toast("Could not reset: "+((a.error||b.error).message));return}localStorage.removeItem(cacheKey());PENDING={cache:null,remote:null};S.vaultState="none";render();toast("Records cleared. Choose a new passcode.")},
+  const w=await DATA.vault.wipe(USER.id);
+  if(w.error){toast("Could not reset: "+w.error.message);return}localStorage.removeItem(cacheKey());PENDING={cache:null,remote:null};S.vaultState="none";render();toast("Records cleared. Choose a new passcode.")},
  /* ---- sync conflicts and history */
  async keepMine(){const r=CONFLICT.remote;if(r.envelope.salt!==vaultSalt){toast("The other version uses a different passcode; choose Use the other version.");return}REMOTE_V=r.version;CONFLICT=null;SYNC={state:"saving"};log("Kept this device's version after a sync conflict");render()},
  async useTheirs(){const r=CONFLICT.remote;CONFLICT=null;if(r.envelope.salt!==vaultSalt){relock(r);return}
   try{db=hydrate(await openEnv(r.envelope,VAULT));REMOTE_V=r.version;writeCache(r.envelope,false);SYNC={state:"saved",at:new Date()};render();toast("Loaded the version from your "+(r.updated_by_device||"other device")+".")}catch(e){relock(r)}},
  async exportMine(){await saveQ;const c=readCache();if(!c)return;const blob=new Blob([JSON.stringify(c.env)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="spps-backup-encrypted-this-device-"+today()+".json";a.click()},
- async loadHistory(){S.history="loading";render();const {data,error}=await SB.from("vault_history").select("id,version,saved_at").order("version",{ascending:false}).limit(20);S.history=error?{err:error.message}:data;render()},
- async restoreVersion(id){const {data,error}=await SB.from("vault_history").select("envelope,version,saved_at").eq("id",id).maybeSingle();if(error||!data){toast("Could not load that version.");return}
+ async loadHistory(){S.history="loading";render();const {data,error}=await DATA.vault.history();S.history=error?{err:error.message}:data;render()},
+ async restoreVersion(id){const {data,error}=await DATA.vault.version(id);if(error||!data){toast("Could not load that version.");return}
   if(data.envelope.salt!==vaultSalt){toast("That version used an earlier passcode, so it can't be opened with the current one.");return}
   if(!confirm("Replace your current records with the version saved "+new Date(data.saved_at).toLocaleString()+"? The current version stays in history."))return;
-  try{db=hydrate(await openEnv(data.envelope,VAULT));log("Restored an earlier version ("+new Date(data.saved_at).toLocaleString()+")");S.history=null;render();toast("Earlier version restored.")}catch(e){toast("Could not open that version.")}},
+  try{db=hydrate(await openEnv(data.envelope,VAULT));log("Restored an earlier version ("+new Date(data.saved_at).toLocaleString()+")");S.history=null;render();toast("Earlier version restored.")}catch(e){toast(e&&e.code==="newer"?NEWER_MSG:"Could not open that version.")}},
  addAthlete(e){e.preventDefault();const f=new FormData(e.target);const a={id:uid(),name:f.get("name").trim(),sport:f.get("sport").trim(),level:f.get("level").trim(),start:f.get("start")||today(),goals:[],presenting:"",consent:{recorded:false,coach:false,coachName:"",fields:{...SHARE_DEFAULT},date:"",note:""}};
   if(!a.name)return;const bd=applyDetails(a,f);if(bd){bad(e,bd);return}db.athletes.push(a);log("Created athlete record",a.id);persistStorage();A.go("athlete",a.id,"record");toast("Record created. Next: goals and sharing rules.")},
  saveRecord(e){e.preventDefault();const a=ath(S.id),f=new FormData(e.target);a.name=f.get("name").trim();a.sport=f.get("sport").trim();a.level=f.get("level").trim();a.start=f.get("start");a.presenting=f.get("presenting");
@@ -869,14 +964,14 @@ const A={
  delSession(id){const s=db.sessions.find(x=>x.id===id);undoable("Delete session note",()=>{db.sessions=db.sessions.filter(x=>x.id!==id);log("Deleted session note",s.athleteId)},"Session note deleted")},
  addAssess(e){e.preventDefault();const f=new FormData(e.target);const sc=parseFloat(f.get("score"));if(isNaN(sc)){toast("Enter a numeric score.");return}
   const inst=f.get("instrument").trim();if(asmt(S.id).some(x=>x.instrument===inst&&isProf(x))){toast("That name is a profile factor. Use Importance and rating, or a different name.");return}const has=asmt(S.id).some(x=>x.instrument===inst);
-  db.assessments.push({id:uid(),athleteId:S.id,date:f.get("date")||today(),instrument:inst,score:sc,dir:f.get("dir"),baseline:f.get("baseline")==="on"||!has});
+  db.assessments.push({id:uid(),athleteId:S.id,date:f.get("date")||today(),instrument:inst,mid:measureId(inst),score:sc,dir:f.get("dir"),baseline:f.get("baseline")==="on"||!has});
   log("Added assessment score",S.id);render();toast("Score saved"+(has?"":" as baseline"))},
  asMode(m){S.asMode=m;render()},
  gapPrev(f){const i=parseFloat(f.importance.value),r=parseFloat(f.score.value),el=document.getElementById("gapp");if(!el)return;if(isNaN(i)||isNaN(r)){el.textContent="Gap: enter both values.";return}const o=gapOf({importance:i,score:r});el.textContent="Gap: "+(o.g>0?"+":"")+o.g+" points, "+(o.p>0?"+":"")+o.p+"% of the scale"+(o.g<0?" (rating is above importance)":"")+"."},
  addProfile(e){e.preventDefault();const f=new FormData(e.target),im=parseFloat(f.get("importance")),sc=parseFloat(f.get("score")),inst=(f.get("instrument")||"").trim();
   if(!inst){toast("Name the factor.");return}if(isNaN(im)||isNaN(sc)||im<0||im>10||sc<0||sc>10){toast("Importance and self-rating must each be between 0 and 10.");return}
   const prior=asmt(S.id).filter(x=>x.instrument===inst);if(prior.some(x=>!isProf(x))){toast("That name is already used for a single score. Use a different factor name.");return}
-  db.assessments.push({id:uid(),athleteId:S.id,date:f.get("date")||today(),instrument:inst,score:sc,importance:im,kind:"profile",dir:"higher",baseline:f.get("baseline")==="on"||!prior.length});
+  db.assessments.push({id:uid(),athleteId:S.id,date:f.get("date")||today(),instrument:inst,mid:measureId(inst),score:sc,importance:im,kind:"profile",dir:"higher",baseline:f.get("baseline")==="on"||!prior.length});
   log("Added performance profile score",S.id);render();toast("Saved. Gap "+gapTxt({importance:im,score:sc})+".")},
  delAssess(id){const x=db.assessments.find(q=>q.id===id);undoable("Delete assessment score",()=>{db.assessments=db.assessments.filter(q=>q.id!==id);log("Deleted assessment score",x.athleteId)},"Score deleted")},
  editScore(id){S.aedit=id;render();setTimeout(()=>{const el=document.querySelector("#aedit input[name=score]");el&&el.focus()},0)},
@@ -958,7 +1053,7 @@ const A={
   if(!vals.length){toast("Enter at least one score.");return}
   const date=fd.get("date")||today(),compId=fd.get("comp")||"",rid=uid();
   db.results.push({id:rid,athleteId:S.id,toolId:tl.id,tool:tl.name,date,compId,note:(fd.get("note")||"").trim(),values:vals});
-  vals.forEach(x=>{const inst=instName(tl.name,x.name,x.type);const has=asmt(S.id).some(a=>a.instrument===inst);db.assessments.push({id:uid(),athleteId:S.id,date,instrument:inst,score:x.value,dir:x.dir,stype:x.type,baseline:!has,resultId:rid,compId})});
+  vals.forEach(x=>{const inst=instName(tl.name,x.name,x.type);const has=asmt(S.id).some(a=>a.instrument===inst);db.assessments.push({id:uid(),athleteId:S.id,date,instrument:inst,mid:measureId(inst),score:x.value,dir:x.dir,stype:x.type,baseline:!has,resultId:rid,compId})});
   log(tl.name+" results added",S.id);S.re=null;render();toast(`${tl.name} saved. ${vals.length} score${vals.length===1?"":"s"} added to Progress.`)},
  delResult(id){const r=db.results.find(x=>x.id===id);undoable("Delete "+r.tool+" results",()=>{db.results=db.results.filter(x=>x.id!==id);db.assessments=db.assessments.filter(x=>x.resultId!==id);log("Deleted "+r.tool+" results",r.athleteId)},r.tool+" results deleted")},
  /* ---- competitions */
@@ -979,16 +1074,31 @@ const A={
   log("Saved post-competition review",c.athleteId);S.cp=null;render();toast("Review saved. It will be there when you plan the next one.")},
  delComp(id){const c=db.comps.find(x=>x.id===id);undoable("Delete competition",()=>{db.comps=db.comps.filter(x=>x.id!==id);db.results.forEach(r=>{if(r.compId===id)r.compId=""});log("Deleted competition",c.athleteId)},c.name+" deleted")},
  /* ---- backups */
- async restorePick(inp){const fl=inp.files&&inp.files[0];if(!fl)return;try{const o=JSON.parse(await fl.text());if(o&&o.enc&&o.ct&&o.salt)S.restore={env:o,name:fl.name};else if(o&&Array.isArray(o.athletes))S.restore={plain:o,name:fl.name};else throw 0}catch(err){toast("That file is not an SPPS backup.");inp.value="";return}render()},
+ /* Backups are encrypted files only. Restoring is two steps: open the file with its passcode and look at what is in it, then replace. */
+ async restorePick(inp){const fl=inp.files&&inp.files[0];if(!fl)return;S.restore=null;
+  const bad=m=>{toast(m);inp.value="";render()};
+  if(fl.size>60*1024*1024)return bad("That file is too large to be an SPPS backup.");
+  let o;try{o=JSON.parse(await fl.text())}catch(err){return bad("That file is not an SPPS backup.")}
+  if(o&&o.enc&&o.ct&&o.salt&&o.iv)S.restore={env:o,name:fl.name,step:"open",exported:o.exported||""};
+  else if(o&&Array.isArray(o.athletes))return bad("That backup is not encrypted, so SPPS will not open it. Backups made by SPPS are always encrypted.");
+  else return bad("That file is not an SPPS backup.");
+  inp.value="";render()},
  cancelRestore(){S.restore=null;render()},
- async restoreGo(e){e.preventDefault();const Rs=S.restore;let obj=Rs.plain,key=null;
-  if(Rs.env){const btn=e.target.querySelector("button:not(.rv)");btn.disabled=true;try{key=await deriveKey($("rp").value,Rs.env.salt);obj=await openEnv(Rs.env,key)}catch(err){btn.disabled=false;toast("Wrong passcode for this backup.");return}}
-  db=hydrate(obj);S.restore=null;log("Restored backup "+Rs.name);render();toast("Backup restored: "+db.athletes.length+" athlete record"+(db.athletes.length===1?"":"s")+".")},
+ async restoreGo(e){e.preventDefault();const Rs=S.restore;if(!Rs||Rs.step!=="open")return;const btn=e.target.querySelector("button:not(.rv)");btn.disabled=true;
+  let obj;try{obj=await openEnv(Rs.env,await deriveKey($("rp").value,Rs.env.salt))}catch(err){btn.disabled=false;toast("Wrong passcode for this backup.");return}
+  let next;try{next=hydrate(obj)}catch(err){btn.disabled=false;toast(err&&err.code==="newer"?NEWER_MSG:"That backup could not be read.");return}
+  const was=Number(obj&&obj.schema)||1;
+  S.restore={...Rs,step:"preview",db:next,old:was<SCHEMA,prev:{athletes:next.athletes.length,sessions:next.sessions.length,scores:next.assessments.length,measures:new Set(next.assessments.map(a=>a.mid)).size,comps:next.comps.length}};render()},
+ restoreApply(){const Rs=S.restore;if(!Rs||Rs.step!=="preview")return;db=Rs.db;S.restore=null;log("Restored backup "+Rs.name);render();toast("Backup restored: "+db.athletes.length+" athlete record"+(db.athletes.length===1?"":"s")+".")},
  async checkCurrent(){const c=$("cp"),v=c?c.value:"";await saveQ;try{await openEnv(readRaw(),await deriveKey(v,vaultSalt));return true}catch(err){toast("The current passcode is not correct.");return false}},
  delAthlete(){const a=ath(S.id);const t=prompt("This permanently deletes "+a.name+" and everything recorded about them, including any safety disclosure records. Type the athlete's name to confirm.");if(t===null)return;if(t.trim()!==a.name.trim()){toast("Name did not match. Nothing deleted.");return}
   db.sessions=db.sessions.filter(x=>x.athleteId!==a.id);db.assessments=db.assessments.filter(x=>x.athleteId!==a.id);db.shares=db.shares.filter(x=>x.athleteId!==a.id);db.disclosures=(db.disclosures||[]).filter(x=>x.athleteId!==a.id);db.comps=db.comps.filter(x=>x.athleteId!==a.id);db.results=db.results.filter(x=>x.athleteId!==a.id);db.assessments=db.assessments.filter(x=>x.athleteId!==a.id);delete db.drafts[a.id];db.athletes=db.athletes.filter(x=>x.id!==a.id);if(db.settings.lastAthlete===a.id)db.settings.lastAthlete="";log("Deleted athlete record: "+a.name);A.go("athletes");toast("Athlete record deleted")},
- async exportAll(){db.settings.lastBackup=today();log(ENC?"Downloaded encrypted backup":"Downloaded unencrypted backup");await saveQ;const data=JSON.stringify(readRaw());
-  const blob=new Blob([data],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="spps-backup-"+(ENC?"encrypted-":"")+today()+".json";a.click();render();toast(ENC?"Encrypted backup downloaded. It opens only with your passcode.":"Backup downloaded. It is not encrypted; set a passcode to protect backups.")},
+ async exportAll(){db.settings.lastBackup=today();log("Downloaded encrypted backup");await saveQ;const env=readRaw();if(!env||!VAULT){toast("Nothing to back up yet.");return}
+  /* prove the file works before handing it over: open the exact bytes with the current passcode key and compare */
+  const data=JSON.stringify({...env,kind:"spps-backup",app:APP_VERSION,schema:db.schema,exported:stampNow()});
+  try{const o=await openEnv(JSON.parse(data),VAULT);if(!o||!Array.isArray(o.athletes)||o.athletes.length!==db.athletes.length||(o.sessions||[]).length!==db.sessions.length)throw 0}
+  catch(err){toast("Could not make a backup that opens correctly, so nothing was downloaded. Try again.");return}
+  const blob=new Blob([data],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="spps-backup-encrypted-"+today()+".json";a.click();render();toast("Encrypted backup downloaded and checked. It opens only with your passcode.")},
  saveSettings(e){e.preventDefault();const f=new FormData(e.target);Object.assign(db.settings,{practitioner:f.get("practitioner").trim(),staleDays:+f.get("staleDays")||21,moodLow:+f.get("moodLow")||2,changePct:+f.get("changePct")||10,autoLock:+f.get("autoLock")||0 });A.setTheme(f.get("theme"),false);log("Changed settings");render();toast("Settings saved")},
  setTheme(p,animate=true){try{localStorage.setItem(THEME_KEY,p)}catch(e){}db.settings.theme=p;save();applyTheme(animate);const s=document.querySelector("select[name=theme]");if(s)s.value=p},
  async install(){if(!installEvt)return;installEvt.prompt();try{await installEvt.userChoice}catch(e){}installEvt=null;render()},
@@ -1010,7 +1120,7 @@ function finishUnlock(){S.lockNote="";S.unlocked=true;S.vaultState="open";PENDIN
 /* ================= Views ================= */
 function shell(content){const v=S.view;const nc=(()=>{try{return notifCount()}catch(e){return 0}})(),nb=(k,l,i,b)=>`<button class="nb ${v===k||(k==="athletes"&&v==="athlete")?"on":""}" onclick="A.go('${k}')" aria-label="${l}${b?", "+b+" new":""}">${ic(i)}<span>${l}</span>${b?`<em class="nbadge">${b>99?"99+":b}</em>`:""}</button>`;
  const p=db.settings.practitioner;
- return `<div class="app${S.ath&&S.view==="athlete"?" ath":""}"><nav class="side noprint" aria-label="Main"><a class="brand" href="#" onclick="A.go('home');return false" aria-label="SPPS home"><img src="${LOGO}" alt="SPPS – Sport Psychology Practitioner Suite"></a>${nb("home","Today","home")}${nb("athletes","Athletes","users")}${nb("notifs","Notifications","bell",nc)}${nb("privacy","Privacy & access","shield")}<div class="sp"></div>${nb("settings","Settings","gear")}${ENC?`<button class="nb lockb" onclick="A.lock()">${ic("lock")}<span>Lock</span></button>`:""}</nav>
+ return `<div class="app${S.ath&&S.view==="athlete"?" ath":""}"><nav class="side noprint" aria-label="Main"><a class="brand" href="#" onclick="A.go('home');return false" aria-label="SPPS home"><img src="${LOGO}" alt="SPPS – Sport Psychology Practitioner Suite"></a>${nb("home","Today","home")}${nb("athletes","Athletes","users")}${nb("notifs","Notifications","bell",nc)}${nb("privacy","Privacy & access","shield")}<div class="sp"></div>${nb("settings","Settings","gear")}<button class="nb lockb" onclick="A.lock()">${ic("lock")}<span>Lock</span></button></nav>
  <div class="main"><img class="mlogo noprint" src="${LOGO}" alt="SPPS"><div class="top noprint"><div class="search">${ic("search")}<input type="search" placeholder="Find an athlete…" aria-label="Find an athlete" oninput="A.search(this.value)" autocomplete="off"><div class="sr" id="sr"></div></div><div class="sp"></div>${syncPill()}${themeBtn()}<div class="me"><div><b>${esc(p||"Practitioner")}</b><span>${esc(USER?USER.email:"")}</span></div>${av(p||"P")}</div></div>${conflictBar()}${content}</div></div>`}
 function syncPill(){const s=SYNC.state,l={saved:"Saved to your account",saving:"Saving…",offline:"Offline · will sync",error:"Not synced yet",conflict:"Needs your choice"}[s]||"Saved";
   return `<span class="syncp ${s}" id="syncp" role="status" title="${l}${SYNC.at?" · "+SYNC.at.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):""}"><i></i><span>${l}</span></span>`}
@@ -1064,7 +1174,7 @@ function vHome(){
    ${drafts.length||la?`<div class="card"><div class="hd"><h2>Continue where you left off</h2></div><div class="list">${drafts.map(x=>`<div class="it">${av(x.a.name)}<div class="tx"><b>${esc(x.a.name)}</b><span class="mute small">Unsaved session draft</span></div><button class="go" onclick="A.go('athlete','${x.a.id}','sessions')" aria-label="Resume draft for ${esc(x.a.name)}">${ic("arrow")}</button></div>`).join("")}${la&&!drafts.some(x=>x.a.id===la.id)?`<div class="it">${av(la.name)}<div class="tx"><b>${esc(la.name)}</b><span class="mute small">Last opened</span></div><button class="go" onclick="A.go('athlete','${la.id}')" aria-label="Open ${esc(la.name)}">${ic("arrow")}</button></div>`:""}</div></div>`:""}
    <div class="card"><div class="hd"><h2>Sharing status</h2></div><div class="row" style="flex-wrap:nowrap;gap:16px">${donut(sh)}<div class="small">${sh.map(([l,v,c])=>`<div style="margin:6px 0"><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${c};margin-right:6px"></i>${l}: <b>${v}</b></div>`).join("")}</div></div>
    <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:8px"><div class="kv"><span>Session notes</span><b>${db.sessions.length}</b></div><div class="kv"><span>Assessment scores</span><b>${db.assessments.length}</b></div><div class="kv"><span>Summaries shared</span><b>${db.shares.length}</b></div><div class="kv"><span>Open next steps</span><b>${db.sessions.filter(s=>s.nextStep&&!s.done).length}</b></div></div></div>
-   <div class="card"><div class="hd"><h2>Data safety</h2></div><div class="kv"><span>Encryption</span>${ENC?'<span class="tag ok">On</span>':'<span class="tag warn">Off</span>'}</div><div class="kv"><span>Last backup</span>${lb?`<span class="tag ${lbAge>30?"warn":"ok"}">${lbAge===0?"Today":lbAge+" day"+(lbAge===1?"":"s")+" ago"}</span>`:'<span class="tag warn">Never</span>'}</div><div class="row" style="margin-top:10px">${ENC?"":`<button class="b sm" onclick="A.go('settings')">Turn on encryption</button>`}<button class="b sm ${ENC?"":"sec"}" onclick="A.exportAll()">Back up now</button></div></div>
+   <div class="card"><div class="hd"><h2>Data safety</h2></div><div class="kv"><span>Encryption</span><span class="tag ok">On</span></div><div class="kv"><span>Last backup</span>${lb?`<span class="tag ${lbAge>30?"warn":"ok"}">${lbAge===0?"Today":lbAge+" day"+(lbAge===1?"":"s")+" ago"}</span>`:'<span class="tag warn">Never</span>'}</div><div class="row" style="margin-top:10px"><button class="b sm" onclick="A.exportAll()">Back up now</button></div></div>
    <div class="card"><div class="hd"><h2>Caseload record completeness</h2></div>${stepNames.map((n,i)=>{const v=Math.round(comp.filter(c=>c.st[i+1][1]).length/comp.length*100);return `<div class="small">${n}<span style="float:right" class="mute">${v}%</span></div><div class="meter"><i style="width:${v}%"></i></div>`}).join("")}</div>
   </aside></div>`;
 }
@@ -1289,10 +1399,17 @@ function tComps(a){const t=today(),list=comps(a.id),up=list.filter(c=>cLive(c,t)
    <label class="l">Priority</label>${chips("prio",[["A","A · main target"],["B","B · important"],["C","C · practice event"]],"B")}<p style="margin-top:14px"><button class="b">Add competition</button></p></form></div>
   <div class="g2" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))"><div class="card"><h2>Coming up (${up.length})</h2>${up.length?up.map(card).join(""):'<div class="empty">No upcoming competitions.</div>'}</div>
   <div class="card"><h2>Past (${past.length})</h2>${past.length?past.map(card).join(""):'<div class="empty">None yet.</div>'}</div></div>`}
-function restoreCard(){const Rs=S.restore;if(!Rs)return"";
-  return `<form class="card" style="margin-top:14px;border-color:var(--acc)" onsubmit="A.restoreGo(event)"><h3 style="margin-top:0">Restore ${esc(Rs.name)}?</h3>${Rs.plain?`<p>This backup holds ${Rs.plain.athletes.length} athlete record${Rs.plain.athletes.length===1?"":"s"} and ${(Rs.plain.sessions||[]).length} session notes.</p>`:"<p>This backup is encrypted. Enter the passcode that was in use when it was made.</p>"}
-  <p class="small" style="color:var(--warn)">Restoring replaces your current records on every device (${db.athletes.length} athlete records, ${db.sessions.length} session notes). The current version stays in Earlier versions, so this can be undone.</p>
-  ${Rs.env?'<input class="i" id="rp" type="password" autocomplete="off" aria-label="Backup passcode" style="max-width:300px">':""}<div class="row" style="margin-top:10px"><button class="b">Replace with this backup</button><button type="button" class="b sec" onclick="A.cancelRestore()">Cancel</button></div></form>`}
+function restoreCard(){const Rs=S.restore;if(!Rs)return"";const n=(c,w)=>`${c} ${w}${c===1?"":"s"}`;
+  if(Rs.step==="preview"){const p=Rs.prev;
+    return `<div class="card" id="rvcard" style="margin-top:14px;border-color:var(--acc)"><h3 style="margin-top:0">This backup opened. Replace your records with it?</h3>
+    <div class="kv"><span>In the backup</span><span><b>${n(p.athletes,"athlete")}</b> · ${n(p.sessions,"session note")} · ${n(p.scores,"score")} across ${n(p.measures,"measure")} · ${n(p.comps,"competition")}</span></div>
+    <div class="kv"><span>Now in your account</span><span>${n(db.athletes.length,"athlete")} · ${n(db.sessions.length,"session note")} · ${n(db.assessments.length,"score")}</span></div>
+    ${Rs.exported?`<div class="kv"><span>Backup made</span><span>${esc(new Date(Rs.exported).toLocaleString())}</span></div>`:""}
+    ${Rs.old?'<p class="small mute">It was made by an earlier version of SPPS and will be brought up to date as it is restored.</p>':""}
+    <p class="small" style="color:var(--warn)">Restoring replaces your current records on every device. The current version stays in Earlier versions, so this can be undone.</p>
+    <div class="row" style="margin-top:10px"><button class="b" type="button" id="rvgo" onclick="A.restoreApply()">Replace with this backup</button><button type="button" class="b sec" onclick="A.cancelRestore()">Cancel</button></div></div>`}
+  return `<form class="card" style="margin-top:14px;border-color:var(--acc)" onsubmit="A.restoreGo(event)"><h3 style="margin-top:0">Open ${esc(Rs.name)}</h3><p>This backup is encrypted. Enter the passcode that was in use when it was made. Nothing changes until you confirm on the next step.</p>
+  <input class="i" id="rp" type="password" autocomplete="off" aria-label="Backup passcode" style="max-width:300px"><div class="row" style="margin-top:10px"><button class="b">Open backup</button><button type="button" class="b sec" onclick="A.cancelRestore()">Cancel</button></div></form>`}
 /* what goes on the page: an item is included only if the athlete's rule allows it (always, or approved for this summary) */
 function snapFor(a,p){const c=a.consent,ok=k=>{const r=rule(c,k);return r==="yes"||(r==="ask"&&(p.ap||[]).includes(k))};
   const sl=scoreLines(a).filter(x=>(p.scores||[]).includes(x.m)),ml=p.mood?moodLine(a):null;
@@ -1557,7 +1674,7 @@ const legalLinks=()=>`<p class="small mute" style="text-align:center;margin:14px
 const agreeBox=()=>`<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin:14px 0 0"><input type="checkbox" name="agree" style="margin-top:3px"> <span>I understand SPPS is a trial version, offered in India. I am 18 or older and agree to the ${legalLink("terms","Terms of Use")}, and I have read the ${legalLink("privacy","Privacy Policy")} and the ${legalLink("clinical-disclaimer","Clinical Disclaimer")}.</span></label>`;
 /* Server-side record of acceptance (append-only table); best effort, once per version per device */
 async function recordAcceptance(){if(!USER||!legalOk())return;const k="spps_legal_"+USER.id+"_"+LEGAL_VERSION;try{if(localStorage.getItem(k))return}catch(e){}
-  try{const {error}=await SB.from("legal_acceptances").insert({doc_version:LEGAL_VERSION,accepted_at:USER.meta.legal_accepted_at||null,device:deviceLabel()});if(!error)localStorage.setItem(k,"1")}catch(e){}}
+  try{const {error}=await DATA.legal.record({doc_version:LEGAL_VERSION,accepted_at:USER.meta.legal_accepted_at||null,device:deviceLabel()});if(!error)localStorage.setItem(k,"1")}catch(e){}}
 const authShell=inner=>`<div class="auth"><img src="${LOGO}" alt="SPPS – Sport Psychology Practitioner Suite" style="display:block;width:100%;max-width:300px;margin:0 auto 18px"><div class="card">${inner}</div><div class="row" style="justify-content:center;margin-top:14px">${themeBtn()}</div>${legalLinks()}</div>`;
 const msgInner=()=>S.authMsg?`<p class="msg ${S.authMsg.err?"err":"ok"}" role="status">${esc(S.authMsg.t)}${S.authMsg.resend?` <a href="#" onclick="A.resend();return false">Send the link again</a>`:""}</p>`:"";
 const msgHTML=()=>`<div id="authmsg">${msgInner()}</div>`;
