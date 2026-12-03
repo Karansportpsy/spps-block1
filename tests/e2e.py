@@ -730,6 +730,48 @@ async def main():
             ok(await pg.evaluate("[...document.querySelectorAll('.bars .lb1')].filter(e=>e.getClientRects().length).length")==12 and await pg.evaluate("[...document.querySelectorAll('.bars .lb3')].filter(e=>e.getClientRects().length).length")==0, "In the narrower laptop tile the month names shrink to single letters so they do not run together")
             await pg.evaluate("window.scrollTo(0,0)"); await pg.wait_for_timeout(150); await pg.screenshot(path=str(ROOT / "tests" / "out" / "laptop-activity-views.png"), full_page=False)
             await pg.evaluate(f"""(()=>{{db.athletes=db.athletes.filter(a=>a.id!=='{v_ath}');db.sessions=db.sessions.filter(s=>s.athleteId!=='{v_ath}');localStorage.removeItem('spps-activity-view');localStorage.removeItem('spps-sessions-view');A.go('home')}})()"""); await pg.wait_for_timeout(200)
+            # ---------- v1.17: reveal both boxes, sign-up continues on the original device, no second vault
+            cx = await b.new_context(viewport={"width": 1280, "height": 900}); lx = await cx.new_page(); errs3, foreign3 = [], []; watch(lx, errs3, foreign3)
+            XE, XP = "cross.device@example.com", "Cross-device-pw-1"
+            CONT_BTN = 'button:has-text("I\'ve confirmed my email")'
+            await lx.goto(U); await lx.wait_for_timeout(600)
+            ok("who needs you this week" in (await lx.inner_text(".lp .lead")).lower() and "not even us" in await lx.inner_text(".lp .lead"), "Landing lead opens with what the practitioner gets, then the privacy promise")
+            await lx.click(".lp .hgrid >> text=Start your free trial"); await lx.wait_for_timeout(250)
+            await lx.fill("#se", XE); await lx.fill("#sp1", XP); await lx.fill("#sp2", XP)
+            await lx.click("#sp1 + .rv")
+            ok(await lx.get_attribute("#sp1", "type") == "text" and await lx.get_attribute("#sp2", "type") == "text", "Sign-up: Show reveals both password boxes")
+            await lx.click("#sp1 + .rv")
+            ok(await lx.get_attribute("#sp1", "type") == "password" and await lx.get_attribute("#sp2", "type") == "password", "Sign-up: Hide hides both again")
+            await lx.check("input[name=agree]"); await lx.click("button:has-text('Create account')"); await lx.wait_for_timeout(500)
+            ok("Check your email" in await lx.inner_text("body") and await lx.locator(CONT_BTN).count() == 1, "Check-your-email screen offers a way to carry on from this device")
+            ok("carries on by itself" in await lx.inner_text("body"), "…and says it will carry on by itself")
+            pw_kept = await lx.evaluate("JSON.stringify([localStorage,sessionStorage]).includes('Cross-device-pw-1')")
+            ok(not pw_kept, "The waiting password is held in memory only, never stored")
+            await lx.click(CONT_BTN); await lx.wait_for_timeout(500)
+            ok("Check your email" in await lx.inner_text("body") and "Not confirmed yet" in await lx.inner_text("#toastMsg"), "Continuing before the link is opened says so and waits")
+            await mock(lx, "confirm", {"email": XE})  # the link is opened on another device
+            await lx.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); await lx.wait_for_timeout(900)
+            ok("Set your records passcode" in await lx.inner_text("body"), "Original device continues to the passcode step by itself once the link is opened elsewhere")
+            await lx.screenshot(path=str(out / "desktop-continued.png"))
+            # the phone, where the link was opened, signs in and reaches the same step
+            px = await b.new_context(viewport={"width": 390, "height": 844}); xp = await px.new_page(); errs4, foreign4 = [], []; watch(xp, errs4, foreign4)
+            await xp.goto(U); await xp.wait_for_timeout(500)
+            await xp.click(".lp .nav >> text=Sign in"); await xp.wait_for_timeout(200)
+            await xp.fill("#ie", XE); await xp.fill("#ip", XP); await xp.click("button:has-text('Sign in')"); await xp.wait_for_timeout(700)
+            ok("Set your records passcode" in await xp.inner_text("body"), "Phone also reaches the passcode step")
+            await xp.fill("#np", "phone passcode one"); await xp.fill("#np2", "phone passcode one"); await xp.click("#np + .rv")
+            ok(await xp.get_attribute("#np", "type") == "text" and await xp.get_attribute("#np2", "type") == "text", "Passcode step: Show reveals both boxes")
+            await xp.check("input[name=ack]"); await xp.click("button:has-text('Create my encrypted record')"); await xp.wait_for_timeout(1500)
+            ok(await xp.evaluate("S.vaultState") == "open", "Phone creates the encrypted record first")
+            await lx.fill("#np", "laptop passcode two"); await lx.fill("#np2", "laptop passcode two"); await lx.check("input[name=ack]")
+            await lx.click("button:has-text('Create my encrypted record')"); await lx.wait_for_timeout(1500)
+            lb = await lx.inner_text("body")
+            ok("Unlock your records" in lb and "already set on another device" in lb, "A second passcode cannot replace the first: the laptop is sent to unlock instead")
+            await unlock(lx, "phone passcode one")
+            ok(await lx.evaluate("S.vaultState") == "open", "…and the first passcode opens the record on the laptop")
+            ok(not errs3 and not errs4, "No script errors on the new sign-up paths")
+            await cx.close(); await px.close()
+
             # calendar marks held sessions, follow-ups and competitions as separate dots
             r = await pg.evaluate("""(()=>{const t=today(),id=db.athletes[0].id;S.cal=null;
               db.sessions.push({id:uid(),athleteId:id,date:t,note:'x',mood:null,nextStep:'Calendar follow-up',cue:'',due:addDays(t,1),dueTime:'09:30',done:false});
