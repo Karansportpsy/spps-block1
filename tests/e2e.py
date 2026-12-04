@@ -1207,6 +1207,8 @@ async def main():
             ok("Overdue" not in src and "Needs an outcome" not in src and "Awaiting outcome" not in src and "has no outcome recorded" not in src, "Old alarmist wording is gone from the app")
             await pg.evaluate("(()=>{const ids=['rkA','rkB','waA','waB','nxA'];db.athletes=db.athletes.filter(a=>!ids.includes(a.id));db.sessions=db.sessions.filter(s=>!ids.includes(s.athleteId));db.appts=db.appts.filter(q=>!ids.includes(q.athleteId));S.waHide='';save();S.view='home';render()})()"); await pg.wait_for_timeout(200)
 
+            lg = await pg.evaluate("(()=>{const e=document.createElement('div');e.className='legend';document.body.appendChild(e);const r=getComputedStyle(e).flexWrap;e.remove();return r})()")
+            ok(lg == "wrap", f"The calendar legend wraps on a narrow screen instead of overlapping ({lg})")
             # calendar marks held sessions, follow-ups and competitions as separate dots
             r = await pg.evaluate("""(()=>{const t=today(),id=db.athletes[0].id;S.cal=null;
               const cs={id:uid(),athleteId:id,date:t,note:'x',mood:null,nextStep:'Calendar follow-up',cue:'',done:false};db.sessions.push(cs);apAdd({athleteId:id,date:addDays(t,1),apTime:'09:30',sessionId:cs.id});
