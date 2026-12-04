@@ -14,7 +14,9 @@ A private practice record for sport psychologists: athlete records, session note
 
 ```
 public/                 everything that is deployed
-  index.html            the app (HTML, CSS and JavaScript in one file)
+  index.html            the app's page and styles
+  app.js                the app's script (kept out of the page so the Content-Security-Policy can forbid inline scripts)
+  theme-init.js         sets the saved theme before first paint
   config.js             Supabase URL + publishable key (public by design)
   vendor/               supabase-js 2.119.2, self-hosted (MIT, licence alongside)
   sw.js                 service worker: offline use and update prompt
@@ -50,7 +52,7 @@ python3 tests/e2e.py
 
 ## Releasing an update
 
-1. Change `APP_VERSION` in `public/index.html` **and** `VERSION` in `public/sw.js` to the same new number (the tests check they match).
+1. Change `APP_VERSION` in `public/app.js`, `VERSION` in `public/sw.js`, and the `?v=` on the `app.js` script tag in `public/index.html` and in the `SHELL` list in `public/sw.js`, all to the same new number (the tests check they match).
 2. Run the tests, commit, open a pull request, review, merge to `main`.
 3. Open copies of the app show "A new version of SPPS is ready" with a **Reload** button. Records are not touched by updates.
 

@@ -16,6 +16,10 @@ def warn(cond, msg):
 def ok(cond, msg):
     results.append(bool(cond)); print(("PASS " if cond else "FAIL ") + msg)
 
+def SRC():
+    """The whole app as text: the page shell plus its script (the script lives in app.js so a strict CSP can forbid inline code)."""
+    return (ROOT / "public" / "index.html").read_text() + "\n" + (ROOT / "public" / "app.js").read_text()
+
 def watch(pg, errs, foreign):
     pg.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
     pg.on("pageerror", lambda e: errs.append("PAGEERROR " + str(e)))
@@ -56,12 +60,13 @@ async def main():
             pg = await ctx.new_page(); errs, foreign = [], []; watch(pg, errs, foreign)
 
             # ---------- static checks
-            html = (ROOT / "public" / "index.html").read_text()
+            html = SRC()
             ok(not re.search(r"A\.demo|Demo Athlete|fictional", html, re.I), "No demo data code shipped in public/")
             ok("fonts.googleapis" not in html and "gstatic" not in html, "No Google Fonts dependency")
             appv = re.search(r'APP_VERSION="([^"]+)"', html).group(1)
             swv = re.search(r'VERSION = "spps-block1-v([^"]+)"', (ROOT / "public" / "sw.js").read_text()).group(1)
             ok(appv == swv, f"App version {appv} matches service worker version {swv}")
+            ok(f'src="app.js?v={appv}"' in (ROOT / "public" / "index.html").read_text() and f'"app.js?v={appv}"' in (ROOT / "public" / "sw.js").read_text() and '"theme-init.js"' in (ROOT / "public" / "sw.js").read_text(), "Page and service worker load and cache the same app.js version")
             cfgjs = (ROOT / "public" / "config.js").read_text()
             ok("sb_publishable_" in cfgjs and "service_role" not in cfgjs and "sb_secret" not in cfgjs, "Only the publishable key is shipped")
             r = await pg.request.get(U); csp = r.headers.get("content-security-policy", "")
@@ -198,7 +203,7 @@ async def main():
             ok("Phone Offline" in await names(pg), "Restoring can be undone from history")
 
             # ---------- regression pass with test-only fixture records (laptop)
-            await pg.add_script_tag(content=FIXTURE)
+            await pg.evaluate(FIXTURE)  # run through the debugger channel: the strict CSP rightly refuses injected inline scripts
             await pg.evaluate("window.__loadDemo()"); await pg.wait_for_timeout(300)
             c = await pg.evaluate("db.athletes.find(a=>a.name==='Demo Athlete C').id")
             fl = await pg.evaluate(f"attention(ath('{c}')).map(x=>x.lvl+':'+x.txt)")
@@ -658,7 +663,7 @@ async def main():
             ok(await pg.evaluate("alCfg().on===false&&localStorage.getItem('spps-alerts-sched')===null&&localStorage.getItem('spps-alerts-fired')===null"), "Turning off removes the schedule kept on the device")
             await al_reset(); await pg.evaluate("alTick()"); await pg.wait_for_timeout(250)
             ok(len(await pg.evaluate(SHOWN)) == 0, "Nothing appears once pop-ups are off")
-            src_al = (ROOT / "public" / "index.html").read_text()
+            src_al = SRC()
             ok("notificationclick" in (ROOT / "public" / "sw.js").read_text() and "get(\"go\")" in src_al and "alClear();VAULT=null" in src_al, "Tapping a pop-up is handled, and signing out clears the device's alert list")
             await pg.set_viewport_size({"width": 390, "height": 844}); await pg.evaluate("alSet({on:true,morning:'08:00',pend:'17:00'});A.go('settings')"); await pg.wait_for_timeout(300)
             await pg.evaluate("document.querySelector('h2').scrollIntoView();[...document.querySelectorAll('h2')].find(h=>/Pop-up alerts/.test(h.textContent)).scrollIntoView()")
@@ -773,7 +778,7 @@ async def main():
             await cx.close(); await px.close()
 
             # ---------- v1.18: data model, data-access layer, insight functions, encrypted backups
-            html2 = (ROOT / "public" / "index.html").read_text()
+            html2 = SRC()
             ok(not re.search(r"\bSB\b", html2) and html2.count("createClient(") == 1, "Only the data-access layer talks to the backend library")
             ct = (ROOT / "docs" / "backend-contract.md").read_text()
             ok(all(m in ct for m in ["onChange", "signUp", "signIn", "signOut", "resendConfirmation", "sendReset", "setPassword", "setMeta", "fetch()", "save(", "history()", "version(", "wipe(", "record(", "remove()"]), "Backend contract documents every adapter method")
@@ -857,6 +862,50 @@ async def main():
             ok(up and await names(pg) == names0, "Restoring an older backup upgrades it to the current schema")
             await pg.wait_for_timeout(1500)
 
+            # ---------- v1.18.1: no inline handlers or inline scripts, strict CSP
+            shell = (ROOT / "public" / "index.html").read_text()
+            ok(not re.search(r"<script(?![^>]*\bsrc=)[^>]*>", shell) and not re.search(r"\son[a-z]+\s*=", shell), "Page shell has no inline script and no inline handler")
+            for doc in ["terms", "privacy", "clinical-disclaimer"]:
+                t = (ROOT / "public" / "legal" / f"{doc}.html").read_text()
+                ok(not re.search(r"<script(?![^>]*\bsrc=)[^>]*>", t) and not re.search(r"\son[a-z]+\s*=", t), f"legal/{doc}.html has no inline script or handler")
+            appjs = (ROOT / "public" / "app.js").read_text()
+            ok(not re.search(r"""[\s"'`]on(click|submit|input|change|keyup|keydown|load|error|focus|blur|mouse\w+|key\w+)\s*=\s*["'`]""", appjs), "The script builds no inline handler attributes")
+            ok(not re.search(r"javascript:|eval\(|new Function|setTimeout\(\s*[\"'`]", appjs), "No javascript: links, eval or string timers")
+            r = await pg.request.get(U); csp = r.headers.get("content-security-policy", "")
+            sp = re.search(r"script-src ([^;]*)", csp).group(1)
+            ok(sp == "'self'" and "script-src-attr 'none'" in csp and "unsafe-eval" not in csp, f"CSP allows scripts only from this site, no inline handlers, no eval ({sp})")
+            # every handler written in the source is one the dispatcher accepts
+            vals = re.findall(r'data-on(?:click|submit|input|change|keyup|keydown)="([^"]*)"', appjs)
+            vals = [re.sub(r"\$\{[^}]*\}", "1", v) for v in vals if "`" not in v and not v.strip().startswith("${")]
+            badv = await pg.evaluate("v=>v.filter(x=>{try{parseCalls(x);return false}catch(e){return true}})", vals)
+            ok(len(vals) > 150 and not badv, f"All {len(vals)} handlers in the source are accepted by the dispatcher ({badv[:3]})")
+            # the rendered pages carry no inline handlers and every handler parses
+            sweep = await pg.evaluate("""(()=>{const bad=[],seen=[];const chk=v=>{document.querySelectorAll('*').forEach(e=>{for(const a of e.attributes){if(/^on/i.test(a.name))bad.push(v+':'+a.name);if(/^data-on/.test(a.name)){try{parseCalls(a.value)}catch(x){bad.push(v+':'+a.value)}}}})};
+              for(const v of ['home','athletes','notifs','privacy','settings']){A.go(v);chk(v);seen.push(v)}
+              if(db.athletes[0]){A.go('athletes');S.id=db.athletes[0].id;S.view='athlete';for(const t of ['overview','sessions','assess','progress','competitions','coach','profile','disclosures']){try{A.tab(t);chk('athlete/'+t);seen.push(t)}catch(e){}}}
+              A.go('home');return {bad,n:seen.length}})()""")
+            ok(not sweep["bad"] and sweep["n"] >= 5, f"Rendered screens contain no inline handlers and every handler parses ({sweep['bad'][:3]})")
+            # dispatcher behaviour
+            steps = await pg.evaluate("c=>parseCalls(c)", "A.reveal('a,b;c',this,'x\\'y',-1,true,this.dataset.k);return false")
+            ok(steps == [{"name": "reveal", "args": ["'a,b;c'", "this", "'x\\'y'", "-1", "true", "this.dataset.k"]}, {"ret": True}], f"Handler lists split correctly around quotes, commas and semicolons ({steps})")
+            ok(len(await pg.evaluate("c=>parseCalls(c)", "A.go('home');return false;A.go('x')")) == 2, "Nothing after return false is run")
+            hostile = {"win": "alert(1)", "ctor": "A.constructor(1)", "proto": "A.go(this.__proto__)", "path": "A.go(this.constructor.constructor)", "expr": "A.go(1+1)", "call": "A.go(window)", "eval": "A.go(eval('1'))", "tpl": "A.go(`x`)", "unknown": "A.nope()", "assign": "S.x=1"}
+            res = await pg.evaluate("o=>Object.fromEntries(Object.entries(o).map(([k,c])=>{try{parseCalls(c);return [k,'accepted']}catch(e){return [k,'refused']}}))", hostile)
+            ok(all(v == "refused" for v in res.values()), f"Anything other than a plain call on A with simple arguments is refused ({res})")
+            await pg.evaluate("(()=>{const b=document.createElement('button');b.id='hostile';b.setAttribute('data-onclick','window.__pwn=1');b.textContent='x';document.body.appendChild(b)})()")
+            hostile_errs = len(errs)
+            await pg.evaluate("document.getElementById('hostile').dispatchEvent(new MouseEvent('click',{bubbles:true}))"); await pg.wait_for_timeout(100)
+            ok(await pg.evaluate("window.__pwn") is None, "A hostile handler attribute cannot run arbitrary code")
+            await pg.evaluate("document.getElementById('hostile').remove()"); del errs[hostile_errs:]
+            # the policy itself blocks injected inline code (fresh page so the deliberate violations do not count as errors)
+            hp = await ctx.new_page(); await hp.goto(U + "legal/terms.html"); await hp.wait_for_timeout(300)
+            blocked = await hp.evaluate("""new Promise(res=>{let n=0;document.addEventListener('securitypolicyviolation',()=>n++);
+              const s=document.createElement('script');s.textContent='window.__inl=1';document.head.appendChild(s);
+              const b=document.createElement('button');b.setAttribute('onclick','window.__inl2=1');document.body.appendChild(b);b.click();
+              setTimeout(()=>res({n,a:window.__inl||null,b:window.__inl2||null}),200)})""")
+            ok(blocked["a"] is None and blocked["b"] is None and blocked["n"] >= 1, f"Browser refuses injected inline scripts and handlers ({blocked})")
+            await hp.close()
+
             # calendar marks held sessions, follow-ups and competitions as separate dots
             r = await pg.evaluate("""(()=>{const t=today(),id=db.athletes[0].id;S.cal=null;
               db.sessions.push({id:uid(),athleteId:id,date:t,note:'x',mood:null,nextStep:'Calendar follow-up',cue:'',due:addDays(t,1),dueTime:'09:30',done:false});
@@ -923,7 +972,8 @@ async def main():
             ok("Grievance Officer" in await pg.inner_text("body"), "Privacy Policy opens from the app's address")
             await pg.goto(U); await pg.wait_for_timeout(1200)
             cached = await pg.evaluate("caches.keys().then(k=>caches.open(k.find(x=>x.includes('spps')))).then(c=>c.match('index.html')).then(r=>r.text())")
-            ok("LEGAL_VERSION" in cached, "Visiting a legal page does not overwrite the cached app")
+            cjs = await pg.evaluate("v=>caches.keys().then(k=>caches.open(k.find(x=>x.includes('spps')))).then(c=>c.match('app.js?v='+v)).then(r=>r?r.text():'')", appv)
+            ok(f'src="app.js?v={appv}"' in cached and "LEGAL_VERSION" in cjs, "Visiting a legal page does not overwrite the cached app, and its script is cached under the same version")
             await unlock(pg, "new passcode 2026")
 
             # ---------- lock, auto-lock wiring, sign out

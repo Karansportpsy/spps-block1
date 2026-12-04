@@ -1,0 +1,1 @@
+try{var th=localStorage.getItem("spps_theme")||"dark";if(th==="system")th=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";th=th==="light"||th==="pink"?th:"dark";document.documentElement.dataset.theme=th;if(th!=="dark")document.querySelector('meta[name=theme-color]').content=th==="pink"?"#fdf1f4":"#f2f5f9"}catch(e){}
