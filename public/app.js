@@ -2,9 +2,12 @@
 /* ================= Storage (same key as v1: existing records load unchanged) ================= */
 const KEY="spps_block1_v1";
 const LOGO="logo.webp";
-const APP_VERSION="1.20.0"; const LEGAL_VERSION="2026-11-29.2";
-const SCHEMA=3;  /* 3 = appointments are their own records (a session keeps the agreed next step and links to one);  1 = records before 1.18 (ids and dates only); 2 = created/updated stamps on every record, measure id (mid) on every score */
-const blank=()=>({schema:SCHEMA,athletes:[],sessions:[],assessments:[],shares:[],disclosures:[],notifs:{},log:[],drafts:{},comps:[],tools:[],results:[],appts:[],settings:{practitioner:"",staleDays:21,sessionLen:60,checkDays:3,moodLow:2,changePct:10,passHash:"",passSalt:"",autoLock:15,theme:"dark",lastAthlete:"",lastBackup:""}});
+const APP_VERSION="1.21.0"; const LEGAL_VERSION="2026-11-29.2";
+const SCHEMA=4;  /* 4 = interventions are tagged on sessions from a list the practitioner keeps (ivs, session.ivIds);  3 = appointments are their own records (a session keeps the agreed next step and links to one);  1 = records before 1.18 (ids and dates only); 2 = created/updated stamps on every record, measure id (mid) on every score */
+/* Interventions: a short starter list of general techniques (fixed ids, so every device starts with the same ones). The practitioner renames, archives, deletes and adds their own. */
+const IV_START=[["iv-breathing","Breathing and relaxation"],["iv-pmr","Progressive muscle relaxation"],["iv-imagery","Imagery and visualisation"],["iv-selftalk","Self-talk"],["iv-goals","Goal setting"],["iv-routine","Pre-performance routine"],["iv-mindful","Mindfulness and attention training"],["iv-arousal","Arousal regulation"],["iv-cbt","Cognitive restructuring"],["iv-exposure","Graded exposure or return to sport"],["iv-refocus","Refocusing cues"],["iv-confidence","Confidence building"],["iv-psychoed","Psychoeducation"],["iv-motiv","Motivational interviewing"],["iv-bio","Biofeedback or HRV"],["iv-coach","Coach or team consultation"]];
+const ivStart=()=>IV_START.map(([id,name])=>({id,name,on:true}));
+const blank=()=>({schema:SCHEMA,ivs:ivStart(),athletes:[],sessions:[],assessments:[],shares:[],disclosures:[],notifs:{},log:[],drafts:{},comps:[],tools:[],results:[],appts:[],settings:{practitioner:"",staleDays:21,sessionLen:60,checkDays:3,moodLow:2,changePct:10,passHash:"",passSalt:"",autoLock:15,theme:"dark",lastAthlete:"",lastBackup:""}});
 /* Earlier builds stored item-level questionnaire answers; keep the scores as results and drop the item answers */
 const migrateForms=d=>{if(d&&Array.isArray(d.forms)&&d.forms.length){d.results=d.results||[];d.forms.forEach(fm=>{const rows=(d.assessments||[]).filter(x=>x.formId===fm.id);if(!rows.length)return;
   d.results.push({id:fm.id,athleteId:fm.athleteId,toolId:"",tool:rows[0].instrument.split(" · ")[0],date:fm.date,compId:fm.compId||"",note:"",values:rows.map(r=>({name:(r.instrument.split(" · ")[1]||r.instrument).replace(/\s*\(.*\)$/,""),level:"sub",type:"raw",dir:r.dir,value:r.score}))});
@@ -14,7 +17,7 @@ const migrateForms=d=>{if(d&&Array.isArray(d.forms)&&d.forms.length){d.results=d
    created/updated stamps. Every score also carries a measure id (mid): the same measure keeps the same mid across
    athletes and sessions, so later features can link data without matching on names. A record saved by a newer
    version of SPPS is refused, never opened and rewritten by an older one. */
-const COLLS=["athletes","sessions","assessments","results","comps","tools","shares","disclosures","appts"];
+const COLLS=["athletes","sessions","assessments","results","comps","tools","shares","disclosures","appts","ivs"];
 const stampNow=()=>new Date().toISOString();
 class NewerSchema extends Error{constructor(v){super("saved by a newer version (schema "+v+")");this.code="newer";this.schema=v}}
 const NEWER_MSG="These records were saved by a newer version of SPPS. Reload this page (or reopen the app) to update, then try again.";
@@ -33,12 +36,13 @@ function fillAppts(d){if(!Array.isArray(d.appts))d.appts=[];
       if(st!=="booked")q.closedOn=last&&last.ts?last.ts:(s.doneDate&&/^\d{4}-\d{2}-\d{2}$/.test(String(s.doneDate))?s.doneDate+"T00:00:00.000Z":stampNow());
       d.appts.push(q);s.apptId=q.id}
     delete s.due;delete s.dueTime;delete s.fuLog;delete s.fuEnd})}
-const MIGRATIONS={1:d=>{fillStamps(d);fillMeasureIds(d)},2:d=>{fillAppts(d)}};   /* MIGRATIONS[n] upgrades schema n to n+1; add the next step here */
-function migrate(d,ver){if(ver>SCHEMA)throw new NewerSchema(ver);for(let v=ver;v<SCHEMA;v++)(MIGRATIONS[v]||(()=>{}))(d);d.schema=SCHEMA;fillAppts(d);fillStamps(d);fillMeasureIds(d);return d}
+function fillIvs(d){if(!Array.isArray(d.ivs))d.ivs=ivStart();(Array.isArray(d.sessions)?d.sessions:[]).forEach(x=>{if(x&&typeof x==="object"&&!Array.isArray(x.ivIds))x.ivIds=[]})}
+const MIGRATIONS={1:d=>{fillStamps(d);fillMeasureIds(d)},2:d=>{fillAppts(d)},3:d=>{fillIvs(d)}};   /* MIGRATIONS[n] upgrades schema n to n+1; add the next step here */
+function migrate(d,ver){if(ver>SCHEMA)throw new NewerSchema(ver);for(let v=ver;v<SCHEMA;v++)(MIGRATIONS[v]||(()=>{}))(d);d.schema=SCHEMA;fillAppts(d);fillIvs(d);fillStamps(d);fillMeasureIds(d);return d}
 const SNAP=new WeakMap(),snapOf=r=>JSON.stringify(r,(k,v)=>(k==="created"||k==="updated")?undefined:v);
 function seedSnap(d){COLLS.forEach(c=>(d[c]||[]).forEach(r=>{if(r&&typeof r==="object")SNAP.set(r,snapOf(r))}))}
 /* called on every save: new records get created/updated, changed records get a new updated, and every score keeps a measure id */
-function touch(d){fillMeasureIds(d);fillAppts(d);const now=stampNow();COLLS.forEach(c=>(d[c]||[]).forEach(r=>{if(!r||typeof r!=="object")return;
+function touch(d){fillMeasureIds(d);fillAppts(d);fillIvs(d);const now=stampNow();COLLS.forEach(c=>(d[c]||[]).forEach(r=>{if(!r||typeof r!=="object")return;
   if(!r.created){r.created=r.updated=now;SNAP.set(r,snapOf(r));return}
   const t=snapOf(r);if(SNAP.has(r)&&SNAP.get(r)!==t)r.updated=now;SNAP.set(r,t)}))}
 const measureId=inst=>{const m=db.assessments.find(a=>a.instrument===inst&&a.mid);return m?m.mid:"m"+uid()};
@@ -73,6 +77,8 @@ function clean(d){const map={},fixId=v=>{if(v==null||v==="")return v===null?null
     else if(v&&typeof v==="object")walk(v)}};
   ["athletes","sessions","assessments","shares","comps","tools","results"].forEach(c=>{if(!Array.isArray(d[c]))d[c]=[];d[c]=d[c].filter(x=>x&&typeof x==="object")});
   d.sessions.forEach(x=>{delete x.fuLog;delete x.fuEnd});
+  {const seen=new Set();d.ivs=(Array.isArray(d.ivs)?d.ivs:[]).filter(x=>x&&typeof x==="object"&&typeof x.id==="string"&&ID_RE.test(x.id)&&typeof x.name==="string"&&x.name.trim()&&!seen.has(x.id)&&seen.add(x.id)).map(x=>({...x,name:x.name.trim().slice(0,60),on:x.on!==false}));
+   d.sessions.forEach(x=>{x.ivIds=Array.isArray(x.ivIds)?[...new Set(x.ivIds.filter(i=>typeof i==="string"&&seen.has(i)))].slice(0,12):[]})}
   d.appts=(Array.isArray(d.appts)?d.appts:[]).filter(q=>q&&typeof q==="object"&&q.athleteId&&q.date).map(q=>{
     if(!["booked","held","noshow","cancelled"].includes(q.st))q.st="booked";
     if(!["athlete","me"].includes(q.by))q.by="";
@@ -254,6 +260,17 @@ const hmin=t=>{const m=/^(\d{2}):(\d{2})$/.exec(t||"");return m?(+m[1])*60+(+m[2
 const apLenDef=()=>[30,45,60,90].includes(+db.settings.sessionLen)?+db.settings.sessionLen:60,apLen=q=>q.len||apLenDef();
 const mhm=n=>String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
 const apStart=q=>q.apTime?hmin(q.apTime):null,apEnd=q=>q.apTime?hmin(q.apTime)+apLen(q):null;
+/* intervention tags */
+const ivName=id=>{const x=db.ivs.find(y=>y.id===id);return x?x.name:""};
+const ivUsed=id=>db.sessions.filter(x=>(x.ivIds||[]).includes(id)).length;
+const ivTags=s=>(s.ivIds||[]).map(ivName).filter(Boolean);
+function ivPicker(sel,pre){sel=sel||[];const list=db.ivs.filter(x=>x.on||sel.includes(x.id)).slice().sort((a,b)=>a.name.localeCompare(b.name));
+  return `<div class="chips" role="group" aria-label="Interventions used">${list.map(x=>`<label><input type="checkbox" name="iv" value="${esc(x.id)}" ${sel.includes(x.id)?"checked":""}><span>${esc(x.name)}${x.on?"":" (archived)"}</span></label>`).join("")}</div>
+   <label class="l" for="${pre}n" style="margin-top:8px">Another one <span class="mute small">(optional; it joins your list)</span></label><input class="i" id="${pre}n" name="ivNew" maxlength="60" style="max-width:320px" autocomplete="off">`}
+/* reads the picker from a form; a new name is added to the list (or reused if it is already there) */
+function ivRead(f){const ids=f.getAll("iv").filter(i=>db.ivs.some(x=>x.id===i)),nn=(f.get("ivNew")||"").trim().slice(0,60);
+  if(nn){let x=db.ivs.find(y=>y.name.toLowerCase()===nn.toLowerCase());if(!x){x={id:"i"+uid(),name:nn,on:true};db.ivs.push(x)}else x.on=true;if(!ids.includes(x.id))ids.push(x.id)}
+  return [...new Set(ids)].slice(0,12)}
 const apOf=s=>s&&s.apptId?db.appts.find(q=>q.id===s.apptId):null;
 const stepAt=s=>{const q=apOf(s);return q&&q.st==="booked"?{due:q.date,dueTime:q.apTime||""}:{due:"",dueTime:""}};
 const openSteps=id=>sess(id).filter(s=>s.nextStep&&!s.done);
@@ -355,13 +372,17 @@ const INSIGHT=(()=>{
     const missed=noshow+cA,planned=sessions+missed;
     return {sessions,missed,planned,compliance:planned?r2(sessions/planned*100):null,held,noshow,cancelledByAthlete:cA,cancelledByMe:cM,moved:ev.length,movedByAthlete:ev.filter(e=>e.by==="athlete").length,movedByMe:ev.filter(e=>e.by!=="athlete").length,resolved,rate:resolved?r2(held/resolved*100):null,
       missStreak:streak,movedByAthleteRecent:cut?ev.filter(e=>e.by==="athlete"&&e.ts>=cut).length:0,since:closed.length?closed[0]:null,recent:res.slice(-10).map(q=>q.st==="held"?"held":q.st==="noshow"?"noshow":"cancelled")}}
+  /* what was used, how often, and when (tags on sessions); athleteId null means everyone */
+  function interventions(d,athleteId){const map=new Map(),nm=new Map((d.ivs||[]).map(x=>[x.id,x.name]));
+    (d.sessions||[]).filter(x=>!athleteId||x.athleteId===athleteId).forEach(x=>(x.ivIds||[]).forEach(i=>{if(!nm.has(i))return;const m=map.get(i)||{id:i,name:nm.get(i),sessions:0,first:null,last:null};m.sessions++;if(!m.first||x.date<m.first)m.first=x.date;if(!m.last||x.date>m.last)m.last=x.date;map.set(i,m)}));
+    return [...map.values()].sort((a,b)=>b.sessions-a.sessions||a.name.localeCompare(b.name))}
   /* one athlete in one object */
   function summary(d,athleteId,o,today){const t=series(d,athleteId).map(m=>trend(m,o)),ok=t.filter(x=>x.state==="ok");
     return {athleteId,measures:t,improved:ok.filter(x=>x.verdict==="improved").length,worse:ok.filter(x=>x.verdict==="worse").length,steady:ok.filter(x=>x.verdict==="steady").length,
       mood:mood(d,athleteId),cadence:cadence(d,athleteId,today)}}
   /* the same measure across athletes (possible because a measure keeps one mid everywhere) */
   function acrossAthletes(d,mid,o){return (d.athletes||[]).map(a=>{const m=series(d,a.id).find(x=>x.mid===mid);return m?{athleteId:a.id,athlete:a.name,...trend(m,o)}:null}).filter(Boolean)}
-  return {series,trend,compareWindows,aroundCompetition,mood,cadence,attendance,summary,acrossAthletes,settings:()=>({changePct:db.settings.changePct})}})();
+  return {series,trend,compareWindows,aroundCompetition,mood,cadence,attendance,interventions,summary,acrossAthletes,settings:()=>({changePct:db.settings.changePct})}})();
 const stepTxt=x=>{const st=STYPES[x&&x.stype];return st&&st.step!=null?`Changes smaller than ${st.step} ${st.unit} are called steady.`:`Changes under ${db.settings.changePct}% are called steady.`};
 const dirTxt=d=>d==="lower"?"lower is better":d==="none"?"no better direction on its own":"higher is better";
 function attention(a){
@@ -574,7 +595,7 @@ const A={
  saveConsent(e){e.preventDefault();const a=ath(S.id),f=new FormData(e.target);
   a.consent={recorded:true,coach:f.get("coach")==="yes",coachName:f.get("coachName").trim(),date:f.get("date")||today(),note:f.get("note").trim(),fields:Object.fromEntries(SHARE_ITEMS.map(([k])=>[k,["yes","ask","no"].includes(f.get("r_"+k))?f.get("r_"+k):"no"]))};
   log("Updated sharing rules",a.id);render();toast("Sharing rules saved")},
- draft(form){clearTimeout(draftT);draftT=setTimeout(()=>{const f=new FormData(form);const d={date:f.get("date"),mood:f.get("mood")||"",note:f.get("note"),athNote:f.get("athNote"),tags:f.getAll("tag"),nextStep:f.get("nextStep"),cue:f.get("cue"),due:f.get("due"),dueTime:f.get("dueTime")};
+ draft(form){clearTimeout(draftT);draftT=setTimeout(()=>{const f=new FormData(form);const d={date:f.get("date"),mood:f.get("mood")||"",note:f.get("note"),athNote:f.get("athNote"),tags:f.getAll("tag"),ivIds:f.getAll("iv"),nextStep:f.get("nextStep"),cue:f.get("cue"),due:f.get("due"),dueTime:f.get("dueTime")};
   if(d.note||d.athNote||d.nextStep||d.cue){db.drafts[S.id]={...d,ts:new Date().toISOString()}}else delete db.drafts[S.id];save();const m=$("dmsg");if(m)m.textContent=db.drafts[S.id]?"Draft saved on this device "+new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):""},400)},
  discardDraft(){delete db.drafts[S.id];save();render();toast("Draft discarded")},
  autoDue(el){const i=el.form.querySelector("input[name=due]");if(i&&el.value.trim()&&!i.value){i.value=addDays(today(),7);const h=$("duehint");if(h)h.textContent="Follow-up set for "+fmt(i.value)+". Change it if you need to."}},
@@ -586,7 +607,7 @@ const A={
   const an=(f.get("athNote")||"").trim(),tg=f.getAll("tag").filter(x=>NOTE_TAGS.some(t=>t[0]===x));
   if(tg.length&&!an){toast("Write the note for the athlete, or untick the tags.");e.target.querySelector("textarea[name=athNote]").focus();return}
   s.athleteNote=an;s.tags=an?tg:[];s.readOn="";
-  const finish=()=>{if(s.nextStep&&due){const q=apAdd({athleteId:S.id,date:due,apTime:dueTime,what:"followup",sessionId:s.id});s.apptId=q.id}
+  const finish=()=>{s.ivIds=ivRead(f);if(s.nextStep&&due){const q=apAdd({athleteId:S.id,date:due,apTime:dueTime,what:"followup",sessionId:s.id});s.apptId=q.id}
     db.sessions.push(s);delete db.drafts[S.id];log("Added session note",S.id);S.edit=null;render();toast(s.nextStep?"Session saved. Next follow-up "+fmtST(due,dueTime)+".":"Session saved.")};
   if(s.nextStep&&due&&dueTime)apGuard({athleteId:S.id,date:due,apTime:dueTime,ignore:null},finish,t=>{apSetField(e.target,"dueTime",t);toast("Time set to "+tmS(t)+". Save the session again to confirm.")});else finish()},
  doneStep(id){const x=db.sessions.find(y=>y.id===id);if(!x)return;undoable("Mark next step done",()=>{x.done=true;x.doneDate=today();log("Marked next step done",x.athleteId)},"Marked done: "+x.nextStep)},
@@ -636,6 +657,7 @@ const A={
   if(tg.length&&!an){toast("Write the note for the athlete, or untick the tags.");e.target.querySelector("textarea[name=athNote]").focus();return}
   const sa=stepAt(s),dateChanged=!!ns&&!!due&&(!q0||q0.st!=="booked"||q0.date!==due||(q0.apTime||"")!==dueTime);
   const commit=()=>{
+    const ivBefore=JSON.stringify(s.ivIds||[]);s.ivIds=ivRead(f);const ivCh=JSON.stringify(s.ivIds)!==ivBefore;
     if(an!==(s.athleteNote||""))s.readOn="";
     const was=JSON.stringify([s.date,s.note||"",s.mood==null?null:s.mood,s.cue||"",s.nextStep||"",sa.due,sa.dueTime,s.athleteNote||"",s.tags||[]]);
     s.athleteNote=an;s.tags=an?tg:[];
@@ -643,8 +665,19 @@ const A={
     if(!ns){if(q0&&q0.st==="booked")s.apptId=""}   /* step removed: the booked appointment stays on the calendar on its own */
     else if(dateChanged){if(q0&&q0.st==="booked"){apLog(q0,{res:"moved",by:"me",to:{due,dueTime}});q0.date=due;q0.apTime=dueTime}else{const n=apAdd({athleteId:s.athleteId,date:due,apTime:dueTime,what:"followup",sessionId:s.id});s.apptId=n.id}}
     const now=stepAt(s),changed=JSON.stringify([s.date,s.note,s.mood,s.cue,s.nextStep,now.due,now.dueTime,s.athleteNote,s.tags])!==was;if(changed){s.editedOn=new Date().toISOString();s.edits=(s.edits||0)+1}
-    log("Edited session note",s.athleteId);S.sedit=null;save();render();toast(changed?"Session updated and marked as edited.":"Nothing was changed.")};
+    log("Edited session note",s.athleteId);S.sedit=null;save();render();toast(changed?"Session updated and marked as edited.":ivCh?"Interventions updated.":"Nothing was changed.")};
   if(dateChanged&&dueTime)apGuard({athleteId:s.athleteId,date:due,apTime:dueTime,ignore:q0&&q0.st==="booked"?q0.id:null},commit,t=>{apSetField(e.target,"dueTime",t);toast("Time set to "+tmS(t)+". Save changes again to confirm.")});else commit()},
+ ivSession(id){const x=db.sessions.find(y=>y.id===id);if(x)ivForm(x)},
+ ivSaveSession(e,id){e.preventDefault();const x=db.sessions.find(y=>y.id===id);if(!x){closeModal();return}x.ivIds=ivRead(new FormData(e.target));log("Updated interventions on a session",x.athleteId);save();closeModal();render();toast(x.ivIds.length?"Interventions saved.":"Interventions cleared.")},
+ ivAdd(e){e.preventDefault();const nm=(new FormData(e.target).get("name")||"").trim().slice(0,60);if(!nm)return;const x=db.ivs.find(y=>y.name.toLowerCase()===nm.toLowerCase());
+  if(x){if(x.on){toast("That one is already in your list.");return}x.on=true;save();render();toast("Restored "+x.name+".");return}
+  db.ivs.push({id:"i"+uid(),name:nm,on:true});save();render();toast("Added "+nm+".")},
+ ivRename(id,el){const x=db.ivs.find(y=>y.id===id);if(!x)return;const nm=(el.value||"").trim().slice(0,60);
+  if(!nm){render();toast("A name is needed.");return}
+  if(db.ivs.some(y=>y.id!==id&&y.name.toLowerCase()===nm.toLowerCase())){render();toast("Another intervention already has that name.");return}
+  if(nm!==x.name){x.name=nm;save();render();toast("Renamed. Past sessions keep the tag.")}},
+ ivToggle(id){const x=db.ivs.find(y=>y.id===id);if(!x)return;x.on=!x.on;save();render();toast(x.on?"Restored.":"Archived. Past sessions keep the tag.")},
+ ivDel(id){const x=db.ivs.find(y=>y.id===id);if(!x)return;if(ivUsed(id)){toast("Sessions use this one. Archive it instead.");return}undoable("Delete an intervention",()=>{db.ivs=db.ivs.filter(y=>y.id!==id)},"Deleted "+x.name)},
  delSession(id){const s=db.sessions.find(x=>x.id===id);undoable("Delete session note",()=>{db.sessions=db.sessions.filter(x=>x.id!==id);log("Deleted session note",s.athleteId)},"Session note deleted")},
  addAssess(e){e.preventDefault();const f=new FormData(e.target);const sc=parseFloat(f.get("score"));if(isNaN(sc)){toast("Enter a numeric score.");return}
   const inst=f.get("instrument").trim();if(asmt(S.id).some(x=>x.instrument===inst&&isProf(x))){toast("That name is a profile factor. Use Importance and rating, or a different name.");return}const has=asmt(S.id).some(x=>x.instrument===inst);
@@ -1003,6 +1036,7 @@ function tSessions(a){
    <div class="f2"><div><label class="l" for="ed">Date</label><input class="i" id="ed" type="date" name="date" required value="${esc(s.date)}"></div></div>
    <label class="l">Mood rating</label><div class="chips" role="radiogroup" aria-label="Mood rating">${moods.map(([v,l])=>`<label><input type="radio" name="mood" value="${v}" ${String(s.mood||"")===v?"checked":""}><span>${l}</span></label>`).join("")}</div>
    <label class="l" for="en2">Private note</label><textarea class="i" id="en2" name="note">${esc(s.note||"")}</textarea>
+   <label class="l">Interventions used <span class="mute small">(optional; only you see this)</span></label>${ivPicker(s.ivIds,"ive")}
    ${noteFields("ean",s.athleteNote,s.tags)}
    <div class="f2"><div><label class="l" for="ens">What was agreed?</label><input class="i" id="ens" name="nextStep" value="${esc(s.nextStep||"")}"></div><div><label class="l" for="ecu">When / where will they do it?</label><input class="i" id="ecu" name="cue" value="${esc(s.cue||"")}"></div></div>
    <label class="l" for="edu">Next follow-up date and time <span class="mute small">(date needed if there is a next step; time is optional)</span></label><div class="row"><input class="i" id="edu" type="date" name="due" value="${esc(stepAt(s).due)}" style="max-width:210px" aria-label="Follow-up date"><input class="i" type="time" name="dueTime" value="${esc(stepAt(s).dueTime)}" style="max-width:150px" aria-label="Follow-up time"></div>
@@ -1014,6 +1048,7 @@ function tSessions(a){
    <label class="l" for="sdate">Session date</label><input class="i" id="sdate" type="date" name="date" value="${esc(d.date||today())}" style="max-width:210px" required>
    <label class="l" style="margin-top:12px">Mood today</label><div class="chips" role="radiogroup" aria-label="Mood rating">${moods.map(([v,l])=>`<label><input type="radio" name="mood" value="${v}" ${String(d.mood||"")===v?"checked":""}><span>${l}</span></label>`).join("")}</div>
    <label class="l" for="sn" style="margin-top:12px">Short note <span class="mute small">(only you see this; never in a coach summary)</span></label><textarea class="i" id="sn" name="note" rows="2" placeholder="One or two lines is enough" aria-label="Short private note">${esc(d.note||"")}</textarea>
+   <details class="ivd" style="margin-top:12px" open><summary>Interventions used <span class="mute small">(optional; only you see this)</span></summary><div style="margin-top:8px">${ivPicker(d.ivIds,"ivq")}</div></details>
    <label class="l" for="ns" style="margin-top:12px">One next step <span class="mute small">(optional)</span></label><input class="i" id="ns" name="nextStep" value="${esc(d.nextStep||"")}" placeholder="e.g. Rehearse pre-event plan" data-oninput="A.autoDue(this)">${recent.length?`<div class="recent"><span class="lb">Reuse a recent next step</span><div class="chips">${recent.map(r=>`<button type="button" class="b sm sec rc" data-onclick="A.pickStep(this.dataset.t)" data-t="${esc(r)}" title="${esc(r)}">${esc(r)}</button>`).join("")}</div></div>`:""}
    <label class="l" for="due" style="margin-top:12px">Follow-up date</label><div class="row"><input class="i" id="due" type="date" name="due" value="${esc(d.due||"")}" style="max-width:210px" aria-label="Follow-up date"><button type="button" class="b sm sec" data-onclick="A.due(3)">+3 days</button><button type="button" class="b sm sec" data-onclick="A.due(7)">+1 week</button><button type="button" class="b sm sec" data-onclick="A.due(14)">+2 weeks</button></div><p class="small mute" id="duehint" style="margin:6px 0 0">${d.nextStep&&d.due?"":"A next step needs a follow-up date. Typing one fills in one week ahead."}</p>
   </fieldset>
@@ -1021,7 +1056,7 @@ function tSessions(a){
   <details class="more" style="margin-top:14px"${d.athNote||d.cue||d.dueTime?" open":""}><summary>More options: note for the athlete, when and where, follow-up time</summary>
    <div class="f2" style="margin-top:10px"><div><label class="l" for="cue">When / where will they do it?</label><input class="i" id="cue" name="cue" value="${esc(d.cue||"")}" placeholder="e.g. in the call room before each heat"></div><div><label class="l" for="dtm">Follow-up time <span class="mute small">(optional)</span></label><input class="i" id="dtm" type="time" name="dueTime" value="${esc(d.dueTime||"")}" style="max-width:150px"></div></div>
    <div style="margin-top:10px">${noteFields("san",d.athNote,d.tags)}</div></details></form></div>
-  <div class="card" style="margin-top:16px"><h2>History (${list.length})</h2>${list.length?list.map(s=>S.sedit===s.id?editForm(s):`<div class="item"><div class="row"><b>${fmt(s.date)}</b>${s.mood?`<span class="tag">mood ${s.mood}/5</span>`:""}${editedTag(s)}<span style="flex:1"></span>${s.done?`<span class="small mute" title="Marked done, so it can no longer be edited">Locked${s.doneDate?" · done "+fmt(s.doneDate):""}</span>`:`<button class="b sm sec" data-onclick="A.editSession('${s.id}')">Edit</button>`}<button class="b sm sec" data-onclick="A.delSession('${s.id}')">Delete</button></div><p style="margin:6px 0">${esc(s.note)||'<span class="mute">No note.</span>'}</p>${s.athleteNote?`<div class="anote"><div class="small mute">Note for the athlete ${tagChips(s)}</div><p style="margin:4px 0">${esc(s.athleteNote).replace(/\n/g,"<br>")}</p><div class="row">${s.readOn?`<span class="tag ok">Read by the athlete ${fmt(s.readOn)}</span><button class="b sm sec" data-onclick="A.readNote('${s.id}',false)">Remove read mark</button>`:`<span class="tag">Not marked as read</span><button class="b sm sec" data-onclick="A.readNote('${s.id}',true)">Athlete has read this</button>`}</div></div>`:""}${stepChip(s)}</div>`).join(""):'<div class="empty">No sessions yet.</div>'}</div>`;
+  <div class="card" style="margin-top:16px"><h2>History (${list.length})</h2>${list.length?list.map(s=>S.sedit===s.id?editForm(s):`<div class="item"><div class="row"><b>${fmt(s.date)}</b>${s.mood?`<span class="tag">mood ${s.mood}/5</span>`:""}${editedTag(s)}<span style="flex:1"></span>${s.done?`<span class="small mute" title="Marked done, so it can no longer be edited">Locked${s.doneDate?" · done "+fmt(s.doneDate):""}</span>`:`<button class="b sm sec" data-onclick="A.editSession('${s.id}')">Edit</button>`}<button class="b sm sec" data-onclick="A.ivSession('${s.id}')" title="Tag what you used. Works on locked sessions too">Interventions</button><button class="b sm sec" data-onclick="A.delSession('${s.id}')">Delete</button></div><p style="margin:6px 0">${esc(s.note)||'<span class="mute">No note.</span>'}</p>${ivTags(s).length?`<div class="row" style="gap:6px;margin:0 0 6px" aria-label="Interventions used">${ivTags(s).map(n=>`<span class="tag">${esc(n)}</span>`).join("")}</div>`:""}${s.athleteNote?`<div class="anote"><div class="small mute">Note for the athlete ${tagChips(s)}</div><p style="margin:4px 0">${esc(s.athleteNote).replace(/\n/g,"<br>")}</p><div class="row">${s.readOn?`<span class="tag ok">Read by the athlete ${fmt(s.readOn)}</span><button class="b sm sec" data-onclick="A.readNote('${s.id}',false)">Remove read mark</button>`:`<span class="tag">Not marked as read</span><button class="b sm sec" data-onclick="A.readNote('${s.id}',true)">Athlete has read this</button>`}</div></div>`:""}${stepChip(s)}</div>`).join(""):'<div class="empty">No sessions yet.</div>'}</div>`;
 }
 /* performance profile scores: importance and self-rating out of 10; gap = importance - rating, shown as % of the 10-point scale */
 const isProf=x=>x.kind==="profile"&&typeof x.importance==="number";
@@ -1052,7 +1087,8 @@ function tProgress(a){
    ${at.recent.length?`<div class="row" style="gap:5px;margin:6px 0" aria-label="Last ${at.recent.length} appointment outcomes, oldest first">${at.recent.map(r=>`<span title="${r==="held"?"Attended":r==="noshow"?"Did not attend":"Cancelled by the athlete"}" style="width:14px;height:14px;border-radius:50%;background:${dot[r]}"></span>`).join("")}</div><p class="small mute" style="margin:0">Green attended, red did not attend, gold cancelled by the athlete. Oldest first.</p>`:""}
    <div class="kv"><span>Sessions attended</span><b>${at.sessions}</b></div><div class="kv"><span>Did not attend</span><b>${at.noshow}</b></div><div class="kv"><span>Cancelled by the athlete</span><b>${at.cancelledByAthlete}</b></div><div class="kv"><span>Moved at the athlete's request</span><b>${at.movedByAthlete}</b></div><div class="kv"><span>Moved or cancelled by you</span><b>${at.movedByMe+at.cancelledByMe}</b></div>
    <p class="small mute" style="margin-top:8px">Compliance is sessions attended out of sessions attended plus appointments missed or cancelled by the athlete. Missed ones are counted${at.since?" from "+fmt(at.since)+", when outcomes were first recorded":" once outcomes are recorded"}. Appointments you moved or cancelled yourself do not count against the athlete. This stays in your records only: it is never in athlete or coach summaries, and it does not print.</p>`:'<p class="mute small" style="margin:0">Nothing recorded yet. Sessions you log count as attended. When an appointment passes, mark it Attended or Did not happen on the Appointments tab and compliance builds up here.</p>'}</div>`;
-  return `<div class="g2" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">${att}${cards}${moods.length?`<div class="card"><h2>Mood rating at sessions (1–5)</h2>${spark(moods,{min:1,max:5})}<p class="small mute">The athlete's own rating, as entered at each session.</p></div>`:""}</div>${!cards&&!moods.length?'<div class="empty">No scores or mood ratings to chart yet.</div>':""}`;
+  const iu=INSIGHT.interventions(db,a.id),ivt=`<div class="card noprint ivt"><div class="hd"><h2>Interventions used</h2><span class="tag">Private</span></div>${iu.length?iu.map(x=>`<div class="kv"><span>${esc(x.name)}</span><b>${x.sessions} session${x.sessions===1?"":"s"} · last ${esc(fmtS(x.last))}</b></div>`).join(""):'<p class="mute small" style="margin:0">None tagged yet. Tag what you used on the Sessions tab, or on an older session with its Interventions button.</p>'}<p class="small mute" style="margin-top:8px">Counts come from the tags you add to sessions. This stays in your records only: it is never in athlete or coach summaries, and it does not print.</p></div>`;
+  return `<div class="g2" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">${att}${ivt}${cards}${moods.length?`<div class="card"><h2>Mood rating at sessions (1–5)</h2>${spark(moods,{min:1,max:5})}<p class="small mute">The athlete's own rating, as entered at each session.</p></div>`:""}</div>${!cards&&!moods.length?'<div class="empty">No scores or mood ratings to chart yet.</div>':""}`;
 }
 function resultsCard(a){const t=today();
   if(S.tb)return builderHTML();
@@ -1366,6 +1402,7 @@ function vSettings(){
   <div class="card" style="margin-bottom:16px"><h2>Notifications</h2><p class="small mute">Choose what appears in the notification centre. Urgent follow-ups and low mood ratings are also shown on Today.</p><form data-onsubmit="A.saveNotifPrefs(event)">${NOTIF_CATS.map(([k,l])=>`<label class="small" style="display:flex;gap:10px;align-items:center;margin:8px 0"><input type="checkbox" name="${k}" ${notifPrefs()[k]?"checked":""}> ${esc(l)}</label>`).join("")}<p style="margin:12px 0 0"><button class="b">Save choices</button></p></form></div>
   <div class="card"><form data-onsubmit="A.saveSettings(event)"><div class="f2"><div><label class="l">Your name (shown on coach summaries)</label><input class="i" name="practitioner" value="${esc(s.practitioner)}"></div><div><label class="l">Flag if no session for (days)</label><input class="i" type="number" name="staleDays" value="${s.staleDays}" min="1"></div><div><label class="l">Flag if mood rating is at or below</label><input class="i" type="number" name="moodLow" value="${s.moodLow}" min="1" max="5"></div><div><label class="l">Call a change real from (%)</label><input class="i" type="number" name="changePct" value="${s.changePct}" min="1"></div><div><label class="l">Auto-lock after idle (minutes, 0 = off)</label><input class="i" type="number" name="autoLock" value="${s.autoLock}" min="0"></div><div><label class="l">Default appointment length</label><select class="i" name="sessionLen">${[30,45,60,90].map(v=>`<option value="${v}" ${(+s.sessionLen||60)===v?"selected":""}>${v} minutes</option>`).join("")}</select></div><div><label class="l">Check in when nothing is rebooked after</label><select class="i" name="checkDays">${[1,3,5,7].map(v=>`<option value="${v}" ${(+s.checkDays||3)===v?"selected":""}>${v} day${v>1?"s":""}</option>`).join("")}</select></div><div><label class="l">Theme</label><select class="i" name="theme">${[["dark","Dark"],["light","Light"],["pink","Pink"],["system","Match this device"]].map(([v,l])=>`<option value="${v}" ${themePref()===v?"selected":""}>${l}</option>`).join("")}</select></div></div>
   <div style="height:14px"></div><button class="b">Save</button></form></div>
+  ${ivManage()}
   <div class="card" style="margin-top:16px"><h2>Records passcode</h2><p class="small mute">This passcode encrypts your records and is never sent anywhere. It is separate from your sign-in password. Changing it re-encrypts everything; your other devices will ask for the new one.</p><form data-onsubmit="A.setPass(event)"><div class="f2"><div><label class="l" for="cp">Current passcode</label><input class="i" id="cp" type="password" autocomplete="current-password"></div><div><label class="l" for="np">New passcode</label><input class="i" id="np" type="password" autocomplete="new-password"></div><div><label class="l" for="np2">Type it again</label><input class="i" id="np2" type="password" autocomplete="new-password"></div></div><p class="row" style="margin-top:12px"><button class="b">Change passcode</button></p></form><p class="small mute">At least 8 characters. Write it down somewhere safe: it cannot be reset or recovered.</p></div>
   <div class="card" style="margin-top:16px"><h2>Data</h2><div class="row"><button class="b sec" data-onclick="A.exportAll()">Download backup</button><button class="b dng" data-onclick="A.deleteAccount()">Delete account and all records…</button></div></div>
   <div class="card" style="margin-top:16px"><h2>Install on this device</h2>${standalone()?'<p class="small"><span class="tag ok">Installed</span> SPPS opens from your home screen or app list and works offline.</p>':installEvt?'<p class="small mute">Install SPPS to open it like an app, use it offline, and help the browser keep your records safe.</p><button class="b" data-onclick="A.install()">Install SPPS</button>':`<p class="small mute">${/iphone|ipad|ipod/i.test(navigator.userAgent)?"In Safari, tap Share, then Add to Home Screen.":"Use your browser menu and choose Install app or Add to Home screen."} Installed, SPPS works offline and the browser is less likely to clear your records.</p>`}</div>
@@ -1555,6 +1592,11 @@ function apBookForm(aid,date){const pick=aid?`<input type="hidden" name="athlete
   ovl("mroot",`<form data-onsubmit="A.apSaveBook(event)"><h2 style="margin:0 0 8px">Book an appointment</h2>${pick}
    <label class="l">Type</label><div class="chips" role="radiogroup" aria-label="Type"><label><input type="radio" name="what" value="followup" checked><span>Follow-up</span></label><label><input type="radio" name="what" value="session"><span>Session</span></label></div>
    ${whenFields(date||"","",0,"bk")}<label class="l" for="bkN">Private note <span class="mute small">(optional; never in athlete or coach summaries)</span></label><textarea class="i" id="bkN" name="note" rows="2" maxlength="500"></textarea>${mBtns(1,"Book")}</form>`,"Book an appointment")}
+function ivForm(s){ovl("mroot",`<form data-onsubmit="A.ivSaveSession(event,'${s.id}')"><h2 style="margin:0 0 8px">Interventions used</h2><p class="small mute" style="margin:0">${esc((ath(s.athleteId)||{}).name||"")} · ${esc(fmtS(s.date))}. Only you see this. It works on locked sessions too.</p><div style="margin-top:8px">${ivPicker(s.ivIds,"ivm")}</div>${mBtns(1,"Save")}</form>`,"Interventions used")}
+function ivManage(){const l=db.ivs.slice().sort((a,b)=>a.name.localeCompare(b.name));
+  return `<div class="card" style="margin-top:16px"><h2>Interventions you use</h2><p class="small mute">These are the tags you pick on each session, so you can later see what was used with whom and how scores moved. Only you see them. Rename freely: past sessions keep their tag. Archive one to hide it from the picker. Delete is only for ones no session uses.</p>
+   <div>${l.map(x=>{const n=ivUsed(x.id);return `<div class="row" style="gap:8px;margin:6px 0;flex-wrap:wrap"><input class="i" style="flex:1;min-width:180px${x.on?"":";opacity:.6"}" value="${esc(x.name)}" maxlength="60" aria-label="Intervention name" data-onchange="A.ivRename('${x.id}',this)"><span class="small mute">${n} session${n===1?"":"s"}</span><button class="b sm sec" data-onclick="A.ivToggle('${x.id}')">${x.on?"Archive":"Restore"}</button>${n?"":`<button class="b sm sec" data-onclick="A.ivDel('${x.id}')">Delete</button>`}</div>`}).join("")}</div>
+   <form data-onsubmit="A.ivAdd(event)" class="row" style="margin-top:10px;gap:8px"><input class="i" name="name" maxlength="60" placeholder="Add an intervention" aria-label="New intervention" style="flex:1;min-width:180px" required><button class="b sm">Add</button></form></div>`}
 function apTimeForm(q){ovl("mroot",`<form data-onsubmit="A.apSaveTime(event,'${q.id}')"><h2 style="margin:0 0 8px">Set the time</h2><p class="small mute" style="margin:0">${esc(ath(q.athleteId).name)} · ${esc(fmtS(q.date))}</p>
   <label class="l" for="stT">Time</label><input class="i" id="stT" type="time" name="apTime" required style="max-width:160px"><label class="l" for="stL">Length</label><select class="i" id="stL" name="len" style="max-width:220px">${lenOpts(q.len)}</select>${mBtns(1,"Save time")}</form>`,"Set the time")}
 function apMoveForm(q){ovl("mroot",`<form data-onsubmit="A.apSaveMove(event,'${q.id}')"><h2 style="margin:0 0 8px">Move this appointment</h2><p class="small mute" style="margin:0">${esc(ath(q.athleteId).name)} · now ${esc(fmtT(q.date,q.apTime))}</p>

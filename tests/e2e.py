@@ -783,7 +783,7 @@ async def main():
             ct = (ROOT / "docs" / "backend-contract.md").read_text()
             ok(all(m in ct for m in ["onChange", "signUp", "signIn", "signOut", "resendConfirmation", "sendReset", "setPassword", "setMeta", "fetch()", "save(", "history()", "version(", "wipe(", "record(", "remove()"]), "Backend contract documents every adapter method")
             ok(await pg.evaluate("DATA&&['auth','vault','legal','account'].every(k=>typeof DATA[k]==='object')"), "Adapter exposes auth, vault, legal and account")
-            ok(await pg.evaluate("db.schema") == 3, "Records carry a schema version")
+            ok(await pg.evaluate("db.schema") == 4, "Records carry a schema version")
             stamped = await pg.evaluate("COLLS.every(c=>db[c].every(r=>/^[A-Za-z0-9_-]{1,64}$/.test(r.id)&&r.created&&r.updated&&r.updated>=r.created))")
             ok(stamped, "Every athlete, session, score, result, competition and tool has an id and created/updated stamps")
             ok(await pg.evaluate("(()=>{const by={};return db.assessments.length>0&&db.assessments.every(a=>a.mid&&(by[a.instrument]=by[a.instrument]||a.mid)===a.mid)})()"), "Every score has a measure id, and one measure has one id")
@@ -799,7 +799,7 @@ async def main():
               assessments:[{id:"x1",athleteId:"a1",date:"2024-03-05",instrument:"T · F (raw)",score:3},{id:"x2",athleteId:"a1",date:"2024-04-05",instrument:"T · F (raw)",score:5},{id:"x3",athleteId:"a1",date:"2024-04-05",instrument:"Other",score:1}]});
               const again=hydrate(JSON.parse(JSON.stringify(o)));
               return [o.schema,o.athletes[0].id,o.athletes[0].created.slice(0,10),o.sessions[0].created.slice(0,10),o.assessments[0].mid===o.assessments[1].mid,o.assessments[0].mid!==o.assessments[2].mid,JSON.stringify(again)===JSON.stringify(o),o.assessments[0].id]})()""")
-            ok(mig == [3, "a1", "2024-03-02", "2024-03-05", True, True, True, "x1"], f"A schema-1 record is upgraded, keeps its ids, gets dated stamps and measure ids, and upgrading twice changes nothing ({mig})")
+            ok(mig == [4, "a1", "2024-03-02", "2024-03-05", True, True, True, "x1"], f"A schema-1 record is upgraded, keeps its ids, gets dated stamps and measure ids, and upgrading twice changes nothing ({mig})")
             nw = await pg.evaluate("(()=>{try{hydrate({schema:99,athletes:[]});return 'opened'}catch(e){return e.code}})()")
             ok(nw == "newer", "A record saved by a newer version is refused, not opened")
             # insight functions
@@ -826,7 +826,7 @@ async def main():
             names0 = await names(pg)
             async with pg.expect_download() as d: await pg.click("button:has-text('Download a backup')")
             dlb = await d.value; bkp = pathlib.Path(await dlb.path()); btxt = bkp.read_text(); bj = json.loads(btxt)
-            ok(bj.get("kind") == "spps-backup" and bj.get("schema") == 3 and bj["ct"] and not any(n in btxt for n in names0), "Backup file is encrypted, labelled, and shows no athlete names")
+            ok(bj.get("kind") == "spps-backup" and bj.get("schema") == 4 and bj["ct"] and not any(n in btxt for n in names0), "Backup file is encrypted, labelled, and shows no athlete names")
             await add_athlete(pg, "Temp Added"); await pg.evaluate("A.go('privacy')"); await pg.wait_for_timeout(200)
             FI = "label:has-text('Restore from a backup') input"
             await pg.set_input_files(FI, str(bkp)); await pg.wait_for_timeout(300)
@@ -858,7 +858,7 @@ async def main():
             await pg.fill("#rp", PASS); await pg.click("button:has-text('Open backup')"); await pg.wait_for_timeout(2000)
             ok("earlier version of SPPS" in await pg.inner_text("#rvcard"), "A backup from an earlier version says it will be brought up to date")
             await pg.click("#rvgo"); await pg.wait_for_timeout(500)
-            up = await pg.evaluate("db.schema===3&&COLLS.every(c=>db[c].every(r=>r.created&&r.updated))&&db.assessments.every(a=>a.mid)")
+            up = await pg.evaluate("db.schema===4&&COLLS.every(c=>db[c].every(r=>r.created&&r.updated))&&db.assessments.every(a=>a.mid)")
             ok(up and await names(pg) == names0, "Restoring an older backup upgrades it to the current schema")
             await pg.wait_for_timeout(1500)
 
@@ -1041,7 +1041,7 @@ async def main():
               {id:'s3',athleteId:'u1',date:'2026-02-14',note:'n',nextStep:'Again',due:'2026-02-16',fuEnd:'noshow',fuLog:[{res:'noshow',by:'athlete',ts:'2026-02-17T10:00:00Z',due:'2026-02-16'}]}]});
               const p=o.appts.filter(q=>q.athleteId==='u1').sort((a,b)=>a.date.localeCompare(b.date));const again=hydrate(JSON.parse(JSON.stringify(o)));
               return {schema:o.schema,n:p.length,st:p.map(q=>q.st).join(),t:p[0]&&p[0].apTime,logs:p[0]&&p[0].log.length,linked:o.sessions.every(s=>!s.nextStep||p.some(q=>q.sessionId===s.id)),gone:o.sessions.every(s=>!('due' in s)&&!('fuLog' in s)&&!('fuEnd' in s)),same:JSON.stringify(again.appts)===JSON.stringify(o.appts)}})()""")
-            ok(up["schema"] == 3 and up["n"] == 3 and up["st"] == "booked,held,noshow" and up["t"] == "09:00" and up["logs"] == 1 and up["linked"] and up["gone"] and up["same"], f"A schema-2 record is upgraded into appointments and upgrading twice changes nothing ({up})")
+            ok(up["schema"] == 4 and up["n"] == 3 and up["st"] == "booked,held,noshow" and up["t"] == "09:00" and up["logs"] == 1 and up["linked"] and up["gone"] and up["same"], f"A schema-2 record is upgraded into appointments and upgrading twice changes nothing ({up})")
             # deleting an athlete deletes their appointments
             await pg.evaluate("(()=>{db.athletes=db.athletes.filter(a=>a.id!=='apC1');db.appts=db.appts.filter(p=>p.athleteId!=='apC1');save()})()")
             await pg.evaluate("S.view='athlete';S.id='apB1';render()")
@@ -1050,6 +1050,83 @@ async def main():
             ok(n_before > 0 and await pg.evaluate("!db.appts.some(p=>p.athleteId==='apB1')"), "Deleting an athlete removes their appointments")
             # clean up test athletes
             await pg.evaluate("(()=>{db.athletes=db.athletes.filter(a=>!/^ap[ABC]1$/.test(a.id));db.appts=db.appts.filter(p=>!/^ap[ABC]1$/.test(p.athleteId));db.comps=db.comps.filter(c=>c.athleteId!=='apA1');save();S.view='home';render()})()")
+
+            # ---- v1.21.0 intervention tags
+            ok(await pg.evaluate("db.ivs.length>=12&&new Set(db.ivs.map(x=>x.id)).size===db.ivs.length&&new Set(db.ivs.map(x=>x.name.toLowerCase())).size===db.ivs.length&&db.ivs.every(x=>x.on===true&&x.name&&x.created&&x.updated)"), "A starter list of interventions exists with stable ids, unique names, and stamps")
+            await pg.evaluate("db.athletes.push({id:'ivA1',name:'Iv Alpha',sport:'x'});save();S.view='athlete';S.id='ivA1';S.tab='sessions';S.sedit=null;render()"); await pg.wait_for_timeout(200)
+            ok(await pg.locator("form[data-onsubmit='A.addSession(event)'] input[name=iv]").count() >= 12, "The new-session form offers the interventions as ticks")
+            await pg.fill("#sn", "ivnote one")
+            await pg.click("form[data-onsubmit='A.addSession(event)'] label:has(input[name=iv][value=iv-breathing])")
+            await pg.click("form[data-onsubmit='A.addSession(event)'] label:has(input[name=iv][value=iv-imagery])")
+            await pg.fill("#ivqn", "IVSECRET-Zeta-9")
+            await pg.click("button:has-text('Save session')"); await pg.wait_for_timeout(300)
+            r = await pg.evaluate("(()=>{const s=db.sessions.filter(x=>x.athleteId==='ivA1')[0];return {ids:s.ivIds,names:ivTags(s),lib:db.ivs.filter(x=>x.name==='IVSECRET-Zeta-9').length}})()")
+            ok(set(r["ids"]) >= {"iv-breathing", "iv-imagery"} and len(r["ids"]) == 3 and r["lib"] == 1 and "IVSECRET-Zeta-9" in r["names"], f"A session saves its ticks, and a new name joins the list ({r})")
+            ok("Breathing and relaxation" in await pg.inner_text("#root") and "IVSECRET-Zeta-9" in await pg.inner_text("#root"), "Session history shows the interventions as tags")
+            # a name already in the list (any case) is reused, not duplicated
+            await pg.fill("#sn", "ivnote two"); await pg.fill("#ivqn", "ivsecret-zeta-9"); await pg.click("button:has-text('Save session')"); await pg.wait_for_timeout(300)
+            ok(await pg.evaluate("db.ivs.filter(x=>x.name.toLowerCase()==='ivsecret-zeta-9').length") == 1 and await pg.evaluate("db.sessions.filter(x=>x.athleteId==='ivA1').length") == 2, "The same name in another case reuses the existing intervention")
+            sid = await pg.evaluate("db.sessions.filter(x=>x.athleteId==='ivA1')[0].id"); sid2 = await pg.evaluate("db.sessions.filter(x=>x.athleteId==='ivA1')[1].id")
+            # editing only the tags does not mark the note as edited
+            await pg.evaluate("id=>A.editSession(id)", sid); await pg.wait_for_timeout(200)
+            await pg.click("#sedit label:has(input[name=iv][value=iv-breathing])"); await pg.click("#sedit label:has(input[name=iv][value=iv-goals])")
+            await pg.click("#sedit button:has-text('Save changes')"); await pg.wait_for_timeout(300)
+            r = await pg.evaluate("id=>{const s=db.sessions.find(x=>x.id===id);return {ids:s.ivIds,edited:!!s.editedOn,edits:s.edits||0}}", sid)
+            ok("iv-breathing" not in r["ids"] and "iv-goals" in r["ids"] and not r["edited"] and r["edits"] == 0, f"Changing only the tags updates them without an Edited mark ({r})")
+            # a locked session can still be tagged
+            await pg.evaluate("id=>{const s=db.sessions.find(x=>x.id===id);s.nextStep='Locked step';s.done=true;save();render()}", sid2); await pg.wait_for_timeout(150)
+            await pg.evaluate("id=>A.ivSession(id)", sid2); await pg.wait_for_timeout(150)
+            ok(await pg.locator("#mroot form input[name=iv]").count() >= 12, "Interventions opens a picker for any session")
+            await pg.click("#mroot label:has(input[name=iv][value=iv-psychoed])"); await pg.click("#mroot button:has-text('Save')"); await pg.wait_for_timeout(250)
+            r = await pg.evaluate("id=>{const s=db.sessions.find(x=>x.id===id);return {ids:s.ivIds,done:s.done,edited:!!s.editedOn,note:s.note}}", sid2)
+            ok("iv-psychoed" in r["ids"] and r["done"] and not r["edited"] and r["note"] == "ivnote two", f"A locked session takes tags and stays locked and unedited ({r})")
+            # insight and the Progress tile
+            a = await pg.evaluate("""(()=>{const d={ivs:[{id:'a1',name:'Alpha'},{id:'b2',name:'Beta'},{id:'c3',name:'Gamma'}],sessions:[
+              {athleteId:'x',date:'2026-03-05',ivIds:['a1','b2']},{athleteId:'x',date:'2026-03-01',ivIds:['a1','gone']},{athleteId:'x',date:'2026-03-09',ivIds:['b2']},{athleteId:'y',date:'2026-03-02',ivIds:['c3']}]};
+              return {x:INSIGHT.interventions(d,'x'),all:INSIGHT.interventions(d,null).map(m=>m.id+m.sessions),none:INSIGHT.interventions(d,'zzz')}})()""")
+            ok(a["x"] == [{"id": "a1", "name": "Alpha", "sessions": 2, "first": "2026-03-01", "last": "2026-03-05"}, {"id": "b2", "name": "Beta", "sessions": 2, "first": "2026-03-05", "last": "2026-03-09"}] and a["all"] == ["a12", "b22", "c31"] and a["none"] == [], f"Interventions are counted per athlete, with first and last use; unknown ids are ignored ({a['x']})")
+            await pg.evaluate("S.view='athlete';S.id='ivA1';S.tab='progress';render()"); await pg.wait_for_timeout(200)
+            card = await pg.evaluate("(()=>{const c=document.querySelector('.ivt');return c?{t:c.innerText,np:c.classList.contains('noprint')}:null})()")
+            ok(card and card["np"] and "Interventions used" in card["t"] and "Private" in card["t"] and "IVSECRET-Zeta-9" in card["t"] and "2 sessions" in card["t"], f"Progress view has a private, no-print interventions tile with counts")
+            # never in summaries; ciphertext on the server
+            s_html = await pg.evaluate("(()=>{S.view='athlete';S.id='ivA1';S.tab='summary';S.edit=null;render();return document.body.innerHTML})()")
+            ok("IVSECRET-Zeta-9" not in s_html and "Breathing and relaxation" not in s_html, "Summary tab carries no interventions")
+            await pg.wait_for_timeout(2500)
+            raw3 = json.dumps((await mock(pg, "peek", {}, await pg.evaluate("USER.id")))["data"])
+            ok("IVSECRET-Zeta-9" not in raw3 and "iv-breathing" not in raw3, "Interventions reach the server only as ciphertext")
+            # settings: rename keeps past tags, archive hides from the picker but keeps the tag, delete only when unused
+            await pg.evaluate("A.go('settings')"); await pg.wait_for_timeout(250)
+            ok(await pg.locator("input[aria-label='Intervention name']").count() >= 13, "Settings lists the interventions to manage")
+            await pg.evaluate("document.querySelector(\"input[aria-label='Intervention name'][value='IVSECRET-Zeta-9']\").scrollIntoView()")
+            box = pg.locator("input[aria-label='Intervention name'][value='IVSECRET-Zeta-9']")
+            await box.fill("IVSECRET-Renamed-9"); await box.press("Tab"); await pg.wait_for_timeout(250)
+            ok(await pg.evaluate("db.ivs.some(x=>x.name==='IVSECRET-Renamed-9')") and await pg.evaluate("id=>ivTags(db.sessions.find(x=>x.id===id)).includes('IVSECRET-Renamed-9')", sid2), "Renaming keeps the tag on past sessions")
+            box = pg.locator("input[aria-label='Intervention name'][value='IVSECRET-Renamed-9']")
+            await box.fill("Self-talk"); await box.press("Tab"); await pg.wait_for_timeout(250)
+            ok(await pg.evaluate("db.ivs.some(x=>x.name==='IVSECRET-Renamed-9')"), "A name that another intervention already has is refused")
+            iid = await pg.evaluate("db.ivs.find(x=>x.name==='IVSECRET-Renamed-9').id")
+            await pg.evaluate("id=>A.ivToggle(id)", iid); await pg.wait_for_timeout(150)
+            await pg.evaluate("S.view='athlete';S.id='ivA1';S.tab='sessions';render()"); await pg.wait_for_timeout(200)
+            ok(await pg.locator("form[data-onsubmit='A.addSession(event)'] input[name=iv][value='%s']" % iid).count() == 0 and "IVSECRET-Renamed-9" in await pg.inner_text("#root"), "An archived intervention leaves the picker but stays on past sessions")
+            await pg.evaluate("id=>A.editSession(id)", sid); await pg.wait_for_timeout(150)
+            ok(await pg.locator("#sedit input[name=iv][value='%s']:checked" % iid).count() == 1 and "(archived)" in await pg.inner_text("#sedit"), "An archived tag stays ticked and marked when editing that session")
+            await pg.evaluate("A.cancelEdit()")
+            await pg.evaluate("id=>A.ivDel(id)", iid); await pg.wait_for_timeout(150)
+            ok(await pg.evaluate("db.ivs.some(x=>x.id==='%s')" % iid), "An intervention that sessions use cannot be deleted")
+            await pg.evaluate("(()=>{const e=document.createElement('form');e.innerHTML='<input name=name value=\"IV-Temp-Unused\">';A.ivAdd({preventDefault(){},target:e})})()"); await pg.wait_for_timeout(200)
+            tid = await pg.evaluate("(db.ivs.find(x=>x.name==='IV-Temp-Unused')||{}).id")
+            ok(tid, "A new intervention can be added from Settings")
+            await pg.evaluate("id=>A.ivDel(id)", tid); await pg.wait_for_timeout(200)
+            ok(not await pg.evaluate("db.ivs.some(x=>x.name==='IV-Temp-Unused')"), "An unused intervention can be deleted")
+            # junk is sanitised on load; the schema-3 upgrade seeds the list
+            j = await pg.evaluate("""(()=>{const o=hydrate({schema:4,athletes:[],assessments:[],ivs:[{id:'k1',name:'  Keep  '},{id:'k1',name:'Dup'},{id:'k2',name:''},{id:'bad id!',name:'Bad'},'junk',null,{id:'k3',name:'x'.repeat(200),on:false}],
+              sessions:[{id:'s1',athleteId:'a',date:'2026-01-01',ivIds:['k1','k1','nope','k3',5,null]},{id:'s2',athleteId:'a',date:'2026-01-02',ivIds:'str'},{id:'s3',athleteId:'a',date:'2026-01-03'}]});
+              return {names:o.ivs.map(x=>x.name.length),ons:o.ivs.map(x=>x.on),s:o.sessions.map(s=>s.ivIds.join())}})()""")
+            ok(j["names"] == [4, 60] and j["ons"] == [True, False] and j["s"] == ["k1,k3", "", ""], f"Intervention fields are sanitised on load ({j})")
+            up = await pg.evaluate("""(()=>{const o=hydrate({schema:3,athletes:[{id:'u1',name:'Up'}],assessments:[],sessions:[{id:'s1',athleteId:'u1',date:'2026-02-01',note:'n'}]});const again=hydrate(JSON.parse(JSON.stringify(o)));
+              return {schema:o.schema,n:o.ivs.length,ids:o.sessions.every(s=>Array.isArray(s.ivIds)&&!s.ivIds.length),same:JSON.stringify(again.ivs.map(x=>[x.id,x.name,x.on]))===JSON.stringify(o.ivs.map(x=>[x.id,x.name,x.on]))}})()""")
+            ok(up["schema"] == 4 and up["n"] >= 12 and up["ids"] and up["same"], f"A schema-3 record gets the starter list and empty tags, and upgrading twice changes nothing ({up})")
+            await pg.evaluate("(()=>{db.athletes=db.athletes.filter(a=>a.id!=='ivA1');db.sessions=db.sessions.filter(s=>s.athleteId!=='ivA1');db.ivs=db.ivs.filter(x=>!/^IVSECRET/.test(x.name));save();S.view='home';render()})()")
 
             # calendar marks held sessions, follow-ups and competitions as separate dots
             r = await pg.evaluate("""(()=>{const t=today(),id=db.athletes[0].id;S.cal=null;
