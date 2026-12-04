@@ -991,7 +991,7 @@ async def main():
             ok("Needs rebooking" in await pg.inner_text("#root"), "The athlete's Appointments tab shows Needs rebooking")
             await pg.evaluate("S.view='home';render()"); await pg.wait_for_timeout(150)
             ok("Ap Charlie" in await pg.inner_text("#root") and "Needs rebooking" in await pg.inner_text("#root"), "Home lists the athlete who needs rebooking")
-            ok(await pg.evaluate("attention(db.athletes.find(a=>a.id==='apC1')).some(x=>/Nothing booked since the missed appointment/.test(x.txt))"), "The athlete's flags mention nothing is booked since the miss")
+            ok(await pg.evaluate("attention(db.athletes.find(a=>a.id==='apC1')).some(x=>/Nothing booked since the appointment on .* that was not attended/.test(x.txt))"), "The athlete's flags mention nothing is booked since the miss")
             await ap_book("apC1", d6, "12:00")
             ok(not await pg.evaluate("needsRebook().some(n=>n.a.id==='apC1')"), "Booking the next appointment clears Needs rebooking")
             # cancelled by me with a new date rebooks in one step; reopen restores with history
@@ -1018,9 +1018,9 @@ async def main():
             # the Progress view shows it, private and unprinted
             await pg.evaluate("S.view='athlete';S.id='apB1';S.tab='progress';render()"); await pg.wait_for_timeout(200)
             card = await pg.evaluate("""(()=>{const c=document.querySelector('.att');return c?{t:c.innerText,np:c.classList.contains('noprint')}:null})()""")
-            ok(card and card["np"] and "Attendance and compliance" in card["t"] and "Private" in card["t"], "Progress view has a private, no-print attendance card")
+            ok(card and card["np"] and "Attendance and follow-through" in card["t"] and "Private" in card["t"], "Progress view has a private, no-print attendance card")
             att = await pg.evaluate("INSIGHT.attendance(db,'apB1',today())")
-            ok(card and f"{att['held']} of {att['resolved']} appointments attended" in card["t"] and f"{att['sessions']} attended, {att['missed']} missed" in card["t"], f"Card matches the computed attendance ({att['held']}/{att['resolved']})")
+            ok(card and f"{att['held']} of {att['resolved']} appointments attended" in card["t"] and f"{att['sessions']} attended, {att['missed']} not attended" in card["t"], f"Card matches the computed attendance ({att['held']}/{att['resolved']})")
             # summaries never carry appointment outcomes or private notes
             s_html = await pg.evaluate("""(()=>{S.view='athlete';S.id='apA1';S.tab='summary';S.edit=null;render();return document.body.innerHTML})()""")
             ok("APNOTE-SECRET-77" not in s_html and "APMOVE-SECRET-55" not in s_html and "Did not attend" not in s_html, "Summary tab carries no attendance or private note")
@@ -1033,7 +1033,7 @@ async def main():
             ok(j["ok"] and j["keep"], f"Appointment fields are sanitised on load ({j})")
             # repeated misses raise a flag
             await pg.evaluate("""(()=>{const now=stampNow();['2026-01-10','2026-01-17'].forEach(d=>{const q=apAdd({athleteId:'apA1',date:d,apTime:''});q.st='noshow';q.by='athlete';q.closedOn=now});save()})()""")
-            ok(await pg.evaluate("attention(db.athletes.find(a=>a.id==='apA1')).some(x=>/Missed the last 2 appointments in a row/.test(x.txt))"), "Two missed appointments in a row raise a flag")
+            ok(await pg.evaluate("attention(db.athletes.find(a=>a.id==='apA1')).some(x=>/Has not attended or has cancelled the last 2 appointments/.test(x.txt))"), "Two missed appointments in a row raise a flag")
             # a schema-2 record with the old follow-up fields is adopted into appointments
             up = await pg.evaluate("""(()=>{const o=hydrate({schema:2,athletes:[{id:'u1',name:'Up',created:'2026-01-01T00:00:00Z',updated:'2026-01-01T00:00:00Z'}],assessments:[],sessions:[
               {id:'s1',athleteId:'u1',date:'2026-02-01',note:'n',nextStep:'Check',due:'2026-02-05',dueTime:'09:00',done:false,fuLog:[{res:'moved',by:'athlete',ts:'2026-02-03T10:00:00Z',due:'2026-02-04',to:{due:'2026-02-05'}}]},
@@ -1056,6 +1056,7 @@ async def main():
             await pg.evaluate("db.athletes.push({id:'ivA1',name:'Iv Alpha',sport:'x'});save();S.view='athlete';S.id='ivA1';S.tab='sessions';S.sedit=null;render()"); await pg.wait_for_timeout(200)
             ok(await pg.locator("form[data-onsubmit='A.addSession(event)'] input[name=iv]").count() >= 12, "The new-session form offers the interventions as ticks")
             await pg.fill("#sn", "ivnote one")
+            await pg.evaluate("document.querySelectorAll('form[data-onsubmit=\"A.addSession(event)\"] details.ivd').forEach(d=>d.open=true)")
             await pg.click("form[data-onsubmit='A.addSession(event)'] label:has(input[name=iv][value=iv-breathing])")
             await pg.click("form[data-onsubmit='A.addSession(event)'] label:has(input[name=iv][value=iv-imagery])")
             await pg.fill("#ivqn", "IVSECRET-Zeta-9")
@@ -1069,6 +1070,7 @@ async def main():
             sid = await pg.evaluate("db.sessions.filter(x=>x.athleteId==='ivA1')[0].id"); sid2 = await pg.evaluate("db.sessions.filter(x=>x.athleteId==='ivA1')[1].id")
             # editing only the tags does not mark the note as edited
             await pg.evaluate("id=>A.editSession(id)", sid); await pg.wait_for_timeout(200)
+            await pg.evaluate("document.querySelectorAll('#sedit details.ivd').forEach(d=>d.open=true)")
             await pg.click("#sedit label:has(input[name=iv][value=iv-breathing])"); await pg.click("#sedit label:has(input[name=iv][value=iv-goals])")
             await pg.click("#sedit button:has-text('Save changes')"); await pg.wait_for_timeout(300)
             r = await pg.evaluate("id=>{const s=db.sessions.find(x=>x.id===id);return {ids:s.ivIds,edited:!!s.editedOn,edits:s.edits||0}}", sid)
@@ -1077,6 +1079,7 @@ async def main():
             await pg.evaluate("id=>{const s=db.sessions.find(x=>x.id===id);s.nextStep='Locked step';s.done=true;save();render()}", sid2); await pg.wait_for_timeout(150)
             await pg.evaluate("id=>A.ivSession(id)", sid2); await pg.wait_for_timeout(150)
             ok(await pg.locator("#mroot form input[name=iv]").count() >= 12, "Interventions opens a picker for any session")
+            await pg.evaluate("document.querySelectorAll('#mroot details.ivd').forEach(d=>d.open=true)")
             await pg.click("#mroot label:has(input[name=iv][value=iv-psychoed])"); await pg.click("#mroot button:has-text('Save')"); await pg.wait_for_timeout(250)
             r = await pg.evaluate("id=>{const s=db.sessions.find(x=>x.id===id);return {ids:s.ivIds,done:s.done,edited:!!s.editedOn,note:s.note}}", sid2)
             ok("iv-psychoed" in r["ids"] and r["done"] and not r["edited"] and r["note"] == "ivnote two", f"A locked session takes tags and stays locked and unedited ({r})")
@@ -1127,6 +1130,82 @@ async def main():
               return {schema:o.schema,n:o.ivs.length,ids:o.sessions.every(s=>Array.isArray(s.ivIds)&&!s.ivIds.length),same:JSON.stringify(again.ivs.map(x=>[x.id,x.name,x.on]))===JSON.stringify(o.ivs.map(x=>[x.id,x.name,x.on]))}})()""")
             ok(up["schema"] == 4 and up["n"] >= 12 and up["ids"] and up["same"], f"A schema-3 record gets the starter list and empty tags, and upgrading twice changes nothing ({up})")
             await pg.evaluate("(()=>{db.athletes=db.athletes.filter(a=>a.id!=='ivA1');db.sessions=db.sessions.filter(s=>s.athleteId!=='ivA1');db.ivs=db.ivs.filter(x=>!/^IVSECRET/.test(x.name));save();S.view='home';render()})()")
+
+            # v1.22.0: picker ranked by use, goal progress, Week ahead, calm colour, calm confirmations
+            await pg.evaluate("db.athletes.push({id:'rkA',name:'Rank Alpha',sport:'x'},{id:'rkB',name:'Rank Beta',sport:'x'});save()")
+            rk = await pg.evaluate("""(()=>{const ids=db.ivs.filter(x=>x.on).map(x=>x.id);const [a0,a1,a2,a3,a5,a6,a7]=[ids[0],ids[1],ids[2],ids[3],ids[5],ids[6],ids[7]];
+              const mk=(aid,date,iv)=>db.sessions.push({id:uid(),athleteId:aid,date,note:'x',mood:null,nextStep:'',cue:'',done:false,ivIds:[iv]});
+              [a6,a6,a6].forEach((i,k)=>mk('rkA','2026-02-0'+(k+1),i));[a7,a7].forEach((i,k)=>mk('rkA','2026-02-1'+k,i));mk('rkA','2026-02-20',a5);
+              for(let k=0;k<5;k++)mk('rkB','2026-02-0'+(k+1),a3);
+              const r=ivRank('rkA').map(x=>x.id),fresh=ivRank('rkNew').map(x=>x.id);
+              return {top:r.slice(0,4),expect:[a6,a7,a5,a3],total:r.length,active:db.ivs.filter(x=>x.on).length,freshFirst:fresh[0],a3,a0}})()""")
+            ok(rk["top"] == rk["expect"] and rk["total"] == rk["active"], f"Picker ranks this athlete's most used first, then the group's, then list order ({rk})")
+            ok(rk["freshFirst"] == rk["a3"], "An athlete with no history sees the group's most used first")
+            pk = await pg.evaluate("""(()=>{const act=db.ivs.filter(x=>x.on).length,low=ivRank('rkA').slice(-1)[0].id;
+              const mount=h=>{const d=document.createElement('div');d.innerHTML=h;return d};
+              const a=mount(ivPicker([],'t1','rkA')),b=mount(ivPicker([low],'t2','rkA'));
+              const vis=d=>d.querySelectorAll("div.chips[aria-label='Interventions used'] input[name=iv]").length,more=d=>d.querySelectorAll("details.ivd div.chips input[name=iv]").length;
+              return {act,va:vis(a),ma:more(a),sum:(a.querySelector('details.ivd summary')||{}).textContent,vb:vis(b),mb:more(b),lowShown:!!b.querySelector("div.chips[aria-label='Interventions used'] input[value='"+low+"']:checked"),nn:!!a.querySelector('input[name=ivNew]')}})()""")
+            ok(pk["va"] == 5 and pk["ma"] == pk["act"] - 5 and pk["sum"] == f"More interventions ({pk['act'] - 5})" and pk["nn"], f"The picker shows five, with the rest under 'More interventions' ({pk})")
+            ok(pk["vb"] == 6 and pk["mb"] == pk["act"] - 6 and pk["lowShown"], "A ticked intervention is always shown, never hidden under More")
+            # goal-gradient progress
+            await pg.evaluate("""(()=>{const a=db.athletes.find(x=>x.id==='rkA');a.goals=['Goal one','Goal two','Goal three'];a.goalsDone=[];save();S.view='athlete';S.id='rkA';S.tab='overview';render()})()"""); await pg.wait_for_timeout(200)
+            ok(await pg.inner_text("#gprog") == "0 of 3 reached" and await pg.locator(".o-goals button.o-goal").count() == 3, "Goals show 'N of M reached' and a tick for each goal")
+            ok(await pg.evaluate("document.querySelector('.meter i').style.width") in ("0%", "0px"), "The goal bar starts empty")
+            await pg.evaluate("A.goalTick(0)"); await pg.wait_for_timeout(200)
+            t1 = await pg.inner_text("#toastMsg")
+            ok(await pg.inner_text("#gprog") == "1 of 3 reached" and t1 == "Goal reached. 1 of 3 so far." and await pg.evaluate("document.querySelector('.meter i').style.width") == "33%", f"Ticking a goal moves the bar and confirms calmly ({t1})")
+            ok(await pg.locator(".o-goals button.o-goal.on[aria-pressed=true]").count() == 1, "A reached goal is marked and announced as pressed")
+            await pg.click("#toastBtn"); await pg.wait_for_timeout(200)
+            ok(await pg.evaluate("db.athletes.find(x=>x.id==='rkA').goalsDone.length") == 0, "Undo takes the tick back")
+            await pg.evaluate("A.goalTick(0);A.goalTick(1)"); await pg.wait_for_timeout(150)
+            await pg.evaluate("A.goalTick(0)"); await pg.wait_for_timeout(150)
+            ok(await pg.inner_text("#toastMsg") == "Goal reopened. 1 of 3 reached.", "Unticking says the goal is reopened and keeps the count")
+            await pg.evaluate("A.goalTick(0);A.goalTick(2)"); await pg.wait_for_timeout(200)
+            t3 = await pg.inner_text("#toastMsg")
+            ok(t3 == "All 3 goals reached. When you and Rank Alpha are ready, edit the goals to set the next ones.", f"Reaching every goal names the next step ({t3})")
+            ok(await pg.evaluate("document.querySelector('.meter i').style.width") == "100%", "The bar is full when every goal is reached")
+            await pg.evaluate("S.tab='record';render()"); await pg.wait_for_timeout(150)
+            await pg.evaluate("document.querySelector(\"form[data-onsubmit='A.saveRecord(event)'] textarea[name=goals]\").value='Goal one\\nGoal new'"); await pg.evaluate("document.querySelector(\"form[data-onsubmit='A.saveRecord(event)']\").requestSubmit()"); await pg.wait_for_timeout(250)
+            ok(await pg.evaluate("JSON.stringify(db.athletes.find(x=>x.id==='rkA').goalsDone)") == '["Goal one"]', "Editing the goals drops ticks for goals that no longer exist")
+            gj = await pg.evaluate("""(()=>{const o=hydrate({schema:4,athletes:[{id:'g1',name:'G',goals:['a','b'],goalsDone:['a','a','b',5,null,'x'.repeat(400)]},{id:'g2',name:'H',goalsDone:'junk'}],assessments:[],sessions:[]});return o.athletes.map(a=>a.goalsDone)})()""")
+            ok(gj[0][:2] == ["a", "b"] and len(set(gj[0])) == len(gj[0]) and all(isinstance(x, str) and len(x) <= 300 for x in gj[0]) and gj[1] == [], f"Reached-goal ticks are sanitised on load ({gj})")
+            s_html = await pg.evaluate("(()=>{S.view='athlete';S.id='rkA';S.tab='summary';S.edit=null;render();return document.body.innerHTML})()")
+            ok('id="gprog"' not in s_html and "o-goal" not in s_html, "Goal progress stays out of the summary")
+            # Week ahead on Mondays and the first of the month
+            fk = await pg.evaluate("[freshKind('2026-12-07'),freshKind('2026-12-04'),freshKind('2027-01-01'),freshKind('2026-06-01'),freshKind('2026-12-01'),freshKind('2026-12-14')]")
+            ok(fk == ["week", "", "month", "month", "month", "week"], f"Week ahead appears on Mondays and the 1st, and the 1st wins over Monday ({fk})")
+            wa = await pg.evaluate("""(()=>{const t=today();db.athletes.push({id:'waA',name:'Wa Alpha',sport:'x'},{id:'waB',name:'Wa Beta',sport:'x'});
+              apAdd({athleteId:'waA',date:addDays(t,2),apTime:'10:00'});apAdd({athleteId:'waA',date:addDays(t,-1),apTime:''});
+              const n=apAdd({athleteId:'waB',date:addDays(t,-20),apTime:''});n.st='noshow';n.by='athlete';n.closedOn=stampNow();
+              const w=document.createElement('div');w.innerHTML=weekCard(t,'week');const m=document.createElement('div');m.innerHTML=weekCard(t,'month');
+              return {w:w.innerText,m:m.innerText,wbad:w.querySelectorAll('.tag.bad').length,wcls:!!w.querySelector('button[data-onclick=\"A.waHide()\"]')}})()""")
+            ok("Week ahead" in wa["w"] and "Coming up (" in wa["w"] and "Add an outcome (" in wa["w"] and "To rebook" in wa["w"] and "Wa Alpha" in wa["w"] and "Wa Beta" in wa["w"], f"Week ahead lists what is coming, what needs an outcome and who to rebook ({wa['w'][:160]!r})")
+            ok("A new month" in wa["m"] and "Last month you logged" in wa["m"] and wa["wcls"], "The month version adds last month's session count and can be hidden")
+            ok("overdue" not in wa["w"].lower() and "missed" not in wa["w"].lower(), "Week ahead uses calm wording")
+            await pg.evaluate("S.view='home';render()"); await pg.wait_for_timeout(200)
+            has = await pg.locator(".card.wa").count()
+            exp = 1 if await pg.evaluate("freshKind(today())") else 0
+            ok(has == exp, f"Home shows the Week ahead card only on a Monday or the 1st (shown={has})")
+            if exp:
+                await pg.click(".card.wa button:has-text('Hide for today')"); await pg.wait_for_timeout(200)
+                ok(await pg.locator(".card.wa").count() == 0, "Hide for today removes the card")
+            # calm colour: only the truly urgent is red
+            src = SRC()
+            ok(not re.search(r'tag (warn|bad)[^`]{0,80}(did not attend|Did not attend|cancelled|Waiting for an outcome|Was due)', src), "No-shows, cancellations, waiting outcomes and past dates carry no warning colour")
+            ok(".tag.bad" in src and ".tag.warn" in src and re.search(r"\.tag\.warn\{[^}]*infobg", src), "Warn tags are neutral; red stays for urgent items")
+            cs = await pg.evaluate("(()=>{const c=getComputedStyle(document.documentElement);const probe=(cls)=>{const e=document.createElement('span');e.className=cls;document.body.appendChild(e);const s=getComputedStyle(e);const r={bg:s.backgroundColor,fg:s.color};e.remove();return r};return {warn:probe('tag warn'),bad:probe('tag bad'),info:probe('tag')}})()")
+            ok(cs["warn"]["bg"] != cs["bad"]["bg"] and cs["warn"]["fg"] != cs["bad"]["fg"], f"A warn tag looks different from an urgent one ({cs})")
+            # calm confirmations name the next step
+            nx = await pg.evaluate("""(()=>{db.athletes.push({id:'nxA',name:'Nx Alpha',sport:'x'});const none=apNextTxt('nxA');apAdd({athleteId:'nxA',date:addDays(today(),3),apTime:'09:30'});return {none,some:apNextTxt('nxA')}})()""")
+            ok(nx["none"].strip() == "Nothing else is booked yet. Add the next one from the Appointments tab when a date is agreed." and nx["some"].strip().startswith("Next: ") and nx["some"].strip().endswith("."), f"Confirmations say what is booked next, or that nothing is ({nx})")
+            tm = await pg.evaluate("[toastMs('Saved'),toastMs('Saved',true),toastMs('x'.repeat(300)),toastMs('x',true,'Reload'),toastMs('x'.repeat(100))]")
+            ok(tm[0] == 3200 and tm[1] == 6500 and tm[2] == 10000 and tm[3] == 60000 and 3200 < tm[4] <= 10000, f"Longer confirmations stay on screen longer ({tm})")
+            for phrase in ["Set the time once you have agreed it.", "Let ", " know the new time.", "Check in when you are ready, then book from the Appointments tab.", "Record the outcome once it has taken place.",
+                           "Backup downloaded and checked. Keep the file somewhere safe, away from this device, and make the next one in about a month. It opens only with your passcode.", "Look through Home to check everything is there."]:
+                ok(phrase in src, f"Confirmation names the next step: {phrase[:48]}")
+            ok("Overdue" not in src and "Needs an outcome" not in src and "Awaiting outcome" not in src and "has no outcome recorded" not in src, "Old alarmist wording is gone from the app")
+            await pg.evaluate("(()=>{const ids=['rkA','rkB','waA','waB','nxA'];db.athletes=db.athletes.filter(a=>!ids.includes(a.id));db.sessions=db.sessions.filter(s=>!ids.includes(s.athleteId));db.appts=db.appts.filter(q=>!ids.includes(q.athleteId));S.waHide='';save();S.view='home';render()})()"); await pg.wait_for_timeout(200)
 
             # calendar marks held sessions, follow-ups and competitions as separate dots
             r = await pg.evaluate("""(()=>{const t=today(),id=db.athletes[0].id;S.cal=null;

@@ -184,7 +184,7 @@ input[type=checkbox]{flex:none;width:18px;height:18px;accent-color:var(--teal);c
 .o-ovbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-radius:14px;padding:10px 14px;font-size:13.5px;border:1px solid var(--line);background:var(--card)}
 .o-ovbar .o-dt{width:10px;height:10px;border-radius:50%;background:#29ABA7;flex:none}
 .o-ovbar.bad{border-color:#EB829C;background:linear-gradient(90deg,rgba(235,130,156,.22),transparent)}.o-ovbar.bad .o-dt{background:#EB829C}
-.o-ovbar.warn{border-color:#D3A32D;background:linear-gradient(90deg,rgba(211,163,45,.2),transparent)}.o-ovbar.warn .o-dt{background:#D3A32D}
+.o-ovbar.warn{border-color:var(--line);background:var(--card)}
 .o-ovbar .sp{flex:1}
 .o-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 .o-tl{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px;min-width:0;display:flex;flex-direction:column;gap:2px}
@@ -199,6 +199,7 @@ input[type=checkbox]{flex:none;width:18px;height:18px;accent-color:var(--teal);c
 .o-goals{display:flex;gap:8px;flex-wrap:wrap}
 .o-goal{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:13.5px;background:var(--card2)}
 .o-goal i{width:8px;height:8px;border-radius:2px;background:#D3A32D;flex:none}
+button.o-goal{font:inherit;color:inherit;cursor:pointer;text-align:left}button.o-goal.on{opacity:.75}button.o-goal.on i{background:var(--teal);border-radius:50%}button.o-goal.on::after{content:"✓";font-size:12px;color:var(--teal)}
 .o-grp{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--mute);margin:14px 0 4px}
 .o-cr{display:grid;grid-template-columns:minmax(0,1fr) 150px 74px;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
 .o-cr:first-of-type{border-top:0}
@@ -289,7 +290,8 @@ textarea.i{min-height:96px;resize:vertical}
 fieldset{border:1px solid var(--line);border-radius:16px;padding:6px 14px 14px;margin:0 0 14px}
 legend{font-size:12.5px;font-weight:600;padding:0 6px;color:var(--mute)}
 .tag{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:500;background:var(--infobg);color:var(--info);margin:2px 4px 2px 0}
-.tag.ok{background:var(--okbg);color:var(--ok)}.tag.warn{background:var(--warnbg);color:var(--warn)}.tag.bad{background:var(--badbg);color:var(--bad)}
+/* colour is kept for what is truly urgent: bad. Everything else stays quiet so the urgent thing stands out. */
+.tag.ok{background:var(--infobg);color:var(--ok)}.tag.warn{background:var(--infobg);color:var(--info)}.tag.bad{background:var(--badbg);color:var(--bad)}
 .empty{padding:22px;text-align:center;color:var(--mute);border:1px dashed var(--line);border-radius:16px}
 .banner{background:var(--warnbg);color:var(--warn);padding:12px 14px;border-radius:14px;margin-bottom:12px;font-size:13.5px}
 table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left;padding:11px 8px;border-bottom:1px solid var(--line);vertical-align:middle}th{color:var(--mute);font-weight:500;font-size:12px}
@@ -427,7 +429,7 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 .ovl{position:fixed;inset:0;background:rgba(3,10,28,.6);z-index:90;display:flex;align-items:flex-end;justify-content:center;padding:0}
 .mdl{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:18px 18px 0 0;padding:18px;width:100%;max-width:520px;max-height:92vh;overflow:auto;box-shadow:var(--shadow);outline:0}
 @media(min-width:600px){.ovl{align-items:center}.mdl{border-radius:18px}}
-.alert{border-radius:12px;padding:10px 12px;margin:8px 0;font-size:14px}.alert.bad{background:var(--badbg);color:var(--bad);border:1px solid var(--bad)}.alert.warn{background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.alert{border-radius:12px;padding:10px 12px;margin:8px 0;font-size:14px}.alert.bad{background:var(--badbg);color:var(--bad);border:1px solid var(--bad)}.alert.warn{background:var(--card);color:var(--ink);border:1px solid var(--line)}
 #clashroot .ovl{z-index:95}
 details.more summary,details.fuh summary,details.ivd summary{cursor:pointer;font-size:13px;color:var(--mute);padding:8px 0}details.more[open] summary,details.fuh[open] summary,details.ivd[open] summary{color:var(--ink)}
 .abt{display:grid;grid-template-columns:104px 1fr;gap:8px 12px;font-size:14px;margin:0}.abt dt{color:var(--mute)}.abt dd{margin:0;word-break:break-word}.abt a{color:inherit}
@@ -440,6 +442,6 @@ details.more summary,details.fuh summary,details.ivd summary{cursor:pointer;font
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastBtn" hidden>Undo</button></div>
 <script src="config.js"></script>
 <script src="vendor/supabase-2.119.2.js"></script>
-<script src="app.js?v=1.21.0"></script>
+<script src="app.js?v=1.22.0"></script>
 </body>
 </html>
