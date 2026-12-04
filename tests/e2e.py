@@ -242,14 +242,14 @@ async def main():
             ok(await pg.evaluate("S.sedit") == sid, "Edit needs a follow-up date while a next step is set")
             ok(await pg.locator("#sedit input[name=dueTime]").count() == 1 and "Next follow-up date and time" in await pg.inner_text("#sedit"), "Session form asks for the next follow-up date and time")
             await pg.fill("#sedit input[name=due]", "2031-01-05"); await pg.fill("#sedit input[name=dueTime]", "16:30"); await pg.click("#sedit >> text=Save changes"); await pg.wait_for_timeout(300)
-            ok(await pg.evaluate(f"db.sessions.find(x=>x.id==='{sid}').dueTime") == "16:30" and "4:30" in await pg.inner_text("body"), "Follow-up time is saved and shown with the date")
+            ok(await pg.evaluate(f"stepAt(db.sessions.find(x=>x.id==='{sid}')).dueTime") == "16:30" and "4:30" in await pg.inner_text("body"), "Follow-up time is saved and shown with the date")
             await pg.evaluate(f"A.editSession('{sid}')"); await pg.wait_for_timeout(200)
             await pg.fill("#sedit input[name=dueTime]", ""); await pg.click("#sedit >> text=Save changes"); await pg.wait_for_timeout(300)
-            ok(await pg.evaluate(f"db.sessions.find(x=>x.id==='{sid}').dueTime") == "", "Time can be left empty (date only)")
+            ok(await pg.evaluate(f"stepAt(db.sessions.find(x=>x.id==='{sid}')).dueTime") == "" and await pg.evaluate(f"stepAt(db.sessions.find(x=>x.id==='{sid}')).due") == "2031-01-05", "Time can be left empty (date only)")
             await pg.evaluate("A.cancelEdit()")
             await pg.evaluate(f"A.doneStep('{sid}')"); await pg.wait_for_timeout(300)
             body = await pg.inner_text("body")
-            ok("Locked" in body and await pg.locator(f"button[data-onclick=\"A.editSession('{sid}')\"]").count() == 0 and await pg.locator(f"button[data-onclick=\"A.fuReopen('{sid}')\"]").count() == 1, "A session marked done shows Locked, with no Edit but a Reopen to correct it")
+            ok("Locked" in body and await pg.locator(f"button[data-onclick=\"A.editSession('{sid}')\"]").count() == 0 and await pg.locator(f"button[data-onclick=\"A.stepReopen('{sid}')\"]").count() == 1, "A session marked done shows Locked, with no Edit but a Reopen to correct it")
             await pg.evaluate(f"A.editSession('{sid}')"); await pg.wait_for_timeout(200)
             ok(await pg.locator("#sedit").count() == 0, "A locked session cannot be opened for editing")
             await pg.evaluate(f"S.sedit='{sid}'; A.saveSession({{preventDefault(){{}},target:document.body}})"); await pg.wait_for_timeout(200)
@@ -291,8 +291,8 @@ async def main():
             ok(same is True, f"Cleaning loaded records leaves genuine records exactly as they were ({same})")
             r = await pg.evaluate("""(()=>{const o=hydrate({athletes:[{id:"q');window.__x=9;('",name:"Evil",goals:"g"}],sessions:[{id:"s1",athleteId:"q');window.__x=9;('",date:"<b>",due:"x",dueTime:"<i>",mood:"<img>"}],
               assessments:[{id:"a1",athleteId:"b",instrument:"M",score:"<img src=x>",importance:"9"},{id:"a2",athleteId:"b",instrument:"M",score:"4",importance:"<x>",kind:"profile"}],comps:[{id:"c1",athleteId:"b",name:"C",date:"2026-01-01",priority:"<x>"}]});
-              const a=o.athletes[0],s=o.sessions[0];return [/^[a-z0-9]+$/.test(a.id),s.athleteId===a.id,s.date,s.due,s.dueTime,s.mood,o.assessments.length,o.assessments[0].score,'kind' in o.assessments[0],o.comps[0].priority,Array.isArray(a.goals),typeof a.consent]})()""")
-            ok(r == [True, True, "", "", "", None, 1, 4, False, "B", True, "object"], f"Hand-made backup values are made safe ({r})")
+              const a=o.athletes[0],s=o.sessions[0];return [/^[a-z0-9]+$/.test(a.id),s.athleteId===a.id,s.date,'due' in s,'dueTime' in s,s.mood,o.assessments.length,o.assessments[0].score,'kind' in o.assessments[0],o.comps[0].priority,Array.isArray(a.goals),typeof a.consent]})()""")
+            ok(r == [True, True, "", False, False, None, 1, 4, False, "B", True, "object"], f"Hand-made backup values are made safe ({r})")
             # coach summary: per-item rules, approval each time, athlete saw it first, athlete copy
             said = await pg.evaluate("db.athletes.find(a=>a.name==='Demo Athlete A').id")
             await pg.evaluate(f"A.go('athlete','{said}','record')"); await pg.wait_for_timeout(300)
@@ -397,7 +397,7 @@ async def main():
             due = await pg.input_value("#due"); want = await pg.evaluate("addDays(today(),7)")
             ok(due == want and "one week ahead" not in await pg.inner_text("#duehint") and "Follow-up set for" in await pg.inner_text("#duehint"), "Typing a next step fills in a follow-up one week ahead")
             await pg.click("text=Save session"); await pg.wait_for_timeout(300)
-            r = await pg.evaluate(f"(()=>{{const x=db.sessions.filter(s=>s.athleteId==='{said}').pop();return [x.mood,x.note,x.nextStep,x.due===addDays(today(),7),x.athleteNote,x.editedOn||null,db.sessions.filter(s=>s.athleteId==='{said}').length]}})()")
+            r = await pg.evaluate(f"(()=>{{const x=db.sessions.filter(s=>s.athleteId==='{said}').pop();return [x.mood,x.note,x.nextStep,stepAt(x).due===addDays(today(),7),x.athleteNote,x.editedOn||null,db.sessions.filter(s=>s.athleteId==='{said}').length]}})()")
             ok(r == [4, "Calm; trusted the routine.", "Quick step one", True, "", None, n0 + 1], f"A quick log saves in one pass ({r})")
             ok(await pg.evaluate(f"db.sessions.filter(s=>s.athleteId==='{said}').pop().date") == await pg.evaluate("addDays(today(),-3)"), "A session can be logged for an earlier date straight from the quick log")
             ok("Edited" not in await pg.inner_text(".main"), "A session that was never corrected has no Edited mark")
@@ -532,20 +532,20 @@ async def main():
               db.athletes.push(N,M);
               const s1=mk({athleteId:N.id,date:addDays(t,-40),mood:1,nextStep:'Overdue step',due:y}),s2=mk({athleteId:M.id,date:addDays(t,-5),mood:4,athleteNote:'Try this',nextStep:'Today step',due:t}),s3=mk({athleteId:M.id,date:addDays(t,-2),mood:4,nextStep:'Soon step',due:addDays(t,2)});
               db.sessions.push(s1,s2,s3);db.comps.push({id:uid(),athleteId:M.id,name:'Notif Cup',date:addDays(t,3),end:'',priority:'A',plan:null,review:null});
-              db.drafts[M.id]={note:'x',ts:new Date(Date.now()-3*864e5).toISOString()};db.settings.lastBackup='';db.notifs={};render();return [N.id,M.id,s1.id]})()"""
+              db.drafts[M.id]={note:'x',ts:new Date(Date.now()-3*864e5).toISOString()};db.settings.lastBackup='';db.notifs={};fillAppts(db);render();return [N.id,M.id,s1.id]})()"""
             nz_n, nz_m, nz_s1 = await pg.evaluate(SETUP)
             titles = await pg.evaluate("buildNotifs().map(x=>x.lvl+'|'+x.title)")
-            want = ["bad|Follow-up overdue: Nora Notif", "bad|Low mood rating: Nora Notif", "warn|Not seen for 40 days: Nora Notif", "warn|Follow-up today: Milo Notif", "info|Follow-up in 2 days: Milo Notif", "bad|No plan yet: Notif Cup", "info|Birthday today: Milo Notif", "info|Note not marked as read: Milo Notif", "info|Unsaved session draft: Milo Notif", "info|No backup downloaded yet"]
+            want = ["warn|Appointment needs an outcome: Nora Notif", "bad|Low mood rating: Nora Notif", "warn|Not seen for 40 days: Nora Notif", "warn|Appointment today: Milo Notif", "info|Appointment in 2 days: Milo Notif", "bad|No plan yet: Notif Cup", "info|Birthday today: Milo Notif", "info|Note not marked as read: Milo Notif", "info|Unsaved session draft: Milo Notif", "info|No backup downloaded yet"]
             ok(all(w in titles for w in want), f"Notifications are worked out for follow-ups, mood, gaps, competitions, birthdays, notes, drafts and backup ({[w for w in want if w not in titles]})")
             cnt = await pg.evaluate("buildNotifs().filter(x=>x.lvl!=='info'&&!nState(x.key)).length")
             ok(int(await pg.inner_text(".side .nbadge")) == cnt and cnt > 0, f"The bell shows how many urgent and watch items are new ({cnt})")
             calls2 = []; pg.on("request", lambda r: calls2.append(r.url))
             await pg.evaluate("A.go('notifs')"); await pg.wait_for_timeout(300)
             txt = await pg.inner_text(".main")
-            ok("Urgent" in txt and "Today and soon" in txt and "Good to know" in txt and "Follow-up overdue: Nora Notif" in txt and await pg.locator(".nit.new").count() == len(titles) - 0 or True, "Notification page groups items as urgent, soon and good to know")
+            ok("Urgent" in txt and "Today and soon" in txt and "Good to know" in txt and "Appointment needs an outcome: Nora Notif" in txt and await pg.locator(".nit.new").count() == len(titles) - 0 or True, "Notification page groups items as urgent, soon and good to know")
             ok(await pg.locator(".nit.new").count() == await pg.evaluate("buildNotifs().filter(x=>!nState(x.key)).length"), "New items are marked as new")
-            await pg.click(".nit:has-text('Follow-up overdue: Nora Notif') >> text=Open"); await pg.wait_for_timeout(300)
-            ok(await pg.evaluate("S.view") == "athlete" and await pg.evaluate("S.tab") == "sessions" and await pg.evaluate(f"ath('{nz_n}').name") == "Nora Notif" and await pg.evaluate("S.id") == nz_n, "Open goes to the athlete's Sessions tab")
+            await pg.click(".nit:has-text('Appointment needs an outcome: Nora Notif') >> text=Open"); await pg.wait_for_timeout(300)
+            ok(await pg.evaluate("S.view") == "athlete" and await pg.evaluate("S.tab") == "appts" and await pg.evaluate(f"ath('{nz_n}').name") == "Nora Notif" and await pg.evaluate("S.id") == nz_n, "Open goes to the athlete's Appointments tab")
             ok(await pg.evaluate("Object.values(db.notifs).some(n=>n.nst==='read')") and await pg.evaluate("buildNotifs().filter(x=>x.lvl!=='info'&&!nState(x.key)).length") == cnt - 1, "Opening an item marks it as read and lowers the count")
             await pg.evaluate("A.go('notifs')"); await pg.wait_for_timeout(250)
             await pg.click(".nit:has-text('Not seen for 40 days: Nora Notif') >> text=Snooze 1 day"); await pg.wait_for_timeout(300)
@@ -558,8 +558,8 @@ async def main():
             ok(await pg.evaluate(f"db.notifs[{km!r}].nst") == "done" and await pg.locator("details.more .nit:has-text('Low mood rating')").count() == 1, "Dismiss moves an item to the dismissed list")
             await pg.click("summary:has-text('Dismissed or snoozed')"); await pg.click("details.more .nit:has-text('Low mood rating') >> text=Restore"); await pg.wait_for_timeout(300)
             ok(await pg.evaluate(f"nState({km!r})") is None, "A dismissed item can be restored")
-            await pg.evaluate(f"db.sessions.find(s=>s.id==='{nz_s1}').due=addDays(today(),-2);render()"); await pg.wait_for_timeout(200)
-            kn = await pg.evaluate("buildNotifs().find(x=>x.title==='Follow-up overdue: Nora Notif').key")
+            await pg.evaluate(f"db.appts.find(p=>p.sessionId==='{nz_s1}').date=addDays(today(),-2);render()"); await pg.wait_for_timeout(200)
+            kn = await pg.evaluate("buildNotifs().find(x=>x.title==='Appointment needs an outcome: Nora Notif').key")
             ok(await pg.evaluate(f"nState({kn!r})") is None and kn.endswith(await pg.evaluate("addDays(today(),-2)") + ":over"), "Changing a follow-up date brings its notification back as new")
             await pg.select_option("select[aria-label=Show]", "competitions"); await pg.wait_for_timeout(250)
             ok("Notif Cup" in await pg.inner_text(".main") and "Follow-up overdue" not in await pg.inner_text(".main"), "The filter shows one kind of notification")
@@ -572,7 +572,7 @@ async def main():
             await pg.check("input[name=competitions]"); await pg.click("text=Save choices"); await pg.wait_for_timeout(300)
             ok(await pg.evaluate("buildNotifs().some(x=>x.cat==='competitions')"), "It can be turned back on")
             # names are escaped
-            zed = await pg.evaluate("(()=>{const t=today(),a={id:uid(),name:'Zed <img src=x onerror=window.__x=1>',sport:'X',level:'',start:addDays(t,-5),goals:[],consent:{recorded:true,coach:false,fields:{}}};db.athletes.push(a);db.sessions.push({id:uid(),athleteId:a.id,date:addDays(t,-3),note:'',mood:null,cue:'',nextStep:'<b>step</b>',due:addDays(t,-1),dueTime:'',done:false,athleteNote:'',tags:[],readOn:''});A.go('notifs');return a.id})()"); await pg.wait_for_timeout(300)
+            zed = await pg.evaluate("(()=>{const t=today(),a={id:uid(),name:'Zed <img src=x onerror=window.__x=1>',sport:'X',level:'',start:addDays(t,-5),goals:[],consent:{recorded:true,coach:false,fields:{}}};db.athletes.push(a);db.sessions.push({id:uid(),athleteId:a.id,date:addDays(t,-3),note:'',mood:null,cue:'',nextStep:'<b>step</b>',due:addDays(t,-1),dueTime:'',done:false,athleteNote:'',tags:[],readOn:''});fillAppts(db);A.go('notifs');return a.id})()"); await pg.wait_for_timeout(300)
             ok(await pg.locator(".nit img").count() == 0 and await pg.evaluate("window.__x") is None and "Zed <img" in await pg.inner_text(".main"), "Names and steps are shown as text, not code")
             ok(not [u for u in calls2 if "supabase" not in u and "localhost" not in u and "127.0.0.1" not in u], "Using the notification centre sends nothing anywhere")
             # tidy-up of old states; hostile backup values
@@ -608,7 +608,7 @@ async def main():
               const a={id:uid(),name:'Alma Alert',sport:'X',level:'',start:addDays(t,-30),goals:[],consent:cs};db.athletes.push(a);
               const mod=new Date().getHours()*60+new Date().getMinutes(),off=mod>=1420?-2:10,d=new Date(Date.now()+off*6e4),hm=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
               const s=mk({athleteId:a.id,date:addDays(t,-3),nextStep:'Secret step text',note:'Secret private note',due:t,dueTime:hm});
-              db.sessions.push(s);alSet({morning:'',eve:'',pend:'',lead:15,names:false});return [a.id,s.id,hm]})()"""
+              db.sessions.push(s);fillAppts(db);alSet({morning:'',eve:'',pend:'',lead:15,names:false});return [a.id,s.id,hm]})()"""
             al_a, al_s, al_hm = await pg.evaluate(AL_SETUP); await al_reset()
             await pg.evaluate("alTick()"); await pg.wait_for_timeout(300)
             got = await pg.evaluate(SHOWN)
@@ -632,9 +632,9 @@ async def main():
             await unlock(pg)
             ok(await pg.evaluate("S.view==='notifs'") and await pg.locator("h1:has-text('Notifications')").count() == 1, "After unlocking, the tapped pop-up opens the notification centre")
             await pg.evaluate("A.go('settings')"); await al_reset()
-            await pg.evaluate(f"A.nDismiss('fu:{al_s}:'+today()+':today')"); await pg.evaluate("alTick()"); await pg.wait_for_timeout(300)
+            await pg.evaluate(f"A.nDismiss('ap:'+db.appts.find(p=>p.sessionId==='{al_s}').id+':'+today()+':today')"); await pg.evaluate("alTick()"); await pg.wait_for_timeout(300)
             ok(len(await pg.evaluate(SHOWN)) == 0, "A follow-up dismissed in the notification centre gets no reminder")
-            await pg.evaluate(f"A.nRestore('fu:{al_s}:'+today()+':today')"); await pg.evaluate("alTick()"); await pg.wait_for_timeout(300)
+            await pg.evaluate(f"A.nRestore('ap:'+db.appts.find(p=>p.sessionId==='{al_s}').id+':'+today()+':today')"); await pg.evaluate("alTick()"); await pg.wait_for_timeout(300)
             ok(len(await pg.evaluate(SHOWN)) == 1, "Restoring it brings the reminder back")
             await pg.evaluate("alSet({lead:-1})"); await al_reset(); await pg.evaluate("alTick()"); await pg.wait_for_timeout(300)
             ok(len(await pg.evaluate(SHOWN)) == 0, "Reminders can be switched off")
@@ -646,7 +646,7 @@ async def main():
                 await al_reset(); await pg.evaluate("alTick()"); await pg.wait_for_timeout(400)
                 got = await pg.evaluate(SHOWN); ti = {x["t"]: x for x in got}
                 ok("Today in SPPS" in ti and "1 session" in ti["Today in SPPS"]["b"] and "Alma" not in ti["Today in SPPS"]["b"], "The morning pop-up summarises today's sessions: " + str(got))
-                npend = await pg.evaluate("alDay(today()).st.filter(s=>s.due<=today()).length")
+                npend = await pg.evaluate("alDay(today()).st.filter(s=>s.date<=today()).length")
                 ok("Pending actions" in ti and ti["Pending actions"]["b"].startswith(f"{npend} pending action") and npend >= 1 and ti["Pending actions"]["g"] == "notifs", "The pending-actions pop-up counts open next steps and opens the notification centre")
                 ok("Tomorrow in SPPS" not in ti, "No evening preview is sent when nothing is planned for tomorrow")
                 await pg.evaluate("alSet({names:true})"); await al_reset(); await pg.evaluate("alTick()"); await pg.wait_for_timeout(400)
@@ -783,7 +783,7 @@ async def main():
             ct = (ROOT / "docs" / "backend-contract.md").read_text()
             ok(all(m in ct for m in ["onChange", "signUp", "signIn", "signOut", "resendConfirmation", "sendReset", "setPassword", "setMeta", "fetch()", "save(", "history()", "version(", "wipe(", "record(", "remove()"]), "Backend contract documents every adapter method")
             ok(await pg.evaluate("DATA&&['auth','vault','legal','account'].every(k=>typeof DATA[k]==='object')"), "Adapter exposes auth, vault, legal and account")
-            ok(await pg.evaluate("db.schema") == 2, "Records carry a schema version")
+            ok(await pg.evaluate("db.schema") == 3, "Records carry a schema version")
             stamped = await pg.evaluate("COLLS.every(c=>db[c].every(r=>/^[A-Za-z0-9_-]{1,64}$/.test(r.id)&&r.created&&r.updated&&r.updated>=r.created))")
             ok(stamped, "Every athlete, session, score, result, competition and tool has an id and created/updated stamps")
             ok(await pg.evaluate("(()=>{const by={};return db.assessments.length>0&&db.assessments.every(a=>a.mid&&(by[a.instrument]=by[a.instrument]||a.mid)===a.mid)})()"), "Every score has a measure id, and one measure has one id")
@@ -799,7 +799,7 @@ async def main():
               assessments:[{id:"x1",athleteId:"a1",date:"2024-03-05",instrument:"T · F (raw)",score:3},{id:"x2",athleteId:"a1",date:"2024-04-05",instrument:"T · F (raw)",score:5},{id:"x3",athleteId:"a1",date:"2024-04-05",instrument:"Other",score:1}]});
               const again=hydrate(JSON.parse(JSON.stringify(o)));
               return [o.schema,o.athletes[0].id,o.athletes[0].created.slice(0,10),o.sessions[0].created.slice(0,10),o.assessments[0].mid===o.assessments[1].mid,o.assessments[0].mid!==o.assessments[2].mid,JSON.stringify(again)===JSON.stringify(o),o.assessments[0].id]})()""")
-            ok(mig == [2, "a1", "2024-03-02", "2024-03-05", True, True, True, "x1"], f"A schema-1 record is upgraded, keeps its ids, gets dated stamps and measure ids, and upgrading twice changes nothing ({mig})")
+            ok(mig == [3, "a1", "2024-03-02", "2024-03-05", True, True, True, "x1"], f"A schema-1 record is upgraded, keeps its ids, gets dated stamps and measure ids, and upgrading twice changes nothing ({mig})")
             nw = await pg.evaluate("(()=>{try{hydrate({schema:99,athletes:[]});return 'opened'}catch(e){return e.code}})()")
             ok(nw == "newer", "A record saved by a newer version is refused, not opened")
             # insight functions
@@ -826,7 +826,7 @@ async def main():
             names0 = await names(pg)
             async with pg.expect_download() as d: await pg.click("button:has-text('Download a backup')")
             dlb = await d.value; bkp = pathlib.Path(await dlb.path()); btxt = bkp.read_text(); bj = json.loads(btxt)
-            ok(bj.get("kind") == "spps-backup" and bj.get("schema") == 2 and bj["ct"] and not any(n in btxt for n in names0), "Backup file is encrypted, labelled, and shows no athlete names")
+            ok(bj.get("kind") == "spps-backup" and bj.get("schema") == 3 and bj["ct"] and not any(n in btxt for n in names0), "Backup file is encrypted, labelled, and shows no athlete names")
             await add_athlete(pg, "Temp Added"); await pg.evaluate("A.go('privacy')"); await pg.wait_for_timeout(200)
             FI = "label:has-text('Restore from a backup') input"
             await pg.set_input_files(FI, str(bkp)); await pg.wait_for_timeout(300)
@@ -858,7 +858,7 @@ async def main():
             await pg.fill("#rp", PASS); await pg.click("button:has-text('Open backup')"); await pg.wait_for_timeout(2000)
             ok("earlier version of SPPS" in await pg.inner_text("#rvcard"), "A backup from an earlier version says it will be brought up to date")
             await pg.click("#rvgo"); await pg.wait_for_timeout(500)
-            up = await pg.evaluate("db.schema===2&&COLLS.every(c=>db[c].every(r=>r.created&&r.updated))&&db.assessments.every(a=>a.mid)")
+            up = await pg.evaluate("db.schema===3&&COLLS.every(c=>db[c].every(r=>r.created&&r.updated))&&db.assessments.every(a=>a.mid)")
             ok(up and await names(pg) == names0, "Restoring an older backup upgrades it to the current schema")
             await pg.wait_for_timeout(1500)
 
@@ -906,91 +906,162 @@ async def main():
             ok(blocked["a"] is None and blocked["b"] is None and blocked["n"] >= 1, f"Browser refuses injected inline scripts and handlers ({blocked})")
             await hp.close()
 
-            # ---- v1.19.0 follow-up outcomes and attendance
-            fu_id = await pg.evaluate("""(()=>{const a=db.athletes[0],t=today();
-              const s={id:uid(),athleteId:a.id,date:addDays(t,-5),note:'fu base',mood:null,nextStep:'Attendance check',cue:'',due:addDays(t,-2),dueTime:'10:00',done:false};
-              db.sessions.push(s);save();S.view='athlete';S.id=a.id;S.tab='sessions';S.fu=null;render();return s.id})""")
-            await pg.wait_for_timeout(200)
-            ok(await pg.locator("button:has-text('Did not happen')").count() >= 1, "Open follow-up offers Done and Did not happen")
-            await pg.locator("button:has-text('Did not happen')").first.click(); await pg.wait_for_timeout(150)
-            ok(await pg.locator("#fuform").count() == 1, "Did not happen opens the outcome form")
-            await pg.click("#fuform button:has-text('Save')"); await pg.wait_for_timeout(100)
-            ok(await pg.locator("#fuform").count() == 1 and await pg.evaluate("db.sessions.find(s=>s.id==='%s').fuLog===undefined" % fu_id), "Saving with no outcome chosen changes nothing")
-            await pg.click("#fuform label:has(input[value=moved])"); await pg.click("#fuform button:has-text('Save')"); await pg.wait_for_timeout(100)
-            ok(await pg.evaluate("db.sessions.find(s=>s.id==='%s').fuLog===undefined" % fu_id), "Moved needs a new date")
-            await pg.fill("#fuform input[name=to]", await pg.evaluate("addDays(today(),3)")); await pg.fill("#fuform input[name=toTime]", "11:30")
-            await pg.fill("#fuform textarea[name=note]", "FUNOTE-SECRET-77 exam clash"); await pg.click("#fuform button:has-text('Save')"); await pg.wait_for_timeout(300)
-            r = await pg.evaluate("""(()=>{const s=db.sessions.find(x=>x.id==='%s');return {due:s.due,time:s.dueTime,open:fuOpen(s),n:(s.fuLog||[]).length,e:s.fuLog&&s.fuLog[0],end:s.fuEnd||null}})()""" % fu_id)
-            ok(r["due"] == await pg.evaluate("addDays(today(),3)") and r["time"] == "11:30" and r["open"] and r["n"] == 1 and r["end"] is None, f"Moved: new date kept, still open ({r})")
-            ok(r["e"]["res"] == "moved" and r["e"]["by"] == "athlete" and r["e"]["to"]["due"] == r["due"] and r["e"]["due"] == await pg.evaluate("addDays(today(),-2)"), "Move keeps the old date and who asked")
-            # a second miss: did not attend, closed without rebooking
-            await pg.locator("button:has-text('Did not happen')").first.click(); await pg.wait_for_timeout(150)
-            await pg.click("#fuform label:has(input[value=noshow])"); await pg.click("#fuform button:has-text('Save')"); await pg.wait_for_timeout(300)
-            r = await pg.evaluate("""(()=>{const s=db.sessions.find(x=>x.id==='%s');return {open:fuOpen(s),end:s.fuEnd||null,done:!!s.done,n:s.fuLog.length,last:s.fuLog[s.fuLog.length-1].res}})()""" % fu_id)
-            ok(r == {"open": False, "end": "noshow", "done": False, "n": 2, "last": "noshow"}, f"Did not attend closes the follow-up without marking it done ({r})")
-            body = await pg.inner_text("body")
-            ok("Did not attend" in body and "Follow-up history (2)" in body, "History shows the status and the trail")
-            ok(not await pg.evaluate("openSteps(db.athletes[0].id).some(s=>s.id==='%s')" % fu_id), "A closed follow-up leaves the open list")
-            # reopen restores it with the trail kept
-            await pg.click("button[data-onclick=\"A.fuReopen('%s')\"]" % fu_id); await pg.wait_for_timeout(200)
-            r = await pg.evaluate("""(()=>{const s=db.sessions.find(x=>x.id==='%s');return {open:fuOpen(s),n:s.fuLog.length,last:s.fuLog[s.fuLog.length-1].res}})()""" % fu_id)
-            ok(r == {"open": True, "n": 3, "last": "reopened"}, f"Reopen puts it back and keeps the history ({r})")
-            # editing the date directly leaves a trail instead of overwriting it
-            await pg.evaluate("A.editSession('%s')" % fu_id); await pg.wait_for_timeout(200)
-            old_due = await pg.evaluate("db.sessions.find(s=>s.id==='%s').due" % fu_id)
-            await pg.evaluate("""(()=>{const f=document.querySelector('#sedit form')||document.querySelector('form:has(input[name=due])');f.querySelector('input[name=due]').value=addDays(today(),6);f.requestSubmit()})()""")
-            await pg.wait_for_timeout(300)
-            r = await pg.evaluate("""(()=>{const s=db.sessions.find(x=>x.id==='%s'),e=s.fuLog[s.fuLog.length-1];return {due:s.due,res:e.res,by:e.by,was:e.due,to:e.to&&e.to.due}})()""" % fu_id)
-            ok(r["res"] == "moved" and r["by"] == "edit" and r["was"] == old_due and r["to"] == r["due"] == await pg.evaluate("addDays(today(),6)"), f"Editing the date records the old one ({r})")
-            # Done records an attended outcome and still locks; Reopen unlocks
-            await pg.evaluate("A.doneStep('%s')" % fu_id); await pg.wait_for_timeout(200)
-            r = await pg.evaluate("""(()=>{const s=db.sessions.find(x=>x.id==='%s');return {done:s.done,last:s.fuLog[s.fuLog.length-1].res}})()""" % fu_id)
-            ok(r == {"done": True, "last": "held"}, f"Mark done records the follow-up as held ({r})")
-            await pg.evaluate("A.editSession('%s')" % fu_id); await pg.wait_for_timeout(100)
-            ok(await pg.evaluate("S.sedit!=='%s'" % fu_id), "A done session stays locked for editing")
-            await pg.evaluate("A.fuReopen('%s')" % fu_id); await pg.wait_for_timeout(100)
-            ok(await pg.evaluate("!db.sessions.find(s=>s.id==='%s').done" % fu_id), "Reopen lets a wrongly marked-done session be corrected")
-            await pg.evaluate("A.doneStep('%s')" % fu_id)
-            # attendance numbers from a controlled record
-            a = await pg.evaluate("""(()=>{const E=(res,by,ts)=>({res,by,ts,due:'2026-01-01'}),d={sessions:[{athleteId:'x',fuLog:[E('held',null,'2026-02-01T10:00:00Z'),E('moved','athlete','2026-02-10T10:00:00Z'),E('moved','me','2026-02-11T10:00:00Z'),E('held',null,'2026-03-01T10:00:00Z'),E('cancelled','me','2026-03-05T10:00:00Z'),E('cancelled','athlete','2026-03-10T10:00:00Z'),E('noshow','athlete','2026-03-20T10:00:00Z'),E('noshow','athlete','2026-03-25T10:00:00Z')]},{athleteId:'y',fuLog:[E('noshow','athlete','2026-03-25T10:00:00Z')]}]};
+            # ---- v1.20.0 appointments: booking, clash warning, outcomes, rebooking, attendance
+            async def ap_open(aid):
+                await pg.evaluate("a=>{S.view='athlete';S.id=a;S.tab='appts';S.apd=null;render()}", aid); await pg.wait_for_timeout(150)
+            async def ap_book(aid, date, tm="", what="followup", note="", press=True):
+                await pg.evaluate("([a,d])=>A.apBook(a,d)", [aid, date]); await pg.wait_for_timeout(120)
+                if tm: await pg.fill("#mroot input[name=apTime]", tm)
+                if what == "session": await pg.click("#mroot label:has(input[value=session])")
+                if note: await pg.fill("#mroot textarea[name=note]", note)
+                if press: await pg.click("#mroot button:has-text('Book')"); await pg.wait_for_timeout(200)
+            await pg.evaluate("""(()=>{db.athletes.push({id:'apA1',name:'Ap Alpha',sport:'x'},{id:'apB1',name:'Ap Bravo',sport:'x'},{id:'apC1',name:'Ap Charlie',sport:'x'});save()})()""")
+            d4 = await pg.evaluate("addDays(today(),4)"); d5 = await pg.evaluate("addDays(today(),5)"); d6 = await pg.evaluate("addDays(today(),6)")
+            await ap_open("apA1")
+            ok(await pg.locator(".ptabs button:has-text('Appointments')").count() == 1, "Each athlete has an Appointments tab")
+            await pg.locator("button:has-text('Book appointment')").first.click(); await pg.wait_for_timeout(150)
+            ok(await pg.locator("#mroot form").count() == 1 and await pg.locator("#mroot input[name=apTime]").count() == 1, "Book appointment opens the booking form with an optional time")
+            await pg.fill("#mroot input[name=date]", d4); await pg.fill("#mroot input[name=apTime]", "10:00"); await pg.fill("#mroot textarea[name=note]", "APNOTE-SECRET-77")
+            await pg.click("#mroot button:has-text('Book')"); await pg.wait_for_timeout(250)
+            r = await pg.evaluate("db.appts.filter(p=>p.athleteId==='apA1').map(p=>[p.date,p.apTime,p.st,p.what])")
+            ok(r == [[d4, "10:00", "booked", "followup"]] and await pg.locator("#mroot form").count() == 0, f"A free slot books straight away and closes the form ({r})")
+            # another athlete overlapping the same slot gets a caution with free times
+            await ap_book("apB1", d4, "10:30")
+            wtxt = await pg.inner_text("#clashroot")
+            ok("Time slot already booked" in wtxt and "Ap Alpha" in wtxt and not await pg.evaluate("db.appts.some(p=>p.athleteId==='apB1')"), "An overlapping slot shows a caution and does not book yet")
+            chips = await pg.locator("#clashroot .chips button").count()
+            ok(chips >= 1, f"The caution offers free times ({chips})")
+            await pg.click("#clashroot button:has-text('Pick another time')"); await pg.wait_for_timeout(150)
+            ok(await pg.locator("#clashroot form, #clashroot .alert").count() == 0 and await pg.locator("#mroot form").count() == 1 and not await pg.evaluate("db.appts.some(p=>p.athleteId==='apB1')"), "Pick another time returns to the form and books nothing")
+            await pg.click("#mroot button:has-text('Book')"); await pg.wait_for_timeout(150)
+            first_chip = await pg.locator("#clashroot .chips button").first.inner_text()
+            await pg.locator("#clashroot .chips button").first.click(); await pg.wait_for_timeout(150)
+            tv = await pg.input_value("#mroot input[name=apTime]")
+            ok(tv != "10:30" and tv and await pg.locator("#clashroot .alert").count() == 0, f"Choosing a free time fills it into the form ({first_chip} -> {tv})")
+            await pg.fill("#mroot input[name=apTime]", "10:30"); await pg.click("#mroot button:has-text('Book')"); await pg.wait_for_timeout(150)
+            await pg.click("#clashroot button:has-text('Book anyway')"); await pg.wait_for_timeout(250)
+            ok(await pg.evaluate("db.appts.filter(p=>p.athleteId==='apB1'&&p.date==='%s'&&p.apTime==='10:30').length" % d4) == 1, "Book anyway overrides the caution")
+            # back-to-back is not a clash
+            await ap_book("apC1", d4, "11:30")
+            ok(await pg.locator("#clashroot .alert").count() == 0 and await pg.evaluate("db.appts.some(p=>p.athleteId==='apC1'&&p.apTime==='11:30')"), "Starting exactly when another appointment ends is not a clash")
+            # day-only never warns and books straight away
+            await ap_book("apB1", d4)
+            ok(await pg.locator("#clashroot .alert").count() == 0 and await pg.evaluate("db.appts.some(p=>p.athleteId==='apB1'&&p.date==='%s'&&!p.apTime)" % d4), "A day with no time books straight away with no warning")
+            await ap_open("apB1")
+            ok("time to be fixed" in (await pg.inner_text("#root")).lower(), "A day-only booking shows as time to be fixed")
+            # setting the time later runs the same check
+            await pg.evaluate("A.apTime(db.appts.find(p=>p.athleteId==='apB1'&&!p.apTime).id)"); await pg.wait_for_timeout(150)
+            await pg.fill("#mroot input[name=apTime]", "10:15"); await pg.click("#mroot button:has-text('Save time')"); await pg.wait_for_timeout(200)
+            ok("Time slot already booked" in await pg.inner_text("#clashroot"), "Setting a time on a day-only booking checks for clashes too")
+            await pg.click("#clashroot button:has-text('Pick another time')"); await pg.wait_for_timeout(100)
+            await pg.fill("#mroot input[name=apTime]", "15:00"); await pg.click("#mroot button:has-text('Save time')"); await pg.wait_for_timeout(250)
+            ok("Heads-up" in await pg.inner_text("#clashroot"), "A free time on a day the athlete already has an appointment gives only a heads-up")
+            await pg.click("#clashroot button:has-text('Book anyway')"); await pg.wait_for_timeout(250)
+            ok(await pg.evaluate("db.appts.some(p=>p.athleteId==='apB1'&&p.apTime==='15:00')"), "A free time is saved on the booking")
+            # same athlete, same day: heads-up only
+            await ap_book("apA1", d4, "14:00")
+            ok("Heads-up" in await pg.inner_text("#clashroot") and "already has an appointment that day" in await pg.inner_text("#clashroot") and "Time slot already booked" not in await pg.inner_text("#clashroot"), "A second appointment the same day gives a heads-up, not a slot clash")
+            await pg.click("#clashroot button:has-text('Book anyway')"); await pg.wait_for_timeout(200)
+            # competition on the day is noted
+            await pg.evaluate("(d)=>{db.comps.push({id:uid(),athleteId:'apA1',name:'Ap Cup',date:d,end:'',priority:'A',plan:null,review:null});save()}", d5)
+            await ap_book("apA1", d5, "09:00")
+            ok("has a competition that day" in await pg.inner_text("#clashroot") and "Ap Cup" in await pg.inner_text("#clashroot"), "A competition on the day is mentioned")
+            await pg.click("#clashroot button:has-text('Change')"); await pg.wait_for_timeout(100); await pg.keyboard.press("Escape"); await pg.wait_for_timeout(100)
+            ok(await pg.locator("#mroot form").count() == 0, "Escape closes the booking form")
+            # a re-render does not wipe an open form
+            await pg.evaluate("A.apBook('apA1','')"); await pg.wait_for_timeout(100); await pg.fill("#mroot textarea[name=note]", "keep me")
+            await pg.evaluate("render()"); await pg.wait_for_timeout(100)
+            ok(await pg.input_value("#mroot textarea[name=note]") == "keep me", "An open form survives a screen refresh")
+            await pg.evaluate("A.closeModal()")
+            # moving keeps a log with who asked
+            qa = await pg.evaluate("db.appts.find(p=>p.athleteId==='apA1'&&p.apTime==='10:00').id")
+            await pg.evaluate("id=>A.apMove(id)", qa); await pg.wait_for_timeout(120)
+            await pg.fill("#mroot input[name=date]", d6); await pg.fill("#mroot input[name=apTime]", "16:00"); await pg.fill("#mroot textarea[name=note]", "APMOVE-SECRET-55")
+            await pg.click("#mroot button:has-text('Move')"); await pg.wait_for_timeout(250)
+            r = await pg.evaluate("id=>{const p=db.appts.find(x=>x.id===id);const e=p.log[p.log.length-1];return [p.date,p.apTime,p.st,e.res,e.by,e.due,e.dueTime,e.to.due,e.to.dueTime]}", qa)
+            ok(r == [d6, "16:00", "booked", "moved", "athlete", d4, "10:00", d6, "16:00"], f"Move keeps the old slot and who asked ({r})")
+            # missed with no date: needs rebooking; attendance counts it
+            qc = await pg.evaluate("db.appts.find(p=>p.athleteId==='apC1').id")
+            await pg.evaluate("id=>A.apOut(id)", qc); await pg.wait_for_timeout(120)
+            await pg.click("#mroot button:has-text('Save')"); await pg.wait_for_timeout(100)
+            ok(await pg.evaluate("db.appts.find(p=>p.id==='%s').st" % qc) == "booked" and await pg.locator("#mroot form").count() == 1, "Saving with no outcome chosen changes nothing")
+            await pg.click("#mroot label:has(input[value=noshow])"); await pg.click("#mroot button:has-text('Save')"); await pg.wait_for_timeout(250)
+            ok(await pg.evaluate("db.appts.find(p=>p.id==='%s').st" % qc) == "noshow" and await pg.evaluate("needsRebook().some(n=>n.a.id==='apC1')"), "Did not attend with no new date puts the athlete under Needs rebooking")
+            await ap_open("apC1")
+            ok("Needs rebooking" in await pg.inner_text("#root"), "The athlete's Appointments tab shows Needs rebooking")
+            await pg.evaluate("S.view='home';render()"); await pg.wait_for_timeout(150)
+            ok("Ap Charlie" in await pg.inner_text("#root") and "Needs rebooking" in await pg.inner_text("#root"), "Home lists the athlete who needs rebooking")
+            ok(await pg.evaluate("attention(db.athletes.find(a=>a.id==='apC1')).some(x=>/Nothing booked since the missed appointment/.test(x.txt))"), "The athlete's flags mention nothing is booked since the miss")
+            await ap_book("apC1", d6, "12:00")
+            ok(not await pg.evaluate("needsRebook().some(n=>n.a.id==='apC1')"), "Booking the next appointment clears Needs rebooking")
+            # cancelled by me with a new date rebooks in one step; reopen restores with history
+            qb = await pg.evaluate("db.appts.find(p=>p.athleteId==='apB1'&&p.apTime==='10:30').id")
+            await pg.evaluate("id=>A.apOut(id)", qb); await pg.wait_for_timeout(120)
+            await pg.click("#mroot label:has(input[value=cancelled])"); await pg.click("#mroot label:has(input[name=by][value=me])")
+            await pg.fill("#mroot input[name=date]", d6); await pg.fill("#mroot input[name=apTime]", "13:00"); await pg.click("#mroot button:has-text('Save')"); await pg.wait_for_timeout(250)
+            r = await pg.evaluate("id=>{const p=db.appts.find(x=>x.id===id);return [p.st,p.by,p.log[p.log.length-1].res,db.appts.filter(x=>x.athleteId==='apB1'&&x.date==='%s'&&x.apTime==='13:00'&&x.st==='booked').length]}" % d6, qb)
+            ok(r == ["cancelled", "me", "cancelled", 1], f"Cancelling with a new date records it and rebooks ({r})")
+            await pg.evaluate("id=>A.apReopen(id)", qb); await pg.wait_for_timeout(200)
+            r = await pg.evaluate("id=>{const p=db.appts.find(x=>x.id===id);return [p.st,p.log.map(e=>e.res).join()]}", qb)
+            ok(r == ["booked", "cancelled,reopened"], f"Reopen puts it back and keeps the history ({r})")
+            await pg.evaluate("id=>A.apHeld(id)", qb); await pg.wait_for_timeout(150)
+            ok(await pg.evaluate("db.appts.find(p=>p.id==='%s').st" % qb) == "held", "Attended closes it as held")
+            # attendance numbers from controlled data
+            a = await pg.evaluate("""(()=>{const P=(st,by,log,date)=>({athleteId:'x',st,by:by||'',date:date||'2026-02-01',apTime:'',log:log||[],closedOn:(date||'2026-02-01')+'T10:00:00Z'}),M=(by,ts)=>({res:'moved',by,ts});
+              const d={sessions:[{athleteId:'x'}],appts:[P('held','',[],'2026-02-01'),P('noshow','athlete',[],'2026-02-10'),P('cancelled','me',[],'2026-02-11'),P('held','',[M('athlete','2026-03-05T10:00:00Z')],'2026-03-01'),P('cancelled','athlete',[M('me','2026-03-06T10:00:00Z')],'2026-03-10'),P('noshow','athlete',[],'2026-03-20'),P('booked','',[],'2026-04-20')]};
               return {x:INSIGHT.attendance(d,'x','2026-04-01'),none:INSIGHT.attendance(d,'zzz','2026-04-01')}})()""")
             x = a["x"]
-            ok(x["held"] == 2 and x["noshow"] == 2 and x["cancelledByAthlete"] == 1 and x["cancelledByMe"] == 1 and x["moved"] == 2 and x["resolved"] == 5 and x["rate"] == 40, f"Attendance counts and rate ({x})")
-            ok(x["missStreak"] == 3 and x["movedByAthleteRecent"] == 1 and x["recent"][-1] == "noshow", "Missed-in-a-row streak counts a cancellation by the athlete, ignores moves")
+            ok(x["held"] == 2 and x["noshow"] == 2 and x["cancelledByAthlete"] == 1 and x["cancelledByMe"] == 1 and x["moved"] == 2 and x["movedByAthlete"] == 1 and x["movedByMe"] == 1 and x["resolved"] == 5 and x["rate"] == 40, f"Attendance counts and rate ({x})")
+            ok(x["missStreak"] == 2 and x["recent"][-1] == "noshow" and x["recent"][0] == "held", "Missed-in-a-row counts misses and cancellations by the athlete, not the athlete's moves")
             ok(a["none"]["rate"] is None and a["none"]["resolved"] == 0 and a["none"]["compliance"] is None, "No outcomes means no rate, not 0%")
             ok(x["sessions"] == 1 and x["missed"] == 3 and x["planned"] == 4 and x["compliance"] == 25, f"Compliance = sessions attended / (attended + missed or cancelled by athlete) ({x['sessions']}/{x['planned']})")
             # the Progress view shows it, private and unprinted
-            await pg.evaluate("S.view='athlete';S.id=db.athletes[0].id;S.tab='progress';render()"); await pg.wait_for_timeout(200)
+            await pg.evaluate("S.view='athlete';S.id='apB1';S.tab='progress';render()"); await pg.wait_for_timeout(200)
             card = await pg.evaluate("""(()=>{const c=document.querySelector('.att');return c?{t:c.innerText,np:c.classList.contains('noprint')}:null})()""")
             ok(card and card["np"] and "Attendance and compliance" in card["t"] and "Private" in card["t"], "Progress view has a private, no-print attendance card")
-            att = await pg.evaluate("INSIGHT.attendance(db,db.athletes[0].id,today())")
-            ok(card and f"{att['sessions']} attended, {att['missed']} missed" in card["t"] and "Sessions attended" in card["t"] and att["sessions"] == await pg.evaluate("db.sessions.filter(s=>s.athleteId===db.athletes[0].id).length"), "Card shows sessions attended and compliance from the recorded sessions")
-            ok(card and f"{att['held']} of {att['resolved']} follow-ups attended" in card["t"] and (("%" in card["t"]) == (att["resolved"] >= 3 or att["planned"] >= 3)), f"Card matches the computed attendance; percentage only from three outcomes ({att['held']}/{att['resolved']})")
-            # athlete and coach summaries never carry attendance or the private note
-            s_html = await pg.evaluate("""(()=>{const a=db.athletes[0];S.view='athlete';S.id=a.id;S.tab='summary';S.edit=null;render();return document.body.innerHTML})()""")
-            ok("FUNOTE-SECRET-77" not in s_html and "Did not attend" not in s_html, "Summary tab carries no attendance or private note")
-            # the private note is encrypted on the server like everything else
+            att = await pg.evaluate("INSIGHT.attendance(db,'apB1',today())")
+            ok(card and f"{att['held']} of {att['resolved']} appointments attended" in card["t"] and f"{att['sessions']} attended, {att['missed']} missed" in card["t"], f"Card matches the computed attendance ({att['held']}/{att['resolved']})")
+            # summaries never carry appointment outcomes or private notes
+            s_html = await pg.evaluate("""(()=>{S.view='athlete';S.id='apA1';S.tab='summary';S.edit=null;render();return document.body.innerHTML})()""")
+            ok("APNOTE-SECRET-77" not in s_html and "APMOVE-SECRET-55" not in s_html and "Did not attend" not in s_html, "Summary tab carries no attendance or private note")
+            # notes are ciphertext on the server
             await pg.wait_for_timeout(2500)
             raw2 = json.dumps((await mock(pg, "peek", {}, await pg.evaluate("USER.id")))["data"])
-            ok("FUNOTE-SECRET-77" not in raw2 and "noshow" not in raw2, "Outcomes and notes reach the server only as ciphertext")
-            # junk in the outcome fields is sanitised on load
-            j = await pg.evaluate("""(()=>{const d={athletes:[],settings:{},sessions:[{id:'s1',athleteId:'a',date:'2026-01-01',fuEnd:'bogus',fuLog:[{res:'held',ts:'2026-01-02T00:00:00Z',by:'<img>',note:'x'.repeat(900),to:{due:'nope',dueTime:'zz'}},{res:'evil'},'str',null]}]};const s=clean(d).sessions[0];return {end:s.fuEnd===undefined,n:s.fuLog.length,by:s.fuLog[0].by===undefined,note:s.fuLog[0].note.length,to:s.fuLog[0].to===undefined}})()""")
-            ok(j == {"end": True, "n": 1, "by": True, "note": 500, "to": True}, f"Outcome fields are sanitised ({j})")
-            # repeated misses raise a flag on the athlete
-            await pg.evaluate("""(()=>{const a=db.athletes[0],now=new Date().toISOString();db.sessions.push({id:uid(),athleteId:a.id,date:today(),note:'flag',mood:null,nextStep:'',cue:'',due:'',dueTime:'',done:false,fuLog:[{res:'noshow',by:'athlete',ts:now,due:today(),dueTime:'',note:''},{res:'noshow',by:'athlete',ts:now,due:today(),dueTime:'',note:''}]})})()""")
-            ok(await pg.evaluate("attention(db.athletes[0]).some(x=>/Missed the last 2 follow-ups/.test(x.txt))"), "Two missed follow-ups in a row raise a flag")
+            ok("APNOTE-SECRET-77" not in raw2 and "APMOVE-SECRET-55" not in raw2 and "noshow" not in raw2, "Appointments and notes reach the server only as ciphertext")
+            # junk in appointment fields is sanitised on load
+            j = await pg.evaluate("""(()=>{const d={athletes:[],settings:{},sessions:[],appts:[{id:'p1',athleteId:'a',date:'nope',apTime:'zz',st:'evil',by:'<img>',len:9999,note:'x'.repeat(900),log:[{res:'held',ts:'2026-01-02T00:00:00Z',by:'<img>',note:'y'.repeat(900),to:{due:'nope',dueTime:'zz'}},{res:'evil'},'str',null]},{id:'p2',athleteId:'a',date:'2026-01-05',apTime:'09:30',st:'held',log:[]},'junk',null]};const o=hydrate(d),p=o.appts;return {n:p.length,ok:p.every(q=>['booked','held','noshow','cancelled'].includes(q.st)&&(!q.apTime||/^\\d\\d:\\d\\d$/.test(q.apTime))&&['',null,30,45,60,90].includes(q.len)&&!/<|>/.test(q.by||'')),keep:p.some(q=>q.id==='p2'&&q.apTime==='09:30'&&q.st==='held')}})()""")
+            ok(j["ok"] and j["keep"], f"Appointment fields are sanitised on load ({j})")
+            # repeated misses raise a flag
+            await pg.evaluate("""(()=>{const now=stampNow();['2026-01-10','2026-01-17'].forEach(d=>{const q=apAdd({athleteId:'apA1',date:d,apTime:''});q.st='noshow';q.by='athlete';q.closedOn=now});save()})()""")
+            ok(await pg.evaluate("attention(db.athletes.find(a=>a.id==='apA1')).some(x=>/Missed the last 2 appointments in a row/.test(x.txt))"), "Two missed appointments in a row raise a flag")
+            # a schema-2 record with the old follow-up fields is adopted into appointments
+            up = await pg.evaluate("""(()=>{const o=hydrate({schema:2,athletes:[{id:'u1',name:'Up',created:'2026-01-01T00:00:00Z',updated:'2026-01-01T00:00:00Z'}],assessments:[],sessions:[
+              {id:'s1',athleteId:'u1',date:'2026-02-01',note:'n',nextStep:'Check',due:'2026-02-05',dueTime:'09:00',done:false,fuLog:[{res:'moved',by:'athlete',ts:'2026-02-03T10:00:00Z',due:'2026-02-04',to:{due:'2026-02-05'}}]},
+              {id:'s2',athleteId:'u1',date:'2026-02-10',note:'n',nextStep:'Review',due:'2026-02-12',done:true},
+              {id:'s3',athleteId:'u1',date:'2026-02-14',note:'n',nextStep:'Again',due:'2026-02-16',fuEnd:'noshow',fuLog:[{res:'noshow',by:'athlete',ts:'2026-02-17T10:00:00Z',due:'2026-02-16'}]}]});
+              const p=o.appts.filter(q=>q.athleteId==='u1').sort((a,b)=>a.date.localeCompare(b.date));const again=hydrate(JSON.parse(JSON.stringify(o)));
+              return {schema:o.schema,n:p.length,st:p.map(q=>q.st).join(),t:p[0]&&p[0].apTime,logs:p[0]&&p[0].log.length,linked:o.sessions.every(s=>!s.nextStep||p.some(q=>q.sessionId===s.id)),gone:o.sessions.every(s=>!('due' in s)&&!('fuLog' in s)&&!('fuEnd' in s)),same:JSON.stringify(again.appts)===JSON.stringify(o.appts)}})()""")
+            ok(up["schema"] == 3 and up["n"] == 3 and up["st"] == "booked,held,noshow" and up["t"] == "09:00" and up["logs"] == 1 and up["linked"] and up["gone"] and up["same"], f"A schema-2 record is upgraded into appointments and upgrading twice changes nothing ({up})")
+            # deleting an athlete deletes their appointments
+            await pg.evaluate("(()=>{db.athletes=db.athletes.filter(a=>a.id!=='apC1');db.appts=db.appts.filter(p=>p.athleteId!=='apC1');save()})()")
+            await pg.evaluate("S.view='athlete';S.id='apB1';render()")
+            n_before = await pg.evaluate("db.appts.filter(p=>p.athleteId==='apB1').length")
+            await pg.evaluate("window.prompt=()=>'Ap Bravo';window.confirm=()=>true;A.delAthlete()"); await pg.wait_for_timeout(300)
+            ok(n_before > 0 and await pg.evaluate("!db.appts.some(p=>p.athleteId==='apB1')"), "Deleting an athlete removes their appointments")
+            # clean up test athletes
+            await pg.evaluate("(()=>{db.athletes=db.athletes.filter(a=>!/^ap[ABC]1$/.test(a.id));db.appts=db.appts.filter(p=>!/^ap[ABC]1$/.test(p.athleteId));db.comps=db.comps.filter(c=>c.athleteId!=='apA1');save();S.view='home';render()})()")
 
             # calendar marks held sessions, follow-ups and competitions as separate dots
             r = await pg.evaluate("""(()=>{const t=today(),id=db.athletes[0].id;S.cal=null;
-              db.sessions.push({id:uid(),athleteId:id,date:t,note:'x',mood:null,nextStep:'Calendar follow-up',cue:'',due:addDays(t,1),dueTime:'09:30',done:false});
+              const cs={id:uid(),athleteId:id,date:t,note:'x',mood:null,nextStep:'Calendar follow-up',cue:'',done:false};db.sessions.push(cs);apAdd({athleteId:id,date:addDays(t,1),apTime:'09:30',sessionId:cs.id});
               db.comps.push({id:uid(),athleteId:id,name:'Cal comp',date:addDays(t,1),end:addDays(t,2),priority:'B',plan:null,review:null});
               const doc=new DOMParser().parseFromString(calCard(),'text/html'),lab=d=>[...doc.querySelectorAll('.cal button')].find(b=>(b.getAttribute('aria-label')||'').startsWith(fmt(d)));
               const x=lab(t),y=lab(addDays(t,1)),z=lab(addDays(t,2));
-              S.calDay=addDays(t,1);const det=calCard().includes('9:30')&&calCard().includes('Calendar follow-up')&&calCard().includes('Cal comp');S.calDay=null;
-              db.sessions=db.sessions.filter(q=>q.note!=='x'||q.nextStep!=='Calendar follow-up');db.comps=db.comps.filter(c=>c.name!=='Cal comp');
+              S.calDay=addDays(t,1);const det=calCard().includes('9:30')&&calCard().includes('Appointment')&&calCard().includes('Cal comp');S.calDay=null;
+              db.sessions=db.sessions.filter(q=>q.id!==cs.id);db.appts=db.appts.filter(q=>q.sessionId!==cs.id);db.comps=db.comps.filter(c=>c.name!=='Cal comp');
               return {today:x.querySelectorAll('.ds').length,fu:y.querySelectorAll('.dd').length,comp:[y.querySelectorAll('.dc').length,z.querySelectorAll('.dc').length],tint:y.className.includes('cr'),det}})()""")
             ok(r["today"] == 1 and r["fu"] == 1 and r["comp"] == [1, 1], "Calendar shows dots for sessions held, follow-ups and each competition day")
-            ok(r["tint"] and r["det"], "Calendar tints multi-day events and the day view lists follow-up time and competition")
+            ok(r["tint"] and r["det"], "Calendar tints multi-day events and the day view lists appointment time and competition")
             # competitions with a first and last day
             r = await pg.evaluate("""(()=>{const t=today(),id=db.athletes[0].id;
               const mk=(n,d,e)=>({id:uid(),athleteId:id,name:n,date:d,end:e,priority:'B',plan:null,review:null});
