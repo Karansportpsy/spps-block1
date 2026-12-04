@@ -334,8 +334,8 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 .list .it.hot .mute{color:rgba(255,255,255,.85)}.list .it.hot .tag{background:rgba(255,255,255,.16);color:#fff}.list .it.hot .go{background:var(--gold)}
 .list .it .tx{flex:1}
 .list .it b{display:block;font-weight:600}
-.rp .kv{display:flex;justify-content:space-between;padding:6px 0;font-size:13px}
-.rp .kv b{font-weight:600}
+.rp .kv,.att .kv{display:flex;justify-content:space-between;padding:6px 0;font-size:13px}
+.rp .kv b,.att .kv b{font-weight:600}
 .meter{height:8px;border-radius:99px;background:var(--card2);overflow:hidden;margin:6px 0 12px}
 .meter i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--ocean),var(--teal))}
 .ring{position:relative;flex:none}
@@ -424,7 +424,7 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 .ntx{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.ntx b{font-weight:500}.nit.new .ntx b{font-weight:700}.nact{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:380px}
 @media(max-width:640px){.nit{flex-wrap:wrap}.nact{max-width:none;justify-content:flex-start;margin-left:22px}}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-details.more summary{cursor:pointer;font-size:13px;color:var(--mute);padding:8px 0}details.more[open] summary{color:var(--ink)}
+details.more summary,details.fuh summary{cursor:pointer;font-size:13px;color:var(--mute);padding:8px 0}details.more[open] summary,details.fuh[open] summary{color:var(--ink)}
 .abt{display:grid;grid-template-columns:104px 1fr;gap:8px 12px;font-size:14px;margin:0}.abt dt{color:var(--mute)}.abt dd{margin:0;word-break:break-word}.abt a{color:inherit}
 .anote{border-left:3px solid var(--acc);padding:2px 0 2px 10px;margin:8px 0}.anote .tg{background:var(--infobg);color:var(--info)}
 @media print{.side,.top,.noprint,.ptabs,.toast{display:none!important}.app{display:block}body{background:#fff;color:#111}.main{padding:0}.sheet{padding:0;border-radius:0}}
@@ -435,6 +435,6 @@ details.more summary{cursor:pointer;font-size:13px;color:var(--mute);padding:8px
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastBtn" hidden>Undo</button></div>
 <script src="config.js"></script>
 <script src="vendor/supabase-2.119.2.js"></script>
-<script src="app.js?v=1.18.1"></script>
+<script src="app.js?v=1.19.0"></script>
 </body>
 </html>
