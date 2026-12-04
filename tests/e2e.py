@@ -957,13 +957,15 @@ async def main():
             x = a["x"]
             ok(x["held"] == 2 and x["noshow"] == 2 and x["cancelledByAthlete"] == 1 and x["cancelledByMe"] == 1 and x["moved"] == 2 and x["resolved"] == 5 and x["rate"] == 40, f"Attendance counts and rate ({x})")
             ok(x["missStreak"] == 3 and x["movedByAthleteRecent"] == 1 and x["recent"][-1] == "noshow", "Missed-in-a-row streak counts a cancellation by the athlete, ignores moves")
-            ok(a["none"]["rate"] is None and a["none"]["resolved"] == 0, "No outcomes means no rate, not 0%")
+            ok(a["none"]["rate"] is None and a["none"]["resolved"] == 0 and a["none"]["compliance"] is None, "No outcomes means no rate, not 0%")
+            ok(x["sessions"] == 1 and x["missed"] == 3 and x["planned"] == 4 and x["compliance"] == 25, f"Compliance = sessions attended / (attended + missed or cancelled by athlete) ({x['sessions']}/{x['planned']})")
             # the Progress view shows it, private and unprinted
             await pg.evaluate("S.view='athlete';S.id=db.athletes[0].id;S.tab='progress';render()"); await pg.wait_for_timeout(200)
             card = await pg.evaluate("""(()=>{const c=document.querySelector('.att');return c?{t:c.innerText,np:c.classList.contains('noprint')}:null})()""")
-            ok(card and card["np"] and "Attendance at follow-ups" in card["t"] and "Private" in card["t"], "Progress view has a private, no-print attendance card")
+            ok(card and card["np"] and "Attendance and compliance" in card["t"] and "Private" in card["t"], "Progress view has a private, no-print attendance card")
             att = await pg.evaluate("INSIGHT.attendance(db,db.athletes[0].id,today())")
-            ok(card and f"{att['held']} of {att['resolved']} follow-ups attended" in card["t"] and (("%" in card["t"]) == (att["resolved"] >= 3)), f"Card matches the computed attendance; percentage only from three outcomes ({att['held']}/{att['resolved']})")
+            ok(card and f"{att['sessions']} attended, {att['missed']} missed" in card["t"] and "Sessions attended" in card["t"] and att["sessions"] == await pg.evaluate("db.sessions.filter(s=>s.athleteId===db.athletes[0].id).length"), "Card shows sessions attended and compliance from the recorded sessions")
+            ok(card and f"{att['held']} of {att['resolved']} follow-ups attended" in card["t"] and (("%" in card["t"]) == (att["resolved"] >= 3 or att["planned"] >= 3)), f"Card matches the computed attendance; percentage only from three outcomes ({att['held']}/{att['resolved']})")
             # athlete and coach summaries never carry attendance or the private note
             s_html = await pg.evaluate("""(()=>{const a=db.athletes[0];S.view='athlete';S.id=a.id;S.tab='summary';S.edit=null;render();return document.body.innerHTML})()""")
             ok("FUNOTE-SECRET-77" not in s_html and "Did not attend" not in s_html, "Summary tab carries no attendance or private note")
