@@ -1,8 +1,8 @@
 /* SPPS Block 1 service worker: caches the app's own files so it opens offline.
    It never sees athlete records: those live in the page's local storage, not in network requests. */
-const VERSION = "spps-block1-v1.22.1";
+const VERSION = "spps-block1-v1.23.0";
 const SHELL = [
-  "./", "index.html", "app.js?v=1.22.1", "theme-init.js", "manifest.webmanifest", "logo.webp", "favicon.svg", "config.js", "vendor/supabase-2.119.2.js",
+  "./", "index.html", "app.js?v=1.23.0", "theme-init.js", "manifest.webmanifest", "logo.webp", "favicon.svg", "config.js", "vendor/supabase-2.119.2.js",
   "legal/terms.html", "legal/privacy.html", "legal/clinical-disclaimer.html", "legal/legal.css",
   "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "icons/apple-touch-icon.png", "icons/favicon-32.png",
   "fonts/poppins-latin-400-normal.woff2", "fonts/poppins-latin-500-normal.woff2",
@@ -33,8 +33,22 @@ self.addEventListener("fetch", e => {
   /* Files: cached first, then network */
   e.respondWith(caches.match(req).then(hit => hit || fetch(req)));
 });
+/* Reminders when SPPS is closed arrive as push messages holding only a title, a short generic line and a tag. No names, notes or
+   scores exist on the server, so none can arrive here. If SPPS is open and visible it shows its own pop-up, so this stays quiet,
+   except on iPhone and iPad, where every push must show something. */
+self.addEventListener("push", e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (_) {}
+  const str = (v, n) => typeof v === "string" ? v.slice(0, n) : "";
+  const title = str(d.title, 80) || "SPPS", body = str(d.body, 160), tag = str(d.tag, 120) || "spps";
+  e.waitUntil((async () => {
+    const list = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    if (!/iphone|ipad|ipod/i.test(self.navigator.userAgent) && list.some(c => c.visibilityState === "visible")) return;
+    await self.registration.showNotification(title, { body, tag, icon: "icons/icon-192.png", data: { go: d.go === "notifs" ? "notifs" : "home" } });
+  })());
+});
 /* Tapping a pop-up brings SPPS to the front (or opens it) and asks it to show Today or the notification centre.
-   Pop-ups themselves are created by the page; this worker never reads records and receives no push messages. */
+   Pop-ups made by the page, and reminders pushed while it was closed, both end up here. */
 self.addEventListener("notificationclick", e => {
   e.notification.close();
   const go = e.notification.data && e.notification.data.go === "notifs" ? "notifs" : "home";

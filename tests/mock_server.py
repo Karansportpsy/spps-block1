@@ -8,7 +8,7 @@ cfg = yaml.safe_load((ROOT / "render.yaml").read_text())["services"][0]
 HEADERS = cfg.get("headers", [])
 MOCK_CLIENT = (ROOT / "tests" / "mock-supabase.js").read_bytes()
 LOCK = threading.Lock()
-DB = {"users": {}, "vaults": {}, "history": [], "hid": 0, "legal": []}
+DB = {"users": {}, "vaults": {}, "history": [], "hid": 0, "legal": [], "subs": {}, "rems": []}
 now = lambda: datetime.datetime.now(datetime.timezone.utc).isoformat()
 
 def op(name, body, uid):
@@ -52,13 +52,34 @@ def op(name, body, uid):
     if name == "delete_vault":
         DB["vaults"].pop(uid, None); DB["history"] = [h for h in DB["history"] if h["user_id"] != uid]; return {"ok": True}
     if name == "delete_account":
-        op("delete_vault", {}, uid); DB["legal"] = [r for r in DB["legal"] if r["user_id"] != uid]
+        op("delete_vault", {}, uid); DB["subs"] = {k: v for k, v in DB["subs"].items() if v["uid"] != uid}; DB["rems"] = [r for r in DB["rems"] if r["uid"] != uid]; DB["legal"] = [r for r in DB["legal"] if r["user_id"] != uid]
         for e in [e for e, x in u.items() if x["id"] == uid]: del u[e]
         return {"ok": True}
     if name == "legal_insert":
         DB["legal"].append({**{k: body.get(k) for k in ("doc_version", "accepted_at", "device")}, "user_id": uid, "recorded_at": now()}); return {"ok": True}
     if name == "legal_peek":
         return {"data": [r for r in DB["legal"] if r["user_id"] == uid]}
+    if name == "push_key":
+        return {"data": "BHC8hYIc6wi5-epYfg5_CNF0KDVcO1H5AM-TWVoP3OhmvXIKm6kNIvZHuyMuD85uj8fF7_5sjuDfHvEKPi7oxWk"}
+    if name == "push_register":  # an endpoint moves to the newest account that registers it
+        DB["subs"].pop(body["p_endpoint"], None); DB["rems"] = [r for r in DB["rems"] if r["endpoint"] != body["p_endpoint"]]
+        DB["subs"][body["p_endpoint"]] = {"uid": uid, "p256dh": body["p_p256dh"], "auth": body["p_auth"]}; return {"data": None}
+    if name == "push_unregister":
+        if DB["subs"].get(body["p_endpoint"], {}).get("uid") == uid:
+            del DB["subs"][body["p_endpoint"]]; DB["rems"] = [r for r in DB["rems"] if r["endpoint"] != body["p_endpoint"]]
+        return {"data": None}
+    if name == "push_sync":
+        ep, items = body["p_endpoint"], body["p_items"]
+        if DB["subs"].get(ep, {}).get("uid") != uid: return {"error": "not_subscribed"}
+        if not isinstance(items, list) or len(items) > 300: return {"error": "bad_items"}
+        DB["rems"] = [r for r in DB["rems"] if not (r["endpoint"] == ep and r["uid"] == uid and not r["key"].startswith("test:"))]
+        n = 0
+        for i in items:
+            if not i.get("key") or not i.get("title") or any(r["endpoint"] == ep and r["key"] == i["key"] for r in DB["rems"]): continue
+            DB["rems"].append({"uid": uid, "endpoint": ep, "key": i["key"][:120], "at": i["at"], "grace": max(60, min(86400, i["grace"])), "title": i["title"][:80], "body": (i.get("body") or "")[:160], "go": "notifs" if i.get("go") == "notifs" else "home"}); n += 1
+        return {"data": n}
+    if name == "push_peek":  # test helper: what the server holds for push
+        return {"data": {"subs": [{"endpoint": k, **v} for k, v in DB["subs"].items() if v["uid"] == uid], "rems": [r for r in DB["rems"] if r["uid"] == uid]}}
     if name == "peek":  # test helper: what the server actually stores
         return {"data": DB["vaults"].get(uid)}
     return {"error": "unknown op " + name}
