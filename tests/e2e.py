@@ -249,7 +249,7 @@ async def main():
             await pg.evaluate("A.cancelEdit()")
             await pg.evaluate(f"A.doneStep('{sid}')"); await pg.wait_for_timeout(300)
             body = await pg.inner_text("body")
-            ok("Locked" in body and await pg.locator(f"button[onclick=\"A.editSession('{sid}')\"]").count() == 0 and "Reopen" not in body, "A session marked done shows Locked, with no Edit and no Reopen")
+            ok("Locked" in body and await pg.locator(f"button[data-onclick=\"A.editSession('{sid}')\"]").count() == 0 and await pg.locator(f"button[data-onclick=\"A.fuReopen('{sid}')\"]").count() == 1, "A session marked done shows Locked, with no Edit but a Reopen to correct it")
             await pg.evaluate(f"A.editSession('{sid}')"); await pg.wait_for_timeout(200)
             ok(await pg.locator("#sedit").count() == 0, "A locked session cannot be opened for editing")
             await pg.evaluate(f"S.sedit='{sid}'; A.saveSession({{preventDefault(){{}},target:document.body}})"); await pg.wait_for_timeout(200)
@@ -905,6 +905,78 @@ async def main():
               setTimeout(()=>res({n,a:window.__inl||null,b:window.__inl2||null}),200)})""")
             ok(blocked["a"] is None and blocked["b"] is None and blocked["n"] >= 1, f"Browser refuses injected inline scripts and handlers ({blocked})")
             await hp.close()
+
+            # ---- v1.19.0 follow-up outcomes and attendance
+            fu_id = await pg.evaluate("""(()=>{const a=db.athletes[0],t=today();
+              const s={id:uid(),athleteId:a.id,date:addDays(t,-5),note:'fu base',mood:null,nextStep:'Attendance check',cue:'',due:addDays(t,-2),dueTime:'10:00',done:false};
+              db.sessions.push(s);save();S.view='athlete';S.id=a.id;S.tab='sessions';S.fu=null;render();return s.id})""")
+            await pg.wait_for_timeout(200)
+            ok(await pg.locator("button:has-text('Did not happen')").count() >= 1, "Open follow-up offers Done and Did not happen")
+            await pg.locator("button:has-text('Did not happen')").first.click(); await pg.wait_for_timeout(150)
+            ok(await pg.locator("#fuform").count() == 1, "Did not happen opens the outcome form")
+            await pg.click("#fuform button:has-text('Save')"); await pg.wait_for_timeout(100)
+            ok(await pg.locator("#fuform").count() == 1 and await pg.evaluate("db.sessions.find(s=>s.id==='%s').fuLog===undefined" % fu_id), "Saving with no outcome chosen changes nothing")
+            await pg.click("#fuform label:has(input[value=moved])"); await pg.click("#fuform button:has-text('Save')"); await pg.wait_for_timeout(100)
+            ok(await pg.evaluate("db.sessions.find(s=>s.id==='%s').fuLog===undefined" % fu_id), "Moved needs a new date")
+            await pg.fill("#fuform input[name=to]", await pg.evaluate("addDays(today(),3)")); await pg.fill("#fuform input[name=toTime]", "11:30")
+            await pg.fill("#fuform textarea[name=note]", "FUNOTE-SECRET-77 exam clash"); await pg.click("#fuform button:has-text('Save')"); await pg.wait_for_timeout(300)
+            r = await pg.evaluate("""(()=>{const s=db.sessions.find(x=>x.id==='%s');return {due:s.due,time:s.dueTime,open:fuOpen(s),n:(s.fuLog||[]).length,e:s.fuLog&&s.fuLog[0],end:s.fuEnd||null}})()""" % fu_id)
+            ok(r["due"] == await pg.evaluate("addDays(today(),3)") and r["time"] == "11:30" and r["open"] and r["n"] == 1 and r["end"] is None, f"Moved: new date kept, still open ({r})")
+            ok(r["e"]["res"] == "moved" and r["e"]["by"] == "athlete" and r["e"]["to"]["due"] == r["due"] and r["e"]["due"] == await pg.evaluate("addDays(today(),-2)"), "Move keeps the old date and who asked")
+            # a second miss: did not attend, closed without rebooking
+            await pg.locator("button:has-text('Did not happen')").first.click(); await pg.wait_for_timeout(150)
+            await pg.click("#fuform label:has(input[value=noshow])"); await pg.click("#fuform button:has-text('Save')"); await pg.wait_for_timeout(300)
+            r = await pg.evaluate("""(()=>{const s=db.sessions.find(x=>x.id==='%s');return {open:fuOpen(s),end:s.fuEnd||null,done:!!s.done,n:s.fuLog.length,last:s.fuLog[s.fuLog.length-1].res}})()""" % fu_id)
+            ok(r == {"open": False, "end": "noshow", "done": False, "n": 2, "last": "noshow"}, f"Did not attend closes the follow-up without marking it done ({r})")
+            body = await pg.inner_text("body")
+            ok("Did not attend" in body and "Follow-up history (2)" in body, "History shows the status and the trail")
+            ok(not await pg.evaluate("openSteps(db.athletes[0].id).some(s=>s.id==='%s')" % fu_id), "A closed follow-up leaves the open list")
+            # reopen restores it with the trail kept
+            await pg.click("button[data-onclick=\"A.fuReopen('%s')\"]" % fu_id); await pg.wait_for_timeout(200)
+            r = await pg.evaluate("""(()=>{const s=db.sessions.find(x=>x.id==='%s');return {open:fuOpen(s),n:s.fuLog.length,last:s.fuLog[s.fuLog.length-1].res}})()""" % fu_id)
+            ok(r == {"open": True, "n": 3, "last": "reopened"}, f"Reopen puts it back and keeps the history ({r})")
+            # editing the date directly leaves a trail instead of overwriting it
+            await pg.evaluate("A.editSession('%s')" % fu_id); await pg.wait_for_timeout(200)
+            old_due = await pg.evaluate("db.sessions.find(s=>s.id==='%s').due" % fu_id)
+            await pg.evaluate("""(()=>{const f=document.querySelector('#sedit form')||document.querySelector('form:has(input[name=due])');f.querySelector('input[name=due]').value=addDays(today(),6);f.requestSubmit()})()""")
+            await pg.wait_for_timeout(300)
+            r = await pg.evaluate("""(()=>{const s=db.sessions.find(x=>x.id==='%s'),e=s.fuLog[s.fuLog.length-1];return {due:s.due,res:e.res,by:e.by,was:e.due,to:e.to&&e.to.due}})()""" % fu_id)
+            ok(r["res"] == "moved" and r["by"] == "edit" and r["was"] == old_due and r["to"] == r["due"] == await pg.evaluate("addDays(today(),6)"), f"Editing the date records the old one ({r})")
+            # Done records an attended outcome and still locks; Reopen unlocks
+            await pg.evaluate("A.doneStep('%s')" % fu_id); await pg.wait_for_timeout(200)
+            r = await pg.evaluate("""(()=>{const s=db.sessions.find(x=>x.id==='%s');return {done:s.done,last:s.fuLog[s.fuLog.length-1].res}})()""" % fu_id)
+            ok(r == {"done": True, "last": "held"}, f"Mark done records the follow-up as held ({r})")
+            await pg.evaluate("A.editSession('%s')" % fu_id); await pg.wait_for_timeout(100)
+            ok(await pg.evaluate("S.sedit!=='%s'" % fu_id), "A done session stays locked for editing")
+            await pg.evaluate("A.fuReopen('%s')" % fu_id); await pg.wait_for_timeout(100)
+            ok(await pg.evaluate("!db.sessions.find(s=>s.id==='%s').done" % fu_id), "Reopen lets a wrongly marked-done session be corrected")
+            await pg.evaluate("A.doneStep('%s')" % fu_id)
+            # attendance numbers from a controlled record
+            a = await pg.evaluate("""(()=>{const E=(res,by,ts)=>({res,by,ts,due:'2026-01-01'}),d={sessions:[{athleteId:'x',fuLog:[E('held',null,'2026-02-01T10:00:00Z'),E('moved','athlete','2026-02-10T10:00:00Z'),E('moved','me','2026-02-11T10:00:00Z'),E('held',null,'2026-03-01T10:00:00Z'),E('cancelled','me','2026-03-05T10:00:00Z'),E('cancelled','athlete','2026-03-10T10:00:00Z'),E('noshow','athlete','2026-03-20T10:00:00Z'),E('noshow','athlete','2026-03-25T10:00:00Z')]},{athleteId:'y',fuLog:[E('noshow','athlete','2026-03-25T10:00:00Z')]}]};
+              return {x:INSIGHT.attendance(d,'x','2026-04-01'),none:INSIGHT.attendance(d,'zzz','2026-04-01')}})()""")
+            x = a["x"]
+            ok(x["held"] == 2 and x["noshow"] == 2 and x["cancelledByAthlete"] == 1 and x["cancelledByMe"] == 1 and x["moved"] == 2 and x["resolved"] == 5 and x["rate"] == 40, f"Attendance counts and rate ({x})")
+            ok(x["missStreak"] == 3 and x["movedByAthleteRecent"] == 1 and x["recent"][-1] == "noshow", "Missed-in-a-row streak counts a cancellation by the athlete, ignores moves")
+            ok(a["none"]["rate"] is None and a["none"]["resolved"] == 0, "No outcomes means no rate, not 0%")
+            # the Progress view shows it, private and unprinted
+            await pg.evaluate("S.view='athlete';S.id=db.athletes[0].id;S.tab='progress';render()"); await pg.wait_for_timeout(200)
+            card = await pg.evaluate("""(()=>{const c=document.querySelector('.att');return c?{t:c.innerText,np:c.classList.contains('noprint')}:null})()""")
+            ok(card and card["np"] and "Attendance at follow-ups" in card["t"] and "Private" in card["t"], "Progress view has a private, no-print attendance card")
+            att = await pg.evaluate("INSIGHT.attendance(db,db.athletes[0].id,today())")
+            ok(card and f"{att['held']} of {att['resolved']} follow-ups attended" in card["t"] and (("%" in card["t"]) == (att["resolved"] >= 3)), f"Card matches the computed attendance; percentage only from three outcomes ({att['held']}/{att['resolved']})")
+            # athlete and coach summaries never carry attendance or the private note
+            s_html = await pg.evaluate("""(()=>{const a=db.athletes[0];S.view='athlete';S.id=a.id;S.tab='summary';S.edit=null;render();return document.body.innerHTML})()""")
+            ok("FUNOTE-SECRET-77" not in s_html and "Did not attend" not in s_html, "Summary tab carries no attendance or private note")
+            # the private note is encrypted on the server like everything else
+            await pg.wait_for_timeout(2500)
+            raw2 = json.dumps((await mock(pg, "peek", {}, await pg.evaluate("USER.id")))["data"])
+            ok("FUNOTE-SECRET-77" not in raw2 and "noshow" not in raw2, "Outcomes and notes reach the server only as ciphertext")
+            # junk in the outcome fields is sanitised on load
+            j = await pg.evaluate("""(()=>{const d={athletes:[],settings:{},sessions:[{id:'s1',athleteId:'a',date:'2026-01-01',fuEnd:'bogus',fuLog:[{res:'held',ts:'2026-01-02T00:00:00Z',by:'<img>',note:'x'.repeat(900),to:{due:'nope',dueTime:'zz'}},{res:'evil'},'str',null]}]};const s=clean(d).sessions[0];return {end:s.fuEnd===undefined,n:s.fuLog.length,by:s.fuLog[0].by===undefined,note:s.fuLog[0].note.length,to:s.fuLog[0].to===undefined}})()""")
+            ok(j == {"end": True, "n": 1, "by": True, "note": 500, "to": True}, f"Outcome fields are sanitised ({j})")
+            # repeated misses raise a flag on the athlete
+            await pg.evaluate("""(()=>{const a=db.athletes[0],now=new Date().toISOString();db.sessions.push({id:uid(),athleteId:a.id,date:today(),note:'flag',mood:null,nextStep:'',cue:'',due:'',dueTime:'',done:false,fuLog:[{res:'noshow',by:'athlete',ts:now,due:today(),dueTime:'',note:''},{res:'noshow',by:'athlete',ts:now,due:today(),dueTime:'',note:''}]})})()""")
+            ok(await pg.evaluate("attention(db.athletes[0]).some(x=>/Missed the last 2 follow-ups/.test(x.txt))"), "Two missed follow-ups in a row raise a flag")
 
             # calendar marks held sessions, follow-ups and competitions as separate dots
             r = await pg.evaluate("""(()=>{const t=today(),id=db.athletes[0].id;S.cal=null;

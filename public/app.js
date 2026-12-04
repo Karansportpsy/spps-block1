@@ -2,7 +2,7 @@
 /* ================= Storage (same key as v1: existing records load unchanged) ================= */
 const KEY="spps_block1_v1";
 const LOGO="logo.webp";
-const APP_VERSION="1.18.1"; const LEGAL_VERSION="2026-11-29.2";
+const APP_VERSION="1.19.0"; const LEGAL_VERSION="2026-11-29.2";
 const SCHEMA=2;  /* 1 = records before 1.18 (ids and dates only); 2 = created/updated stamps on every record, measure id (mid) on every score */
 const blank=()=>({schema:SCHEMA,athletes:[],sessions:[],assessments:[],shares:[],disclosures:[],notifs:{},log:[],drafts:{},comps:[],tools:[],results:[],settings:{practitioner:"",staleDays:21,moodLow:2,changePct:10,passHash:"",passSalt:"",autoLock:15,theme:"dark",lastAthlete:"",lastBackup:""}});
 /* Earlier builds stored item-level questionnaire answers; keep the scores as results and drop the item answers */
@@ -61,6 +61,13 @@ function clean(d){const map={},fixId=v=>{if(v==null||v==="")return v===null?null
     else if(k==="athleteNote"&&typeof v!=="string")o[k]="";
     else if(v&&typeof v==="object")walk(v)}};
   ["athletes","sessions","assessments","shares","comps","tools","results"].forEach(c=>{if(!Array.isArray(d[c]))d[c]=[];d[c]=d[c].filter(x=>x&&typeof x==="object")});
+  d.sessions.forEach(s=>{
+    if(s.fuEnd!==undefined&&s.fuEnd!=="noshow"&&s.fuEnd!=="cancelled")delete s.fuEnd;
+    if(s.fuLog===undefined)return;
+    s.fuLog=(Array.isArray(s.fuLog)?s.fuLog:[]).filter(e=>e&&typeof e==="object"&&FU_RES.includes(e.res)).map(e=>{
+      if(!FU_BY.includes(e.by))delete e.by;if(e.note!==undefined)e.note=typeof e.note==="string"?e.note.slice(0,500):"";
+      if(e.to&&typeof e.to==="object"){e.to={due:DATE_RE.test(String(e.to.due||""))?String(e.to.due):"",dueTime:TIME_RE.test(String(e.to.dueTime||""))?String(e.to.dueTime):""};if(!e.to.due)delete e.to}else delete e.to;
+      return e}).slice(-100)});
   if(!Array.isArray(d.log))d.log=[];walk(d);
   d.athletes.forEach(a=>{if(typeof a.name!=="string")a.name=String(a.name==null?"Unnamed":a.name);if(!a.consent||typeof a.consent!=="object")a.consent={recorded:false,coach:false,coachName:"",fields:{goals:true,concerns:false,readiness:true,support:true},date:"",note:""}});
   d.assessments=d.assessments.filter(x=>typeof x.score==="number");d.assessments.forEach(x=>{if(x.kind&&typeof x.importance!=="number")delete x.kind});
@@ -222,7 +229,19 @@ const AVC=["#29ABA7","#EB829C","#7cc0ea","#D3A32D","#5fc2a6","#f3b5c4","#e5c56a"
 const av=(n,lg)=>{let h=0;for(const ch of String(n))h=(h*31+ch.charCodeAt(0))>>>0;const w=String(n).trim().split(/\s+/).filter(Boolean);const ini=((w[0]||"?")[0]+(w.length>1?w[w.length-1][0]:"")).toUpperCase();return `<span class="av${lg?" lg":""}" style="background:${AVC[h%AVC.length]}" aria-hidden="true">${esc(ini)}</span>`};
 /* ================= Logic ================= */
 function lastSession(id){const s=sess(id);return s[s.length-1]}
-function openSteps(id){return sess(id).filter(s=>s.nextStep&&!s.done)}
+/* ---- Follow-up outcomes (private, inside the encrypted record only)
+   A next step with a follow-up date is an appointment. Its history is kept on the session as fuLog entries:
+   res = held | moved | noshow | cancelled | reopened, by = athlete | me | edit, with the date it was for, the new date if moved, and a private note.
+   A follow-up that did not happen and was not rebooked is closed with fuEnd (noshow | cancelled) without pretending the step was done. */
+const FU_RES=["held","moved","noshow","cancelled","reopened"],FU_BY=["athlete","me","edit"];
+const fuClosed=s=>!!s.done||!!s.fuEnd;
+const fuOpen=s=>!!s.nextStep&&!fuClosed(s);
+function openSteps(id){return sess(id).filter(fuOpen)}
+const fuAdd=(s,ev)=>{(s.fuLog=Array.isArray(s.fuLog)?s.fuLog:[]).push({ts:stampNow(),due:s.due||"",dueTime:s.dueTime||"",...ev})};
+const FU_RECENT=90;
+const FU_LABEL={held:"Held",moved:"Moved",noshow:"Did not attend",cancelled:"Cancelled",reopened:"Reopened"};
+const fuLine=e=>{const who=e.by==="athlete"?" (athlete asked)":e.by==="me"?" (I changed it)":e.by==="edit"?" (date edited)":"";
+  return fmtTs(e.ts)+" · "+(FU_LABEL[e.res]||e.res)+" · was "+fmtT(e.due,e.dueTime)+(e.res==="moved"&&e.to&&e.to.due?" → "+fmtT(e.to.due,e.to.dueTime):"")+(e.res!=="held"&&e.res!=="noshow"?who:"")+(e.res==="noshow"&&e.to&&e.to.due?" · rebooked "+fmtT(e.to.due,e.to.dueTime):"")+(e.note?" · "+e.note:"")};
 /* coach summary items and the athlete's rule for each: share every time, ask each time, never */
 const SHARE_ITEMS=[["goals","Goals"],["readiness","Readiness to train or compete"],["support","How the coach can support them"],["concerns","A specific concern they choose"],["scores","Score changes since their start"],["mood","Mood they reported in sessions"]];
 const SHARE_DEFAULT={goals:"yes",readiness:"yes",support:"yes",concerns:"no",scores:"no",mood:"no"};
@@ -285,18 +304,33 @@ const INSIGHT=(()=>{
   /* how often sessions happen */
   function cadence(d,athleteId,today){const ds=(d.sessions||[]).filter(s=>s.athleteId===athleteId&&s.date).map(s=>s.date).sort();if(!ds.length)return {sessions:0,lastDate:null,daysSince:null,meanGap:null};
     const gaps=ds.slice(1).map((x,i)=>dn(x)-dn(ds[i]));return {sessions:ds.length,lastDate:ds[ds.length-1],daysSince:today?Math.round(dn(today)-dn(ds[ds.length-1])):null,meanGap:gaps.length?r2(gaps.reduce((t,x)=>t+x,0)/gaps.length):null}}
+  /* attendance at follow-ups, from the recorded outcomes only (nothing is assumed for follow-ups with no outcome recorded).
+     Rate = held / (held + did not attend + cancelled by the athlete). Moves, and cancellations by the practitioner, do not count against the athlete. */
+  function attendance(d,athleteId,today,recentDays){recentDays=recentDays||90;
+    const ev=[];(d.sessions||[]).filter(s=>s.athleteId===athleteId).forEach(s=>(s.fuLog||[]).forEach(e=>{if(e&&e.res)ev.push(e)}));
+    ev.sort((a,b)=>String(a.ts).localeCompare(String(b.ts)));
+    const n=(r,by)=>ev.filter(e=>e.res===r&&(by===undefined||e.by===by)).length,held=n("held"),noshow=n("noshow"),cA=n("cancelled","athlete"),cM=ev.filter(e=>e.res==="cancelled"&&e.by!=="athlete").length;
+    const resolved=held+noshow+cA,res=ev.filter(e=>e.res==="held"||e.res==="noshow"||(e.res==="cancelled"&&e.by==="athlete"));
+    let streak=0;for(let i=res.length-1;i>=0&&res[i].res!=="held";i--)streak++;
+    const cut=today?new Date(Date.parse(today+"T00:00:00Z")-recentDays*864e5).toISOString():"";
+    return {held,noshow,cancelledByAthlete:cA,cancelledByMe:cM,moved:n("moved"),movedByAthlete:n("moved","athlete"),movedByMe:n("moved","me"),resolved,rate:resolved?r2(held/resolved*100):null,
+      missStreak:streak,movedByAthleteRecent:cut?ev.filter(e=>e.res==="moved"&&e.by==="athlete"&&e.ts>=cut).length:0,
+      since:ev.length?String(ev[0].ts).slice(0,10):null,recent:res.slice(-10).map(e=>e.res==="held"?"held":e.res==="noshow"?"noshow":"cancelled")}}
   /* one athlete in one object */
   function summary(d,athleteId,o,today){const t=series(d,athleteId).map(m=>trend(m,o)),ok=t.filter(x=>x.state==="ok");
     return {athleteId,measures:t,improved:ok.filter(x=>x.verdict==="improved").length,worse:ok.filter(x=>x.verdict==="worse").length,steady:ok.filter(x=>x.verdict==="steady").length,
       mood:mood(d,athleteId),cadence:cadence(d,athleteId,today)}}
   /* the same measure across athletes (possible because a measure keeps one mid everywhere) */
   function acrossAthletes(d,mid,o){return (d.athletes||[]).map(a=>{const m=series(d,a.id).find(x=>x.mid===mid);return m?{athleteId:a.id,athlete:a.name,...trend(m,o)}:null}).filter(Boolean)}
-  return {series,trend,compareWindows,aroundCompetition,mood,cadence,summary,acrossAthletes,settings:()=>({changePct:db.settings.changePct})}})();
+  return {series,trend,compareWindows,aroundCompetition,mood,cadence,attendance,summary,acrossAthletes,settings:()=>({changePct:db.settings.changePct})}})();
 const stepTxt=x=>{const st=STYPES[x&&x.stype];return st&&st.step!=null?`Changes smaller than ${st.step} ${st.unit} are called steady.`:`Changes under ${db.settings.changePct}% are called steady.`};
 const dirTxt=d=>d==="lower"?"lower is better":d==="none"?"no better direction on its own":"higher is better";
 function attention(a){
   const r=[];const s=sess(a.id),ls=s[s.length-1],t=today();
   openSteps(a.id).filter(x=>x.due&&x.due<t).forEach(x=>r.push({lvl:"bad",txt:"Overdue next step: "+x.nextStep+" (due "+fmt(x.due)+")"}));
+  {const at=INSIGHT.attendance(db,a.id,t);
+   if(at.missStreak>=2)r.push({lvl:"warn",txt:"Missed the last "+at.missStreak+" follow-ups in a row"});
+   if(at.movedByAthleteRecent>=3)r.push({lvl:"info",txt:"Asked to move "+at.movedByAthleteRecent+" follow-ups in the last "+FU_RECENT+" days"})}
   if(!ls)r.push({lvl:"warn",txt:"No session recorded yet"});
   else if(days(ls.date,t)>db.settings.staleDays)r.push({lvl:"warn",txt:"No session for "+days(ls.date,t)+" days"});
   const moods=s.filter(x=>x.mood);
@@ -512,8 +546,22 @@ const A={
   if(tg.length&&!an){toast("Write the note for the athlete, or untick the tags.");e.target.querySelector("textarea[name=athNote]").focus();return}
   s.athleteNote=an;s.tags=an?tg:[];s.readOn="";if(!s.nextStep){s.due="";s.dueTime=""}
   db.sessions.push(s);delete db.drafts[S.id];log("Added session note",S.id);S.edit=null;render();toast(s.nextStep?"Session saved. Next follow-up "+fmtST(s.due,s.dueTime)+".":"Session saved.")},
- doneStep(id){const s=db.sessions.find(x=>x.id===id);undoable("Mark next step done",()=>{s.done=true;s.doneDate=today();log("Marked next step done",s.athleteId)},"Marked done: "+s.nextStep)},
- editSession(id){const s0=db.sessions.find(x=>x.id===id);if(!s0||s0.done){toast("This session is marked done, so it is locked.");return}S.sedit=id;render();setTimeout(()=>{const el=document.querySelector("#sedit textarea");el&&el.focus()},0)},
+ doneStep(id){const s=db.sessions.find(x=>x.id===id);if(!s)return;undoable("Mark next step done",()=>{fuAdd(s,{res:"held"});s.done=true;s.doneDate=today();log("Marked next step done",s.athleteId)},"Marked done: "+s.nextStep)},
+ /* the follow-up did not happen: ask what happened (moved, did not attend, cancelled) on the athlete's Sessions tab */
+ fuAsk(id){const s=db.sessions.find(x=>x.id===id);if(!s||fuClosed(s))return;S.fu=id;if(!(S.view==="athlete"&&S.id===s.athleteId&&S.tab==="sessions")){A.go("athlete",s.athleteId,"sessions");S.fu=id;render()}else render();setTimeout(()=>{const el=document.getElementById("fuform");if(el)el.scrollIntoView({block:"center"})},0)},
+ fuCancel(){S.fu=null;render()},
+ fuSave(e,id){e.preventDefault();const s=db.sessions.find(x=>x.id===id);if(!s||fuClosed(s)){S.fu=null;render();return}
+  const f=new FormData(e.target),res=f.get("res"),by=f.get("by")==="me"?"me":"athlete",to=f.get("to")||"",toTime=to?(f.get("toTime")||""):"",note=(f.get("note")||"").trim().slice(0,500);
+  if(!["moved","noshow","cancelled"].includes(res)){toast("Choose what happened.");return}
+  if(res==="moved"&&!to){toast("Pick the new date.");e.target.querySelector("input[name=to]").focus();return}
+  if(to&&to===s.due&&toTime===(s.dueTime||"")){toast("That is the same date and time.");return}
+  const label=res==="moved"?"Moved the follow-up":res==="noshow"?"Recorded a missed follow-up":"Cancelled the follow-up";
+  undoable(label,()=>{fuAdd(s,{res,by:res==="noshow"?"athlete":by,note,...(to?{to:{due:to,dueTime:toTime}}:{})});
+    if(to){s.due=to;s.dueTime=toTime;delete s.fuEnd}else s.fuEnd=res;
+    S.fu=null;log(label,s.athleteId)},
+   res==="moved"?"Follow-up moved to "+fmtT(to,toTime)+".":to?"Recorded, and rebooked for "+fmtT(to,toTime)+".":"Recorded. The follow-up is closed.")},
+ fuReopen(id){const s=db.sessions.find(x=>x.id===id);if(!s||!fuClosed(s))return;undoable("Reopen a follow-up",()=>{fuAdd(s,{res:"reopened"});s.done=false;delete s.doneDate;delete s.fuEnd;log("Reopened a follow-up",s.athleteId)},"Reopened. You can edit it again and record what happened.")},
+ editSession(id){const s0=db.sessions.find(x=>x.id===id);if(!s0||s0.done){toast("This session is marked done, so it is locked. Use Reopen if it needs correcting.");return}S.sedit=id;render();setTimeout(()=>{const el=document.querySelector("#sedit textarea");el&&el.focus()},0)},
  cancelEdit(){S.sedit=null;render()},
  saveSession(e){e.preventDefault();const s=db.sessions.find(x=>x.id===S.sedit);if(!s)return;if(s.done){S.sedit=null;render();toast("This session is marked done, so it is locked.");return}const f=new FormData(e.target),ns=(f.get("nextStep")||"").trim(),due=f.get("due")||"";
   if(!f.get("date")){toast("Add the session date.");return}
@@ -523,7 +571,9 @@ const A={
   if(an!==(s.athleteNote||""))s.readOn="";
   const was=JSON.stringify([s.date,s.note||"",s.mood==null?null:s.mood,s.cue||"",s.nextStep||"",s.due||"",s.dueTime||"",s.athleteNote||"",s.tags||[]]);
   s.athleteNote=an;s.tags=an?tg:[];
+  const oldDue=s.due||"",oldTime=s.dueTime||"";
   s.date=f.get("date");s.note=f.get("note")||"";s.mood=f.get("mood")?+f.get("mood"):null;s.cue=(f.get("cue")||"").trim();s.nextStep=ns;s.due=ns?due:"";s.dueTime=ns?(f.get("dueTime")||""):"";
+  if(oldDue&&s.due&&(oldDue!==s.due||oldTime!==s.dueTime)){const keep=[s.due,s.dueTime];s.due=oldDue;s.dueTime=oldTime;fuAdd(s,{res:"moved",by:"edit",to:{due:keep[0],dueTime:keep[1]}});s.due=keep[0];s.dueTime=keep[1]}
   const changed=JSON.stringify([s.date,s.note,s.mood,s.cue,s.nextStep,s.due,s.dueTime,s.athleteNote,s.tags])!==was;if(changed){s.editedOn=new Date().toISOString();s.edits=(s.edits||0)+1}
   log("Edited session note",s.athleteId);S.sedit=null;save();render();toast(changed?"Session updated and marked as edited.":"Nothing was changed.")},
  delSession(id){const s=db.sessions.find(x=>x.id===id);undoable("Delete session note",()=>{db.sessions=db.sessions.filter(x=>x.id!==id);log("Deleted session note",s.athleteId)},"Session note deleted")},
@@ -732,7 +782,7 @@ function vHome(){
    :`<div class="caught">${ic("check",'style="color:var(--ok)"')}<div><b>All caught up.</b><p class="mute small" style="margin:0">Nobody flagged. Flags come from overdue next steps, long gaps, low mood ratings and scores worse than baseline.</p></div></div>`}
    ${setup.length?`<h3>Record setup <span class="mute small">(not alerts)</span></h3>${setup.map(x=>`<span class="tag">${esc(x.a.name)}: ${x.r.map(q=>esc(q.txt)).join(" · ")}</span>`).join("")}`:""}</div></div>
   <div class="card" id="dues"><div class="hd"><h2>Next steps due within 7 days or overdue (${due.length})</h2></div>
-   ${due.length?`<div class="tw"><table class="duet"><tr class="thr"><th>Athlete</th><th>Next step</th><th>When / where</th><th>Follow-up</th><th></th></tr>${due.map(x=>`<tr><td><div class="row">${av(x.a.name)}<a href="#" data-onclick="A.go('athlete','${x.a.id}');return false">${esc(x.a.name)}</a></div></td><td>${esc(x.s.nextStep)}${x.s.cue?`<div class="cuein small mute">when ${esc(x.s.cue)}</div>`:""}</td><td class="mute cuec">${esc(x.s.cue||"–")}</td><td><span class="tag ${x.s.due<t?"bad":"warn"}">${x.s.due<t?"Overdue · ":""}${fmtST(x.s.due,x.s.dueTime)}</span></td><td><button class="b sm sec" data-onclick="A.doneStep('${x.s.id}')">Mark done</button></td></tr>`).join("")}</table></div>`:'<div class="empty">Nothing due this week.</div>'}</div>
+   ${due.length?`<div class="tw"><table class="duet"><tr class="thr"><th>Athlete</th><th>Next step</th><th>When / where</th><th>Follow-up</th><th></th></tr>${due.map(x=>`<tr><td><div class="row">${av(x.a.name)}<a href="#" data-onclick="A.go('athlete','${x.a.id}');return false">${esc(x.a.name)}</a></div></td><td>${esc(x.s.nextStep)}${x.s.cue?`<div class="cuein small mute">when ${esc(x.s.cue)}</div>`:""}</td><td class="mute cuec">${esc(x.s.cue||"–")}</td><td><span class="tag ${x.s.due<t?"bad":"warn"}">${x.s.due<t?"Overdue · ":""}${fmtST(x.s.due,x.s.dueTime)}</span></td><td><button class="b sm sec" data-onclick="A.doneStep('${x.s.id}')">Done</button> <button class="b sm sec" data-onclick="A.fuAsk('${x.s.id}')">Did not happen</button></td></tr>`).join("")}</table></div>`:'<div class="empty">Nothing due this week.</div>'}</div>
   </div>
   <aside class="rp stack">
    <div class="card"><div class="hd"><h2>Competition radar</h2><span style="flex:1"></span><span class="tag">Next 21 days</span></div>${radar.length?`<div class="list">${radar.map(c=>{const a=ath(c.athleteId),dd=days(t,c.date);return `<div class="it">${av(a.name)}<div class="tx"><b>${esc(c.name)}</b><span class="mute small">${esc(a.name)} · ${fmtR(c)}</span><div><span class="pri sm p${c.priority}" title="Priority ${c.priority}">${c.priority}</span><span class="tag ${dd<=7?"warn":""}">${cStat(c)}</span>${c.plan?'<span class="tag ok">Plan ready</span>':`<span class="tag ${dd<=7?(c.priority==="A"?"bad":"warn"):""}">No plan yet</span>`}</div></div><button class="go" data-onclick="A.go('athlete','${a.id}','comps')" aria-label="Open competitions for ${esc(a.name)}">${ic("arrow")}</button></div>`}).join("")}</div>`:`<div class="empty small">No competitions in the next three weeks. Add them from an athlete's Competitions tab.</div>`}</div>
@@ -744,10 +794,10 @@ function vHome(){
   </aside></div>`;
 }
 function calCard(){const now=new Date();const c=S.cal||{y:now.getFullYear(),m:now.getMonth()};const first=new Date(c.y,c.m,1);const start=new Date(first);start.setDate(1-((first.getDay()+6)%7));const t=today();
-  const sd=new Set(db.sessions.map(s=>s.date)),dd=new Set(db.sessions.filter(s=>s.nextStep&&!s.done&&s.due).map(s=>s.due)),cpd=new Set();db.comps.forEach(c=>{for(let i=0;i<cLen(c)&&i<60;i++)cpd.add(addDays(c.date,i))});let cells="";
+  const sd=new Set(db.sessions.map(s=>s.date)),dd=new Set(db.sessions.filter(s=>fuOpen(s)&&s.due).map(s=>s.due)),cpd=new Set();db.comps.forEach(c=>{for(let i=0;i<cLen(c)&&i<60;i++)cpd.add(addDays(c.date,i))});let cells="";
   const cr=new Set();db.comps.forEach(c=>{if(cLen(c)>1)for(let i=0;i<cLen(c)&&i<60;i++)cr.add(addDays(c.date,i))});
   for(let i=0;i<42;i++){const x=new Date(start);x.setDate(start.getDate()+i);const d=iso(x),a=sd.has(d),b=dd.has(d),k=cpd.has(d);cells+=`<button class="${x.getMonth()!==c.m?"out ":""}${a||b||k?"has ":""}${cr.has(d)?"cr ":""}${d===t?"td ":""}${S.calDay===d?"sel":""}" data-onclick="A.calDay('${d}')" aria-label="${fmt(d)}${a?", session":""}${b?", follow-up":""}${k?", competition":""}">${x.getDate()}${a||b||k?`<span class="dts">${a?'<b class="ds"></b>':""}${b?'<b class="dd"></b>':""}${k?'<b class="dc"></b>':""}</span>`:""}</button>`}
-  let det="";if(S.calDay){const ss=db.sessions.filter(s=>s.date===S.calDay),du=db.sessions.filter(s=>s.due===S.calDay&&s.nextStep&&!s.done),cc=db.comps.filter(c=>c.date<=S.calDay&&cEnd(c)>=S.calDay&&ath(c.athleteId));det=`<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:8px" class="small"><b>${fmtS(S.calDay)}</b>${ss.map(s=>`<div>Session · <a href="#" data-onclick="A.go('athlete','${s.athleteId}','sessions');return false">${esc((ath(s.athleteId)||{}).name)}</a></div>`).join("")}${du.map(s=>`<div>Follow-up${s.dueTime?" · "+tmS(s.dueTime):""} · <a href="#" data-onclick="A.go('athlete','${s.athleteId}','sessions');return false">${esc((ath(s.athleteId)||{}).name)}</a>: ${esc(s.nextStep)}</div>`).join("")}${cc.map(c=>`<div>Competition · <a href="#" data-onclick="A.go('athlete','${c.athleteId}','comps');return false">${esc(ath(c.athleteId).name)}: ${esc(c.name)}</a>${cLen(c)>1?` <span class="mute">(day ${days(c.date,S.calDay)+1} of ${cLen(c)})</span>`:""}</div>`).join("")}${!ss.length&&!du.length&&!cc.length?'<div class="mute">Nothing on this day.</div>':""}</div>`}
+  let det="";if(S.calDay){const ss=db.sessions.filter(s=>s.date===S.calDay),du=db.sessions.filter(s=>s.due===S.calDay&&fuOpen(s)),cc=db.comps.filter(c=>c.date<=S.calDay&&cEnd(c)>=S.calDay&&ath(c.athleteId));det=`<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:8px" class="small"><b>${fmtS(S.calDay)}</b>${ss.map(s=>`<div>Session · <a href="#" data-onclick="A.go('athlete','${s.athleteId}','sessions');return false">${esc((ath(s.athleteId)||{}).name)}</a></div>`).join("")}${du.map(s=>`<div>Follow-up${s.dueTime?" · "+tmS(s.dueTime):""} · <a href="#" data-onclick="A.go('athlete','${s.athleteId}','sessions');return false">${esc((ath(s.athleteId)||{}).name)}</a>: ${esc(s.nextStep)}</div>`).join("")}${cc.map(c=>`<div>Competition · <a href="#" data-onclick="A.go('athlete','${c.athleteId}','comps');return false">${esc(ath(c.athleteId).name)}: ${esc(c.name)}</a>${cLen(c)>1?` <span class="mute">(day ${days(c.date,S.calDay)+1} of ${cLen(c)})</span>`:""}</div>`).join("")}${!ss.length&&!du.length&&!cc.length?'<div class="mute">Nothing on this day.</div>':""}</div>`}
   return `<div class="card"><div class="hd" style="flex-wrap:nowrap"><h2>Calendar</h2><span style="flex:1"></span><button class="b sec sm" style="padding:0;width:34px" data-onclick="A.cal(-1)" aria-label="Previous month">‹</button><span class="small" style="min-width:72px;text-align:center;white-space:nowrap">${first.toLocaleDateString(undefined,{month:"short",year:"numeric"})}</span><button class="b sec sm" style="padding:0;width:34px" data-onclick="A.cal(1)" aria-label="Next month">›</button></div>
   <div class="cal">${["M","T","W","T","F","S","S"].map(d=>`<div class="dw">${d}</div>`).join("")}${cells}</div><div class="legend" style="margin-top:8px"><span><b class="lgd" style="background:var(--teal)"></b>Session</span><span><b class="lgd" style="background:var(--gold)"></b>Follow-up</span><span><b class="lgd" style="background:var(--pink)"></b>Competition</span></div>${det}</div>`}
 function vAthletes(){
@@ -807,7 +857,7 @@ function tOverview(a){
   </div><div class="ovs">
     <div class="card o-ls"><div class="hd"><h2>Last session</h2><span style="flex:1"></span><button class="b sm" data-onclick="A.tab('sessions')">+ New session</button></div>
       ${l?`<div class="o-when"><b style="color:var(--ink)">${fmt(l.date)}</b>${l.mood?`<span class="tag">mood ${l.mood}/5</span>`:""}</div><blockquote>${esc(l.note)||'<span class="mute">No note.</span>'}</blockquote>`:'<div class="o-empty">No session recorded yet.</div>'}
-      <h3 style="margin:0 0 4px">Open next steps</h3>${ops.length?ops.map(s=>`<div class="o-stp"><button class="o-bx" data-onclick="A.doneStep('${s.id}')" aria-label="Mark done: ${esc(s.nextStep)}" title="Mark done"></button><div><b>${esc(s.nextStep)}</b>${s.cue?`<div class="small mute">When ${esc(s.cue)}</div>`:""}<div class="small"><span class="tag ${s.due&&s.due<t?"bad":""}">${s.due&&s.due<t?"Overdue · ":"Follow-up "}${fmtT(s.due,s.dueTime)}</span></div></div></div>`).join(""):'<span class="mute small">None.</span>'}</div>
+      <h3 style="margin:0 0 4px">Open next steps</h3>${ops.length?ops.map(s=>`<div class="o-stp"><button class="o-bx" data-onclick="A.doneStep('${s.id}')" aria-label="Mark done: ${esc(s.nextStep)}" title="Mark done"></button><div><b>${esc(s.nextStep)}</b>${s.cue?`<div class="small mute">When ${esc(s.cue)}</div>`:""}<div class="small"><span class="tag ${s.due&&s.due<t?"bad":""}">${s.due&&s.due<t?"Overdue · ":"Follow-up "}${fmtT(s.due,s.dueTime)}</span> <button class="b sm sec" data-onclick="A.fuAsk('${s.id}')">Did not happen</button></div></div></div>`).join(""):'<span class="mute small">None.</span>'}</div>
     ${nc?`<div class="card"><div class="o-cd"><div class="o-cdn">${cOn(nc,t)&&cLen(nc)>1?`<div><b>Day ${days(nc.date,t)+1}</b><span>of ${cLen(nc)}</span></div>`:`<div><b>${Math.max(0,days(t,nc.date))}</b><span>day${days(t,nc.date)===1?"":"s"}</span></div>`}</div><div><div class="small mute">Next competition · priority ${esc(nc.priority)}</div><b>${esc(nc.name)}</b><div class="small mute">${fmtR(nc)}</div></div></div><div class="row" style="margin-top:12px">${nc.plan?`<span class="tag ok">Plan ready${nc.plan.readiness?" · readiness "+nc.plan.readiness+"/5":""}</span>`:'<span class="tag warn">No pre-competition plan yet</span>'}<span style="flex:1"></span><button class="b sm ${nc.plan?"sec":""}" data-onclick="A.tab('comps')">${nc.plan?"View plan":"Make the plan"}</button></div></div>`:""}
     ${c.pct<100?`<div class="card"><div class="hd"><h2>Finish setting up</h2><span style="flex:1"></span>${ring(c.pct,40)}</div><p class="small mute" style="margin:0 0 10px">${c.st.filter(x=>!x[1]).map(x=>esc(x[0])).join(" · ")}</p><button class="b sm" data-onclick="A.tab('${setupStep}')">Do the next step</button></div>`:""}
   </div></div></div>`;
@@ -847,6 +897,12 @@ function athScreen(a){
   <h3>What we agreed</h3>${steps.length?`<ul>${steps.map(s=>`<li><b>${esc(s.nextStep)}</b>${s.cue?" · "+esc(s.cue):""}<br><span class="small">Next catch-up: ${fmtST(s.due,s.dueTime)}</span></li>`).join("")}</ul>`:none("Nothing is waiting to be done right now.")}
   ${all.length?`<h3>Notes for you</h3>${notes.map(s=>`<div class="an${s.readOn?"":" nw"}"><div><b>${fmt(s.date)}</b> ${tagChips(s)}${s.readOn?`<span class="tg rd noprint">Read ${fmt(s.readOn)}</span>`:""}</div><p>${esc(s.athleteNote).replace(/\n/g,"<br>")}</p><div class="noprint">${s.readOn?`<button class="b sm sec" data-onclick="A.readNote('${s.id}',false)">Remove read mark</button>`:`<button class="b sm" data-onclick="A.readNote('${s.id}',true)">Athlete has read this</button>`}</div></div>`).join("")}${all.length>3?`<button class="b sm sec noprint" data-onclick="A.toggle('athAll')">${S.athAll?"Show only the latest 3":"Show all "+all.length+" notes"}</button>`:""}`:""}
   <div class="foot">This page shows only what you and your practitioner chose to show you. It is private to you. Ask your practitioner if you want anything on it explained or changed.</div></div>`}
+const fuForm=s=>`<form class="card" id="fuform" style="margin:10px 0;border-color:var(--acc)" data-onsubmit="A.fuSave(event,'${s.id}')"><h3 style="margin:0 0 8px">What happened to the ${esc(fmtT(s.due,s.dueTime))} follow-up?</h3>
+  <div class="chips" role="radiogroup" aria-label="What happened"><label><input type="radio" name="res" value="moved"><span>Moved to another date</span></label><label><input type="radio" name="res" value="noshow"><span>Did not attend</span></label><label><input type="radio" name="res" value="cancelled"><span>Cancelled</span></label></div>
+  <label class="l" style="margin-top:10px">Who asked? <span class="mute small">(for Moved or Cancelled)</span></label><div class="chips" role="radiogroup" aria-label="Who asked"><label><input type="radio" name="by" value="athlete" checked><span>The athlete</span></label><label><input type="radio" name="by" value="me"><span>I did</span></label></div>
+  <label class="l" style="margin-top:10px">New date <span class="mute small">(needed for Moved; optional to rebook after a missed or cancelled one)</span></label><div class="row"><input class="i" type="date" name="to" style="max-width:190px"><input class="i" type="time" name="toTime" style="max-width:130px" aria-label="New time"></div>
+  <label class="l" for="funote" style="margin-top:10px">Private note <span class="mute small">(optional; stays in your records, never in athlete or coach summaries)</span></label><textarea class="i" id="funote" name="note" maxlength="500" rows="2"></textarea>
+  <div class="row" style="margin-top:12px"><button class="b">Save</button><button type="button" class="b sec" data-onclick="A.fuCancel()">Cancel</button></div></form>`;
 function tSessions(a){
   const list=sess(a.id).slice().reverse(),d=db.drafts[a.id]||{};
   const recent=[...new Set(db.sessions.filter(s=>s.nextStep).sort((x,y)=>y.date.localeCompare(x.date)).map(s=>s.nextStep))].slice(0,4);
@@ -874,7 +930,7 @@ function tSessions(a){
   <details class="more" style="margin-top:14px"${d.athNote||d.cue||d.dueTime?" open":""}><summary>More options: note for the athlete, when and where, follow-up time</summary>
    <div class="f2" style="margin-top:10px"><div><label class="l" for="cue">When / where will they do it?</label><input class="i" id="cue" name="cue" value="${esc(d.cue||"")}" placeholder="e.g. in the call room before each heat"></div><div><label class="l" for="dtm">Follow-up time <span class="mute small">(optional)</span></label><input class="i" id="dtm" type="time" name="dueTime" value="${esc(d.dueTime||"")}" style="max-width:150px"></div></div>
    <div style="margin-top:10px">${noteFields("san",d.athNote,d.tags)}</div></details></form></div>
-  <div class="card" style="margin-top:16px"><h2>History (${list.length})</h2>${list.length?list.map(s=>S.sedit===s.id?editForm(s):`<div class="item"><div class="row"><b>${fmt(s.date)}</b>${s.mood?`<span class="tag">mood ${s.mood}/5</span>`:""}${editedTag(s)}<span style="flex:1"></span>${s.done?`<span class="small mute" title="Marked done, so it can no longer be edited">Locked${s.doneDate?" · done "+fmt(s.doneDate):""}</span>`:`<button class="b sm sec" data-onclick="A.editSession('${s.id}')">Edit</button>`}<button class="b sm sec" data-onclick="A.delSession('${s.id}')">Delete</button></div><p style="margin:6px 0">${esc(s.note)||'<span class="mute">No note.</span>'}</p>${s.athleteNote?`<div class="anote"><div class="small mute">Note for the athlete ${tagChips(s)}</div><p style="margin:4px 0">${esc(s.athleteNote).replace(/\n/g,"<br>")}</p><div class="row">${s.readOn?`<span class="tag ok">Read by the athlete ${fmt(s.readOn)}</span><button class="b sm sec" data-onclick="A.readNote('${s.id}',false)">Remove read mark</button>`:`<span class="tag">Not marked as read</span><button class="b sm sec" data-onclick="A.readNote('${s.id}',true)">Athlete has read this</button>`}</div></div>`:""}${s.nextStep?`<span class="tag ${s.done?"ok":s.due<today()?"bad":""}">${s.done?"Done":"Next step"}: ${esc(s.nextStep)} · follow-up ${fmtT(s.due,s.dueTime)}</span>${s.cue?`<span class="small mute"> when ${esc(s.cue)}</span>`:""}${s.done?"":` <button class="b sm sec" data-onclick="A.doneStep('${s.id}')" title="Marking done locks this session so it can't be edited">Mark done</button>`}`:""}</div>`).join(""):'<div class="empty">No sessions yet.</div>'}</div>`;
+  <div class="card" style="margin-top:16px"><h2>History (${list.length})</h2>${list.length?list.map(s=>S.sedit===s.id?editForm(s):`<div class="item"><div class="row"><b>${fmt(s.date)}</b>${s.mood?`<span class="tag">mood ${s.mood}/5</span>`:""}${editedTag(s)}<span style="flex:1"></span>${s.done?`<span class="small mute" title="Marked done, so it can no longer be edited">Locked${s.doneDate?" · done "+fmt(s.doneDate):""}</span>`:`<button class="b sm sec" data-onclick="A.editSession('${s.id}')">Edit</button>`}<button class="b sm sec" data-onclick="A.delSession('${s.id}')">Delete</button></div><p style="margin:6px 0">${esc(s.note)||'<span class="mute">No note.</span>'}</p>${s.athleteNote?`<div class="anote"><div class="small mute">Note for the athlete ${tagChips(s)}</div><p style="margin:4px 0">${esc(s.athleteNote).replace(/\n/g,"<br>")}</p><div class="row">${s.readOn?`<span class="tag ok">Read by the athlete ${fmt(s.readOn)}</span><button class="b sm sec" data-onclick="A.readNote('${s.id}',false)">Remove read mark</button>`:`<span class="tag">Not marked as read</span><button class="b sm sec" data-onclick="A.readNote('${s.id}',true)">Athlete has read this</button>`}</div></div>`:""}${s.nextStep?`<span class="tag ${s.done?"ok":s.fuEnd?"warn":s.due<today()?"bad":""}">${s.done?"Done":s.fuEnd?FU_LABEL[s.fuEnd]:"Next step"}: ${esc(s.nextStep)} · follow-up ${fmtT(s.due,s.dueTime)}</span>${s.cue?`<span class="small mute"> when ${esc(s.cue)}</span>`:""}${fuClosed(s)?` <button class="b sm sec" data-onclick="A.fuReopen('${s.id}')" title="Reopen to correct what was recorded; the history is kept">Reopen</button>`:` <button class="b sm sec" data-onclick="A.doneStep('${s.id}')" title="Marking done locks this session so it can't be edited">Done</button> <button class="b sm sec" data-onclick="A.fuAsk('${s.id}')">Did not happen</button>`}${S.fu===s.id?fuForm(s):""}${(s.fuLog||[]).length?`<details class="fuh small" style="margin-top:6px"><summary>Follow-up history (${s.fuLog.length})</summary><ul style="margin:6px 0 0;padding-left:18px">${s.fuLog.map(e=>`<li>${esc(fuLine(e))}</li>`).join("")}</ul></details>`:""}`:""}</div>`).join(""):'<div class="empty">No sessions yet.</div>'}</div>`;
 }
 /* performance profile scores: importance and self-rating out of 10; gap = importance - rating, shown as % of the 10-point scale */
 const isProf=x=>x.kind==="profile"&&typeof x.importance==="number";
@@ -898,7 +954,12 @@ function tProgress(a){
   const ser=seriesBy(a.id),moods=sess(a.id).filter(s=>s.mood).map(s=>({date:s.date,v:s.mood}));
   const cards=Object.entries(ser).map(([n,li])=>{const c=change(li);const pts=li.map(x=>({date:x.date,v:x.score,base:x.baseline}));const lower=li[0].dir==="lower";
    return `<div class="card"><div class="hd"><h2>${esc(n)}</h2>${c?`<span class="tag ${c.verdict==="improved"?"ok":c.verdict==="worse"?"bad":""}">${c.verdict}</span>`:""}</div>${spark(pts)}${c?`<p>${c.diff>=0?"Up":"Down"} <b>${STYPES[c.last.stype]&&STYPES[c.last.stype].step!=null?Math.round(Math.abs(c.diff)*100)/100+" "+STYPES[c.last.stype].s:Math.abs(c.pct).toFixed(0)+"%"}</b> from baseline (${c.base.score} → ${c.last.score}). ${li[0].dir==="none"?`This measure has no better direction on its own, so the change is <b>${c.verdict}</b>; read it with the athlete.`:`On this measure ${lower?"a lower":"a higher"} score is better, so this is <b>${c.verdict}</b>.`}</p><p class="small mute">Based on ${c.n} scores${c.n<3?"; with fewer than three, treat this as provisional":""}. ${stepTxt(c.last)} A score is a prompt for a conversation with the athlete, not a diagnosis.</p>`:'<p class="mute">Baseline only. Add a later score to see change.</p>'}</div>`}).join("");
-  return `<div class="g2" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">${cards}${moods.length?`<div class="card"><h2>Mood rating at sessions (1–5)</h2>${spark(moods,{min:1,max:5})}<p class="small mute">The athlete's own rating, as entered at each session.</p></div>`:""}</div>${!cards&&!moods.length?'<div class="empty">Nothing to chart yet. Add assessment scores or mood ratings.</div>':""}`;
+  const at=INSIGHT.attendance(db,a.id,today()),dot={held:"var(--ok,#177D69)",noshow:"var(--bad,#c0392b)",cancelled:"var(--warn,#D3A32D)"},
+   att=`<div class="card noprint att"><div class="hd"><h2>Attendance at follow-ups</h2><span class="tag">Private</span></div>${at.resolved||at.moved||at.cancelledByMe?`${at.resolved>=3?`<div style="font-size:30px;font-weight:700">${Math.round(at.rate)}%</div><p class="small mute" style="margin:0 0 6px">${at.held} of ${at.resolved} follow-ups attended</p>`:`<p style="margin:0 0 6px"><b>${at.held}</b> of ${at.resolved} follow-ups attended <span class="small mute">(a percentage appears after three)</span></p>`}
+   ${at.recent.length?`<div class="row" style="gap:5px;margin:6px 0" aria-label="Last ${at.recent.length} outcomes, oldest first">${at.recent.map(r=>`<span title="${r==="held"?"Attended":r==="noshow"?"Did not attend":"Cancelled by the athlete"}" style="width:14px;height:14px;border-radius:50%;background:${dot[r]}"></span>`).join("")}</div><p class="small mute" style="margin:0">Green attended, red did not attend, gold cancelled by the athlete. Oldest first.</p>`:""}
+   <div class="kv"><span>Did not attend</span><b>${at.noshow}</b></div><div class="kv"><span>Cancelled by the athlete</span><b>${at.cancelledByAthlete}</b></div><div class="kv"><span>Moved at the athlete's request</span><b>${at.movedByAthlete}</b></div><div class="kv"><span>Moved or cancelled by you</span><b>${at.movedByMe+at.cancelledByMe}</b></div>
+   <p class="small mute" style="margin-top:8px">Counted from ${fmt(at.since)}, when outcomes were first recorded. Follow-ups you moved or cancelled yourself do not count against the athlete. This stays in your records only: it is never in athlete or coach summaries, and it does not print.</p>`:'<p class="mute small" style="margin:0">Nothing recorded yet. When a follow-up passes, mark it Done or Did not happen on the Sessions tab and attendance builds up here.</p>'}</div>`;
+  return `<div class="g2" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">${att}${cards}${moods.length?`<div class="card"><h2>Mood rating at sessions (1–5)</h2>${spark(moods,{min:1,max:5})}<p class="small mute">The athlete's own rating, as entered at each session.</p></div>`:""}</div>${!cards&&!moods.length?'<div class="empty">No scores or mood ratings to chart yet.</div>':""}`;
 }
 function resultsCard(a){const t=today();
   if(S.tb)return builderHTML();
@@ -1133,7 +1194,7 @@ const alSet=p=>alWrite(AL_CFG,Object.assign(alCfg(),p));
 function alClear(keepCfg){try{localStorage.removeItem(AL_SCH);localStorage.removeItem(AL_FIRED);if(!keepCfg)localStorage.removeItem(AL_CFG)}catch(e){}}
 const alAt=(d,t)=>new Date(d+"T"+t+":00").getTime(),alN=(k,w)=>k+" "+w+(k===1?"":"s");
 /* What is on one day, from the records. Follow-ups switched off in the notification centre are left out here too. */
-function alDay(d){const P=notifPrefs(),st=P.followups?db.sessions.filter(s=>s.nextStep&&!s.done&&s.due&&ath(s.athleteId)):[],
+function alDay(d){const P=notifPrefs(),st=P.followups?db.sessions.filter(s=>fuOpen(s)&&s.due&&ath(s.athleteId)):[],
   timed=st.filter(s=>s.due===d&&s.dueTime).sort((a,b)=>a.dueTime.localeCompare(b.dueTime));
   return {st,timed,untimed:st.filter(s=>s.due===d&&!s.dueTime),over:st.filter(s=>s.due<d),cc:P.competitions?db.comps.filter(c=>ath(c.athleteId)&&c.date<=d&&cEnd(c)>=d):[]}}
 function alBrief(x,withOver,names){const b=[];
