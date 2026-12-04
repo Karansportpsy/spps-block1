@@ -33,7 +33,7 @@
           else p=wrap(call("get_vault",{},uid()));
           return p.then(res,rej)}
       };return b}
-    async function rpc(name,params){if(name==="save_vault")return wrap(call("save_vault",params,uid()));if(name==="delete_my_account")return wrap(call("delete_account",{},uid()));return {error:err("unknown rpc")}}
+    async function rpc(name,params){if(name==="save_vault")return wrap(call("save_vault",params,uid()));if(name==="delete_my_account")return wrap(call("delete_account",{},uid()));if(name==="get_push_public_key")return wrap(call("push_key",{},uid()));if(name==="register_push_subscription")return wrap(call("push_register",params,uid()));if(name==="unregister_push_subscription")return wrap(call("push_unregister",params,uid()));if(name==="sync_push_schedule")return wrap(call("push_sync",params,uid()));return {error:err("unknown rpc")}}
     return {auth,from,rpc}
   }
   window.supabase={createClient};

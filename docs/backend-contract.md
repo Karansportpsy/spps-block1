@@ -39,3 +39,15 @@ Return shapes follow `{ data, error }` unless noted. `error` is `null` on succes
 The envelope payload is the encrypted JSON record. `schema` is its version; `migrate()` upgrades older records on
 load and refuses newer ones. Every athlete, session, score, result, competition, tool, coach summary and disclosure has
 `id`, `created` and `updated`. Every score has `mid`, the measure id shared by all scores of the same measure.
+
+## DATA.reminders (optional: reminders when the app is closed)
+Opt-in, per device. Needs a push service and a scheduler on the backend. The server holds reminder times and generic text only.
+
+| Call | Purpose |
+|---|---|
+| `publicKey()` | The VAPID public key the browser subscribes with (`null` until the sender has run once). |
+| `register(endpoint, p256dh, auth)` | Stores this browser's push subscription. An endpoint moves to the newest account that registers it. At most 10 devices per account. |
+| `unregister(endpoint)` | Removes the subscription and its reminders. |
+| `sync(endpoint, items)` | Replaces this device's unsent reminders. `items`: up to 300 of `{key, at (ms since epoch), grace (seconds), title (80), body (160), go: "home"\|"notifs"}`. Sent reminders are kept so none repeats; keys starting `test:` are left alone. |
+
+A sender (here the `send-reminders` edge function, woken each minute by pg_cron only when something is due) claims due rows, sends a Web Push message with `{title, body, go, tag}`, and deletes a subscription the push service reports gone (404 or 410). Deleting the account deletes every row.

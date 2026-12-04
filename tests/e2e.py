@@ -670,6 +670,67 @@ async def main():
             await pg.screenshot(path=str(ROOT / "tests" / "out" / "phone-alerts.png"))
             ok(await pg.evaluate("document.documentElement.scrollWidth<=innerWidth+1"), "The pop-up settings fit a phone screen")
             await pg.set_viewport_size({"width": 1440, "height": 1000})
+            # v1.23.0: reminders when SPPS is closed (opt in; names never leave the device)
+            await pg.evaluate("""(()=>{window.__cur=null;const fake={endpoint:'https://push.test/endpoint-abc-123456',toJSON(){return {endpoint:this.endpoint,keys:{p256dh:'BHC8hYIc6wi5-epYfg5_CNF0KDVcO1H5AM-TWVoP3OhmvXIKm6kNIvZHuyMuD85uj8fF7_5sjuDfHvEKPi7oxWk',auth:'xxBIZhVsgMRO1XzOlStGTg'}}},unsubscribe:async()=>{window.__cur=null;return true}};
+              PushManager.prototype.getSubscription=async function(){return window.__cur};PushManager.prototype.subscribe=async function(o){window.__subOpts=o;window.__cur=fake;return fake}})()""")
+            await pg.evaluate("""(()=>{db.athletes.push({id:'wpA',name:'WPSECRET Name',sport:'x'});const t=today();apAdd({athleteId:'wpA',date:addDays(t,1),apTime:'10:00'});apAdd({athleteId:'wpA',date:addDays(t,3),apTime:'09:30'});
+              alSet({on:true,names:true,morning:'08:00',eve:'19:00',lead:15,pend:'17:00',bg:false});save();A.go('settings')})()"""); await pg.wait_for_timeout(300)
+            ok(await pg.locator("h3:has-text('When SPPS is closed')").count() == 1 and await pg.locator("button:has-text('Turn on reminders when closed')").count() == 1, "Settings offers reminders when closed, off by default")
+            ok(await pg.evaluate("alCfg().bg===false") and not (await mock(pg, "push_peek", {}, await pg.evaluate("USER.id")))["data"]["subs"], "Nothing is registered with the server until it is switched on")
+            await pg.click("button:has-text('Turn on reminders when closed')"); await pg.wait_for_timeout(900)
+            uid2 = await pg.evaluate("USER.id")
+            wsrv = (await mock(pg, "push_peek", {}, uid2))["data"]
+            ok(await pg.evaluate("alCfg().bg===true") and len(wsrv["subs"]) == 1 and wsrv["subs"][0]["endpoint"] == "https://push.test/endpoint-abc-123456", f"Switching on registers this device ({[s['endpoint'] for s in wsrv['subs']]})")
+            ok(await pg.evaluate("window.__subOpts.userVisibleOnly===true&&window.__subOpts.applicationServerKey.length===65"), "The browser subscribes with the server's public key and shows every push")
+            raw = json.dumps(wsrv["rems"])
+            ok(len(wsrv["rems"]) >= 2 and "WPSECRET" not in raw and "WPSECRET" not in json.dumps(wsrv["subs"]), f"The server holds reminder times without any name ({len(wsrv['rems'])} reminders)")
+            keys = [r["key"] for r in wsrv["rems"]]
+            wids = await pg.evaluate("db.appts.filter(q=>q.athleteId==='wpA').map(q=>q.id)")
+            mine = lambda ks: [k for k in ks if k.startswith('r:') and k.split(':')[1] in wids]
+            ok(len(mine(keys)) == 2 and any(k.startswith("m:") for k in keys), f"Session reminders for the next week and the morning briefings are uploaded ({keys[:4]})")
+            ok(all(r["at"] + r["grace"] * 1000 > 0 and r["title"] and len(r["body"]) <= 160 for r in wsrv["rems"]) and any(r["title"] == "Session in 15 minutes" and "Starts at" in r["body"] for r in wsrv["rems"]), "Reminder text is generic")
+            ok(await pg.locator("text=Reminders reach this device even when SPPS is closed").count() == 1 and "Reminders will now arrive even when SPPS is closed" in await pg.inner_text("#toastMsg"), "Switching on confirms calmly and names the next step")
+            # a change in the records reaches the server list the next time the app runs its check
+            await pg.evaluate("(()=>{const q=db.appts.find(x=>x.athleteId==='wpA'&&x.apTime==='09:30');q.date=addDays(today(),4);save();return alTick()})()"); await pg.wait_for_timeout(700)
+            keys2 = mine([r["key"] for r in (await mock(pg, "push_peek", {}, uid2))["data"]["rems"]])
+            d4 = await pg.evaluate("addDays(today(),4)")
+            ok(len(keys2) == 2 and any(k.split(":")[2] == d4 for k in keys2), f"Moving an appointment replaces its reminder on the server ({keys2})")
+            # a closed-app test is scheduled and survives later syncs
+            await pg.evaluate("A.wpTest()"); await pg.wait_for_timeout(700)
+            ok("test reminder will arrive" in await pg.inner_text("#toastMsg") and any(r["key"].startswith("test:") for r in (await mock(pg, "push_peek", {}, uid2))["data"]["rems"]), "A closed-app test can be scheduled")
+            await pg.evaluate("wpSync(true)"); await pg.wait_for_timeout(500)
+            ok(any(r["key"].startswith("test:") for r in (await mock(pg, "push_peek", {}, uid2))["data"]["rems"]), "A later refresh keeps the test reminder")
+            # the service worker shows a push, tolerates junk, and stays quiet when SPPS is already on screen
+            sw = ctx.service_workers[0]
+            sh = await sw.evaluate("""async()=>{for(const n of await self.registration.getNotifications())n.close();const orig=self.clients.matchAll.bind(self.clients);
+              const fire=async d=>{self.dispatchEvent(new PushEvent('push',{data:d}));await new Promise(r=>setTimeout(r,400))};
+              await fire(JSON.stringify({title:'Session in 15 minutes',body:'Starts at 10:00. Open SPPS for details.',go:'notifs',tag:'r:vis'}));const visible=(await self.registration.getNotifications()).length;
+              self.clients.matchAll=async()=>[];
+              await fire(JSON.stringify({title:'Session in 15 minutes',body:'Starts at 10:00. Open SPPS for details.',go:'notifs',tag:'r:closed'}));
+              await fire('not json');await fire(JSON.stringify({title:'x'.repeat(500),body:5,tag:{}}));
+              const l=(await self.registration.getNotifications()).map(n=>[n.title.length,n.body,n.tag,(n.data||{}).go]);self.clients.matchAll=orig;for(const n of await self.registration.getNotifications())n.close();return {visible,l}}""")
+            ok(sh["visible"] == 0, "A push is not shown on top of SPPS while it is open on screen")
+            ok(any(x[1] == "Starts at 10:00. Open SPPS for details." and x[2] == "r:closed" and x[3] == "notifs" for x in sh["l"]), f"With SPPS closed the push becomes a pop-up that opens the notification centre ({sh['l']})")
+            ok(any(x[0] == 80 and x[1] == "" and x[2] == "spps" for x in sh["l"]), f"Junk ({sh['l']}) or oversized push data is trimmed and still shown safely")
+            # turning off deletes the list; turning pop-ups off does the same
+            await pg.evaluate("A.go('settings')"); await pg.wait_for_timeout(250)
+            await pg.evaluate("A.wpOff()"); await pg.wait_for_timeout(700)
+            wsrv = (await mock(pg, "push_peek", {}, uid2))["data"]
+            ok(await pg.evaluate("alCfg().bg===false&&window.__cur===null") and not wsrv["subs"] and not wsrv["rems"], "Turning it off removes the device and every reminder from the server")
+            ok("list on the server was deleted" in await pg.inner_text("#toastMsg"), "Turning off confirms what happened")
+            await pg.evaluate("A.go('settings')"); await pg.click("button:has-text('Turn on reminders when closed')"); await pg.wait_for_timeout(900)
+            ok(len((await mock(pg, "push_peek", {}, uid2))["data"]["subs"]) == 1, "It can be switched back on")
+            await pg.evaluate("A.alOff()"); await pg.wait_for_timeout(900)
+            wsrv = (await mock(pg, "push_peek", {}, uid2))["data"]
+            ok(not wsrv["subs"] and not wsrv["rems"] and await pg.evaluate("alCfg().bg===false&&alCfg().on===false"), "Turning pop-ups off also stops reminders when closed")
+            # a failed registration changes nothing
+            await pg.evaluate("alSet({on:true,morning:'08:00',pend:'17:00'});PushManager.prototype.subscribe=async function(){throw new Error('blocked')};A.go('settings')"); await pg.wait_for_timeout(250)
+            await pg.click("button:has-text('Turn on reminders when closed')"); await pg.wait_for_timeout(700)
+            ok(await pg.evaluate("alCfg().bg===false") and "Nothing was changed" in await pg.inner_text("#toastMsg"), "If the browser refuses, nothing is switched on and the message says so")
+            src_wp = SRC()
+            ok("wpOffSafe();\n  localStorage.removeItem(cacheKey());await DATA.auth.signOut()" in src_wp, "Signing out removes this device from the server first")
+            ok('addEventListener("push"' in (ROOT / "public" / "sw.js").read_text(), "The service worker handles push messages")
+            await pg.evaluate("(()=>{db.athletes=db.athletes.filter(a=>a.id!=='wpA');db.appts=db.appts.filter(q=>q.athleteId!=='wpA');alSet({names:false,bg:false});save();A.go('home')})()"); await pg.wait_for_timeout(200)
             await pg.evaluate(f"""(()=>{{db.athletes=db.athletes.filter(a=>a.id!=='{al_a}');db.sessions=db.sessions.filter(s=>s.athleteId!=='{al_a}');db.notifs={{}};alClear();A.go('home')}})()"""); await pg.wait_for_timeout(200)
             # activity views: days, weeks, months, years (expected values worked out independently here, not by the app's code)
             import datetime as dt

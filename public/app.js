@@ -2,7 +2,7 @@
 /* ================= Storage (same key as v1: existing records load unchanged) ================= */
 const KEY="spps_block1_v1";
 const LOGO="logo.webp";
-const APP_VERSION="1.22.1"; const LEGAL_VERSION="2026-11-29.2";
+const APP_VERSION="1.23.0"; const LEGAL_VERSION="2026-11-29.2";
 const SCHEMA=4;  /* 4 = interventions are tagged on sessions from a list the practitioner keeps (ivs, session.ivIds);  3 = appointments are their own records (a session keeps the agreed next step and links to one);  1 = records before 1.18 (ids and dates only); 2 = created/updated stamps on every record, measure id (mid) on every score */
 /* Interventions: a short starter list of general techniques (fixed ids, so every device starts with the same ones). The practitioner renames, archives, deletes and adds their own. */
 const IV_START=[["iv-breathing","Breathing and relaxation"],["iv-pmr","Progressive muscle relaxation"],["iv-imagery","Imagery and visualisation"],["iv-selftalk","Self-talk"],["iv-goals","Goal setting"],["iv-routine","Pre-performance routine"],["iv-mindful","Mindfulness and attention training"],["iv-arousal","Arousal regulation"],["iv-cbt","Cognitive restructuring"],["iv-exposure","Graded exposure or return to sport"],["iv-refocus","Refocusing cues"],["iv-confidence","Confidence building"],["iv-psychoed","Psychoeducation"],["iv-motiv","Motivational interviewing"],["iv-bio","Biofeedback or HRV"],["iv-coach","Coach or team consultation"]];
@@ -125,6 +125,11 @@ const DATA=(()=>{
     version:id=>c.from("vault_history").select("envelope,version,saved_at").eq("id",id).maybeSingle(),
     wipe:async userId=>{const a=await c.from("vault_history").delete().eq("user_id",userId),b=await c.from("vaults").delete().eq("user_id",userId);return {error:a.error||b.error||null}}},
    legal:{record:row=>c.from("legal_acceptances").insert(row)},
+   reminders:{
+    publicKey:async()=>{const r=await c.rpc("get_push_public_key");if(r.error)throw r.error;return r.data},
+    register:(endpoint,p256dh,auth)=>c.rpc("register_push_subscription",{p_endpoint:endpoint,p_p256dh:p256dh,p_auth:auth}),
+    unregister:endpoint=>c.rpc("unregister_push_subscription",{p_endpoint:endpoint}),
+    sync:(endpoint,items)=>c.rpc("sync_push_schedule",{p_endpoint:endpoint,p_items:items})},
    account:{remove:()=>c.rpc("delete_my_account")}}})();
 let USER=null;                 /* {id,email} once signed in */
 let REMOTE_V=0;                /* server version this device's copy is based on */
@@ -578,6 +583,7 @@ const A={
   vaultSalt=rnd(16);VAULT=await deriveKey(p,vaultSalt);REMOTE_V=0;db=start;S.unlocked=true;
   log(S.importedLegacy?"Created account record from this device's records":"Created account record");finishUnlock();toast("Your encrypted record is ready. Use the same passcode on every device.")},
  async signOut(){await saveQ;await push();const c=readCache();if(c&&c.dirty&&!confirm("Some changes have not reached your account yet (no connection). Sign out anyway and lose them on this device?"))return;
+  if(alCfg().bg)await wpOffSafe();
   localStorage.removeItem(cacheKey());await DATA.auth.signOut();signedOutReset();S.auth="out";render();toast("Signed out. Records were removed from this device; they stay safe in your account.")},
  async changeLogin(e){e.preventDefault();const f=new FormData(e.target),p=f.get("lp")||"",p2=f.get("lp2")||"";if(p.length<8){toast("Use at least 8 characters.");return}if(p!==p2){toast("The two passwords do not match.");return}
   const {error}=await DATA.auth.setPassword(p);if(error){toast(error.message);return}e.target.reset();log("Changed sign-in password");toast("Sign-in password changed.")},
@@ -747,8 +753,17 @@ const A={
   let p=Notification.permission;if(p==="default"){try{p=await Notification.requestPermission()}catch(e){p="denied"}}
   if(p!=="granted"){render();toast("Pop-ups were not allowed, so nothing was turned on.");return}
   alSet({on:true});alSeed();log("Turned on pop-up alerts on this device");render();A.alTest()},
- alOff(){alSet({on:false});alClear(true);log("Turned off pop-up alerts on this device");render();toast("Pop-ups are off on this device.")},
- alSave(e){e.preventDefault();const f=new FormData(e.target),t=v=>TIME_RE.test(v||"")?v:"";alSet({morning:t(f.get("morning")),eve:t(f.get("eve")),pend:t(f.get("pend")),lead:+f.get("lead"),names:f.has("names")});alSeed();log("Changed pop-up alert settings");render();toast("Pop-up settings saved.")},
+ async alOff(){if(alCfg().bg)await wpOffSafe();alSet({on:false,bg:false});alClear(true);log("Turned off pop-up alerts on this device");render();toast("Pop-ups are off on this device.")},
+ alSave(e){e.preventDefault();const f=new FormData(e.target),t=v=>TIME_RE.test(v||"")?v:"";alSet({morning:t(f.get("morning")),eve:t(f.get("eve")),pend:t(f.get("pend")),lead:+f.get("lead"),names:f.has("names")});alSeed();log("Changed pop-up alert settings");wpSync(true);render();toast("Pop-up settings saved.")},
+ async wpOn(){if(!wpSup()||!USER||!VAULT){toast("Reminders when closed need this browser to support push and you to be signed in and unlocked.");return}
+  if(alPerm()!=="granted"){toast("Turn on pop-ups first.");return}
+  try{await wpSub(true)}catch(e){render();toast(e&&e.message==="not_ready"?"Reminders when closed are not ready yet. Try again in a minute.":"This browser could not set up reminders when closed. Nothing was changed.");return}
+  alSet({bg:true});const ok=await wpSync(true);
+  if(!ok){alSet({bg:false});await wpOffSafe();render();toast("Could not reach the reminder service. Nothing was changed. Check your connection and try again.");return}
+  log("Turned on reminders when SPPS is closed on this device");render();toast("Reminders will now arrive even when SPPS is closed. To check, tap Send a closed-app test, then close SPPS.")},
+ async wpOff(){await wpOffSafe();alSet({bg:false});log("Turned off reminders when SPPS is closed on this device");render();toast("Reminders when closed are off. The list on the server was deleted.")},
+ async wpTest(){const t={key:"test:"+Date.now(),at:Date.now()+20000,grace:600,title:"SPPS closed-app test",body:"If you can see this with SPPS closed, reminders work.",go:"home"},ok=await wpSync(true,[t]);
+  toast(ok?"A test reminder will arrive in about a minute. Close SPPS now to check it reaches you when closed.":"Could not schedule the test. Check your connection and try again.")},
  alTest(){return alShow({key:"test:"+Date.now(),title:"SPPS test pop-up",body:"If you can see this, pop-ups work on this device.",go:"home"})},
  saveNotifPrefs(e){e.preventDefault();const f=new FormData(e.target);db.settings.notif={};NOTIF_CATS.forEach(([k])=>{db.settings.notif[k]=f.has(k)});log("Changed notification choices");save();render();toast("Notification choices saved.")},
  showAthlete(){S.ath=true;S.athAll=false;render();window.scrollTo(0,0)},
@@ -1341,7 +1356,7 @@ function nGC(){const keys=new Set(buildNotifs().map(x=>x.key)),cut=addDays(today
   Object.keys(db.notifs||{}).forEach(k=>{const n=db.notifs[k];if(!keys.has(k)&&(!n||!n.date||n.date<cut)){delete db.notifs[k];ch=true}});if(ch)save()}
 /* ================= Pop-up alerts (this device only) =================
    These choices live in this browser's own storage, not in your encrypted records, so a phone and a laptop each choose for themselves.
-   Pop-ups are worked out and shown on this device while SPPS is open or running in the background. Nothing is sent to a server.
+   Pop-ups are worked out and shown on this device while SPPS is open or running in the background. Nothing is sent to a server unless you opt in to reminders when closed (see wpSync below).
    So that reminders still appear while your records are locked, a plain list of upcoming alert times and counts is kept on this device.
    It holds no names, notes, scores or athlete ids. Names are shown only while SPPS is unlocked and you have ticked the box. */
 const AL_CFG="spps-alerts",AL_SCH="spps-alerts-sched",AL_FIRED="spps-alerts-fired";let GOAFTER=null;
@@ -1349,7 +1364,7 @@ const alRead=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k)||"null");ret
 const alWrite=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const alSup=()=>"Notification" in window,alPerm=()=>alSup()?Notification.permission:"unsupported";
 function alCfg(){const o=alRead(AL_CFG,{}),t=v=>typeof v==="string"&&TIME_RE.test(v)?v:"",L=[-1,0,5,10,15,30,60];
-  return {on:o.on===true,names:o.names===true,lead:L.includes(+o.lead)&&o.lead!==""&&o.lead!=null?+o.lead:15,morning:"morning" in o?t(o.morning):"08:00",eve:t(o.eve),pend:"pend" in o?t(o.pend):"17:00"}}
+  return {on:o.on===true,bg:o.bg===true,names:o.names===true,lead:L.includes(+o.lead)&&o.lead!==""&&o.lead!=null?+o.lead:15,morning:"morning" in o?t(o.morning):"08:00",eve:t(o.eve),pend:"pend" in o?t(o.pend):"17:00"}}
 const alSet=p=>alWrite(AL_CFG,Object.assign(alCfg(),p));
 function alClear(keepCfg){try{localStorage.removeItem(AL_SCH);localStorage.removeItem(AL_FIRED);if(!keepCfg)localStorage.removeItem(AL_CFG)}catch(e){}}
 const alAt=(d,t)=>new Date(d+"T"+t+":00").getTime(),alN=(k,w)=>k+" "+w+(k===1?"":"s");
@@ -1364,8 +1379,8 @@ function alBrief(x,withOver,names){const b=[];
   if(withOver&&x.over.length)b.push(alN(x.over.length,"overdue action"));
   return b.join(" · ")}
 /* Every alert that could fire for today and tomorrow. Needs the records to be open. */
-function alItems(){const C=alCfg(),t=today(),out=[],H=36e5,M=6e4;
-  [t,addDays(t,1)].forEach(d=>{const x=alDay(d),nx=alDay(addDays(d,1));
+function alItems(span){const C=alCfg(),t=today(),out=[],H=36e5,M=6e4;
+  Array.from({length:(span||1)+1},(_,i)=>addDays(t,i)).forEach(d=>{const x=alDay(d),nx=alDay(addDays(d,1));
     if(C.morning&&(x.timed.length+x.untimed.length+x.cc.length+(d===t?x.over.length:0)))
       out.push({key:`m:${d}`,at:alAt(d,C.morning),grace:6*H,kind:"briefing",go:"home",title:"Today in SPPS",body:alBrief(x,d===t,C.names),gt:"Today in SPPS",gb:alBrief(x,d===t,false)});
     if(C.eve&&(nx.timed.length+nx.untimed.length+nx.cc.length))
@@ -1373,7 +1388,7 @@ function alItems(){const C=alCfg(),t=today(),out=[],H=36e5,M=6e4;
     if(C.lead>=0)x.timed.forEach(s=>{if(nHidden(nState(`ap:${s.id}:${s.date}:today`)))return;
       const ti=C.lead?"Session in "+C.lead+" minutes":"Session starting now",g="Starts at "+tmS(s.apTime)+". Open SPPS for details.";
       out.push({key:`r:${s.id}:${d}:${s.apTime}:${C.lead}`,at:alAt(d,s.apTime)-C.lead*M,grace:(C.lead+5)*M,kind:"session",go:"home",title:ti,body:C.names?ath(s.athleteId).name+" · "+tmS(s.apTime):g,gt:ti,gb:g})});
-    if(C.pend){const pd=x.st.filter(q=>q.date<=d),ov=pd.filter(q=>q.date<d).length;
+    if(C.pend&&d<=addDays(t,1)){const pd=x.st.filter(q=>q.date<=d),ov=pd.filter(q=>q.date<d).length;
       if(pd.length){const g=alN(pd.length,"pending action")+(ov?", "+ov+" overdue":""),nm=[...new Set(pd.map(s=>ath(s.athleteId).name))];
         out.push({key:`p:${d}`,at:alAt(d,C.pend),grace:3*H,kind:"pending",go:"notifs",title:"Pending actions",body:C.names?g+" · "+nm.slice(0,3).join(", ")+(nm.length>3?" and "+(nm.length-3)+" more":""):g,gt:"Pending actions",gb:g})}}});
   return out}
@@ -1388,6 +1403,7 @@ function alTick(){const C=alCfg();if(!C.on)return;let items;
   if(VAULT){try{items=alItems()}catch(e){return}
     alWrite(AL_SCH,{ts:Date.now(),items:items.map(x=>({key:x.key,at:x.at,grace:x.grace,kind:x.kind,go:x.go,title:x.gt,body:x.gb}))})}
   else items=alLoad();
+  if(VAULT)wpSync();
   const now=Date.now(),F=alRead(AL_FIRED,{});let ch=false;
   items.filter(x=>x.at<=now&&now<=x.at+x.grace&&!F[x.key]).forEach(x=>{F[x.key]=now;ch=true;alShow(x)});
   Object.keys(F).forEach(k=>{if(now-F[k]>3*864e5){delete F[k];ch=true}});if(ch)alWrite(AL_FIRED,F)}
@@ -1395,6 +1411,44 @@ function alTick(){const C=alCfg();if(!C.on)return;let items;
 function alSeed(){if(!VAULT)return;const F=alRead(AL_FIRED,{}),now=Date.now();try{alItems().forEach(x=>{if(x.at<=now&&now<=x.at+x.grace)F[x.key]=now})}catch(e){}alWrite(AL_FIRED,F)}
 /* Tapping a pop-up opens SPPS on Today or the notification centre. If records are locked it waits until they are unlocked. */
 function alOpen(go){go=go==="notifs"?"notifs":"home";if(VAULT&&S.unlocked)A.go(go);else GOAFTER=go}
+/* ================= Reminders when SPPS is closed (opt in, this device) =================
+   A browser can only show a pop-up while SPPS is closed if a push service wakes it. So, once switched on, this device
+   uploads a short list of upcoming reminder times with the same names-free text as the pop-ups ("Session in 15 minutes").
+   The server never receives names, notes, scores or athlete ids, and each reminder is delivered through the browser's push service. */
+const WP_HASH="spps-wp-hash";
+const wpSup=()=>!!DATA&&"serviceWorker" in navigator&&"PushManager" in window&&alSup();
+const wpBytes=b=>{const p="=".repeat((4-b.length%4)%4),r=atob((b+p).replace(/-/g,"+").replace(/_/g,"/"));return Uint8Array.from(r,c=>c.charCodeAt(0))};
+const wpReady=()=>Promise.race([navigator.serviceWorker.ready,new Promise((_,j)=>setTimeout(()=>j(new Error("sw_timeout")),5000))]);
+async function wpSub(make){const reg=await wpReady();let sub=await reg.pushManager.getSubscription();
+  if(!sub&&make){const key=await DATA.reminders.publicKey();if(!key)throw new Error("not_ready");
+    try{sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:wpBytes(key)})}
+    catch(e){const old=await reg.pushManager.getSubscription();if(old)await old.unsubscribe();sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:wpBytes(key)})}
+    const j=sub.toJSON(),r=await DATA.reminders.register(j.endpoint,j.keys.p256dh,j.keys.auth);if(r.error)throw r.error}
+  return sub}
+/* The list to upload: the next 7 days of the same alerts this device would show, with no names. */
+function wpItems(){const now=Date.now();return alItems(7).filter(x=>x.at+x.grace>now).slice(0,300).map(x=>({key:x.key,at:x.at,grace:Math.round(x.grace/1000),title:x.gt,body:x.gb,go:x.go}))}
+let wpBusy=false;
+async function wpSync(force,extra){const C=alCfg();if(!C.on||!C.bg||!VAULT||!USER||!wpSup()||alPerm()!=="granted"||wpBusy)return false;
+  let items;try{items=wpItems()}catch(e){return false}
+  const h=JSON.stringify(items.map(x=>[x.key,x.at,x.title,x.body])),prev=alRead(WP_HASH,{});
+  if(!force&&!extra&&prev.h===h&&Date.now()-(prev.t||0)<6*36e5)return true;
+  wpBusy=true;
+  try{let sub=await wpSub(true);const r=await DATA.reminders.sync(sub.endpoint,items.concat(extra||[]));
+    if(r.error&&/not_subscribed/.test(r.error.message||"")){try{await sub.unsubscribe()}catch(e){}sub=await wpSub(true);const r2=await DATA.reminders.sync(sub.endpoint,items.concat(extra||[]));if(r2.error)throw r2.error}
+    else if(r.error)throw r.error;
+    alWrite(WP_HASH,{h,t:Date.now()});return true}
+  catch(e){return false}finally{wpBusy=false}}
+const wpOffSafe=()=>Promise.race([wpOff(),new Promise(r=>setTimeout(r,6000))]);
+async function wpOff(){try{const sub=await wpSub(false);if(sub){try{await DATA.reminders.unregister(sub.endpoint)}catch(e){}try{await sub.unsubscribe()}catch(e){}}}catch(e){}
+  try{localStorage.removeItem(WP_HASH)}catch(e){}}
+const wpBlock=C=>{if(!wpSup()||!USER)return "";
+  return `<div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line)"><h3 style="margin:0 0 6px">When SPPS is closed</h3>
+  ${C.bg?`<p class="small"><span class="tag ok">On</span> Reminders reach this device even when SPPS is closed.</p><div class="row"><button type="button" class="b sec" data-onclick="A.wpTest()">Send a closed-app test</button><button type="button" class="b sec" data-onclick="A.wpOff()">Turn off</button></div>`
+  :`<p class="small mute">Pop-ups only appear while SPPS is open. You can also have reminders reach this device when SPPS is closed.</p><button type="button" class="b sec" data-onclick="A.wpOn()">Turn on reminders when closed</button>`}
+  <details class="ivd" style="margin-top:10px"><summary>What is kept on the server</summary><div class="small mute" style="margin-top:8px">
+  <p>To send a reminder while SPPS is closed, a list of upcoming reminder times with short generic text, such as "Session in 15 minutes" or "3 sessions, first at 09:00", is kept on the server for this device. It never holds names, notes, scores or athlete ids, and names never appear in these reminders, even if you show names in pop-ups.</p>
+  <p>Each reminder is delivered through your browser's push service (Google, Apple or Mozilla). Turning this off, signing out or deleting your account deletes the list.</p>
+  <p>The list is refreshed whenever SPPS is open and unlocked on this device. A change made on another device reaches this device's reminders only after you open SPPS here.</p></div></details></div>`};
 function alCard(){const C=alCfg(),p=alPerm(),live=C.on&&p==="granted",ios=/iphone|ipad|ipod/i.test(navigator.userAgent),
   msg=p==="unsupported"?(ios&&!standalone()?"On iPhone and iPad, first add SPPS to your Home Screen (Share, then Add to Home Screen), open it from there, and come back here.":"This browser cannot show pop-ups. SPPS will show a message on screen instead while it is open."):p==="denied"?"Pop-ups are blocked for SPPS in this browser. Allow notifications for this site in your browser or phone settings, then come back here.":"",
   tf=(n,l,v,h)=>`<div><label class="l" for="al-${n}">${l}</label><input class="i" id="al-${n}" type="time" name="${n}" value="${esc(v)}" style="max-width:150px"><span class="small mute" style="display:block;margin-top:4px">${h}</span></div>`;
@@ -1406,13 +1460,13 @@ function alCard(){const C=alCfg(),p=alPerm(),live=C.on&&p==="granted",ios=/iphon
   <div><label class="l" for="al-lead">Session reminder</label><select class="i" id="al-lead" name="lead" style="max-width:220px">${[[-1,"Off"],[0,"At the start time"],[5,"5 minutes before"],[10,"10 minutes before"],[15,"15 minutes before"],[30,"30 minutes before"],[60,"1 hour before"]].map(([v,l])=>`<option value="${v}" ${C.lead===v?"selected":""}>${l}</option>`).join("")}</select><span class="small mute" style="display:block;margin-top:4px">For follow-ups that have a time.</span></div>
   ${tf("pend","Pending actions, each day at",C.pend,"Open next steps, including those past their date. Empty turns it off.")}</div>
   <label class="small" style="display:flex;gap:10px;align-items:flex-start;margin:12px 0"><input type="checkbox" name="names" ${C.names?"checked":""} style="margin-top:3px"><span>Show athlete names in pop-ups. Pop-ups can appear on a locked screen, so by default they show only times and counts.</span></label>
-  <div class="row"><button class="b">Save</button><button type="button" class="b sec" data-onclick="A.alTest()">Send a test pop-up</button><button type="button" class="b sec" data-onclick="A.alOff()">Turn off</button></div></form>`
+  <div class="row"><button class="b">Save</button><button type="button" class="b sec" data-onclick="A.alTest()">Send a test pop-up</button><button type="button" class="b sec" data-onclick="A.alOff()">Turn off</button></div></form>${wpBlock(C)}`
   :`${C.on?`<p class="small"><button class="b sm sec" data-onclick="A.alOff()">Turn off</button></p>`:p==="unsupported"||p==="denied"?"":`<p style="margin:12px 0 0"><button class="b" data-onclick="A.alOn()">Turn on pop-ups</button></p>`}`}
   <details class="more" style="margin-top:14px"><summary>How it works and its limits</summary><div class="small mute" style="margin-top:8px">
-  <p>Everything is worked out on this device. Nothing is sent to a server, and pop-ups never show notes, mood or scores.</p>
-  <p>Pop-ups appear while SPPS is open on this device, as the installed app or in a browser tab, including in the background. If SPPS is fully closed or the phone has put it to sleep, nothing can appear. Opening it again shows anything still current.</p>
+  <p>By default everything is worked out on this device and nothing is sent to a server. Pop-ups never show notes, mood or scores.</p>
+  <p>Pop-ups appear while SPPS is open on this device, as the installed app or in a browser tab, including in the background. If SPPS is fully closed or the phone has put it to sleep, nothing can appear unless you turn on reminders when closed. Opening it again shows anything still current.</p>
   <p>While your records are locked, reminders still appear, using a plain list of times and counts kept on this device. It holds no names, notes or scores, and names show only while SPPS is unlocked.</p>
-  <p>Pop-ups when SPPS is fully closed would need a push service that holds your session times on a server. That is not part of this version.</p></div></details></div>`}
+  <p>Reminders when SPPS is fully closed are optional. They need a push service and keep a names-free list of reminder times on the server, as described above.</p></div></details></div>`}
 function vNotifs(){
   const all=buildNotifs(),f=S.nf||"all",cat=Object.fromEntries(NOTIF_CATS),list=all.filter(x=>f==="all"||x.cat===f),act=[],hid=[];
   list.forEach(x=>{const n=nState(x.key);(nHidden(n)?hid:act).push({...x,n})});
@@ -1661,7 +1715,7 @@ setInterval(()=>{idleLock()},30000);
 window.addEventListener("online",()=>{SYNC={state:"saving"};syncUI();schedulePush(0);pull(true)});
 window.addEventListener("offline",()=>{SYNC={state:"offline"};syncUI()});
 const idleLock=()=>{const m=db.settings.autoLock;if(VAULT&&m>0&&Date.now()-lastAct>m*60000){A.lock("Auto-locked after inactivity");return true}return false};
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){if(PEND_SIGNUP&&S.authView==="sent")A.continueSignup(false);if(!idleLock())pull(true);alTick()}else{schedulePush(0)}});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){if(PEND_SIGNUP&&S.authView==="sent")A.continueSignup(false);if(!idleLock())pull(true);alTick()}else{schedulePush(0);try{wpSync()}catch(e){}}});
 window.addEventListener("pageshow",()=>{idleLock()});
 setInterval(()=>pull(true),120000);setInterval(()=>{try{alTick()}catch(e){}},30000);
 document.addEventListener("click",e=>{if(!e.target.closest(".search")){const o=$("sr");if(o)o.innerHTML=""}});
