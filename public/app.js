@@ -2,7 +2,7 @@
 /* ================= Storage (same key as v1: existing records load unchanged) ================= */
 const KEY="spps_block1_v1";
 const LOGO="logo.webp";
-const APP_VERSION="1.23.0"; const LEGAL_VERSION="2026-11-29.2";
+const APP_VERSION="1.23.1"; const LEGAL_VERSION="2026-12-05.1";
 const SCHEMA=4;  /* 4 = interventions are tagged on sessions from a list the practitioner keeps (ivs, session.ivIds);  3 = appointments are their own records (a session keeps the agreed next step and links to one);  1 = records before 1.18 (ids and dates only); 2 = created/updated stamps on every record, measure id (mid) on every score */
 /* Interventions: a short starter list of general techniques (fixed ids, so every device starts with the same ones). The practitioner renames, archives, deletes and adds their own. */
 const IV_START=[["iv-breathing","Breathing and relaxation"],["iv-pmr","Progressive muscle relaxation"],["iv-imagery","Imagery and visualisation"],["iv-selftalk","Self-talk"],["iv-goals","Goal setting"],["iv-routine","Pre-performance routine"],["iv-mindful","Mindfulness and attention training"],["iv-arousal","Arousal regulation"],["iv-cbt","Cognitive restructuring"],["iv-exposure","Graded exposure or return to sport"],["iv-refocus","Refocusing cues"],["iv-confidence","Confidence building"],["iv-psychoed","Psychoeducation"],["iv-motiv","Motivational interviewing"],["iv-bio","Biofeedback or HRV"],["iv-coach","Coach or team consultation"]];
