@@ -330,7 +330,7 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 .bar .fl{width:100%;border-radius:99px}
 .bar .tip{position:absolute;top:-24px;left:50%;transform:translateX(-50%);font-size:11px;background:var(--ink);color:var(--bg);padding:1px 7px;border-radius:6px;white-space:nowrap}
 .bar span{font-size:12px;color:var(--mute)}.bar span.now{color:var(--ink);font-weight:600}.bars{container-type:inline-size}.lb1{display:none}@container (max-width:310px){.lb3{display:none}.lb1{display:inline}}.bars.dn{gap:4px}.bars.dn .bar .tr{width:100%;max-width:22px}.bars.dn .bar span{font-size:10px}
-.pvseg{display:inline-flex;gap:2px;background:var(--card2);border-radius:11px;padding:3px}.pvseg button{border:0;background:none;color:var(--mute);min-height:36px;padding:0 12px;border-radius:8px;font-size:12px;font-weight:500;cursor:pointer}.pvseg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.25)}.pvseg button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}.pvnav{display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap}.pvnav button:disabled{opacity:.45;cursor:default}
+.pvseg{display:inline-flex;max-width:100%;gap:2px;background:var(--card2);border-radius:11px;padding:3px}.pvseg button{flex:1 1 auto;min-width:0;border:0;background:none;color:var(--mute);min-height:36px;padding:0 9px;border-radius:8px;font-size:12px;font-weight:500;cursor:pointer}.pvseg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.25)}.pvseg button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}.pvnav{display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap}.pvnav button:disabled{opacity:.45;cursor:default}
 .list .it{display:flex;align-items:center;gap:12px;padding:10px;border-radius:16px;background:var(--card2);margin-bottom:8px}
 .list .it.hot{background:var(--brandgrad);color:#fff}
 .list .it.hot .mute{color:rgba(255,255,255,.85)}.list .it.hot .tag{background:rgba(255,255,255,.16);color:#fff}.list .it.hot .go{background:var(--gold)}
@@ -338,6 +338,7 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 .list .it b{display:block;font-weight:600}
 .rp .kv,.att .kv{display:flex;justify-content:space-between;padding:6px 0;font-size:13px}
 .rp .kv b,.att .kv b{font-weight:600}
+.pcards{align-items:start}.ivt .kv{display:block;padding:8px 0;font-size:13px;border-top:1px solid var(--line)}.ivt .hd+.kv{border-top:0}.ivt .kv span{display:block;font-weight:600}.ivt .kv b{display:block;font-weight:400;color:var(--mute);font-size:12.5px}
 .meter{height:8px;border-radius:99px;background:var(--card2);overflow:hidden;margin:6px 0 12px}
 .meter i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--ocean),var(--teal))}
 .ring{position:relative;flex:none}
