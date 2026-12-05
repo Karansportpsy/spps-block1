@@ -434,7 +434,8 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 details.more summary,details.fuh summary,details.ivd summary{cursor:pointer;font-size:13px;color:var(--mute);padding:8px 0}details.more[open] summary,details.fuh[open] summary,details.ivd[open] summary{color:var(--ink)}
 .abt{display:grid;grid-template-columns:104px 1fr;gap:8px 12px;font-size:14px;margin:0}.abt dt{color:var(--mute)}.abt dd{margin:0;word-break:break-word}.abt a{color:inherit}
 .anote{border-left:3px solid var(--acc);padding:2px 0 2px 10px;margin:8px 0}.anote .tg{background:var(--infobg);color:var(--info)}
-@media print{.side,.top,.noprint,.ptabs,.toast{display:none!important}.app{display:block}body{background:#fff;color:#111}.main{padding:0}.sheet{padding:0;border-radius:0}}
+.onprt{display:none}.uidc{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.04em}
+@media print{.onscr{display:none!important}.onprt{display:inline!important}.side,.top,.noprint,.ptabs,.toast{display:none!important}.app{display:block}body{background:#fff;color:#111}.main{padding:0}.sheet{padding:0;border-radius:0}}
 </style>
 </head>
 <body>
@@ -442,6 +443,6 @@ details.more summary,details.fuh summary,details.ivd summary{cursor:pointer;font
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastBtn" hidden>Undo</button></div>
 <script src="config.js"></script>
 <script src="vendor/supabase-2.119.2.js"></script>
-<script src="app.js?v=1.23.1"></script>
+<script src="app.js?v=1.24.0"></script>
 </body>
 </html>
