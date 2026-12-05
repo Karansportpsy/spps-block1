@@ -31,8 +31,11 @@ Deno.serve(async (req) => {
   webpush.setVapidDetails("https://app.winmindperform.com", pub, priv);
 
   const { data: due, error } = await sb.rpc("claim_due_reminders", { p_limit: 200 });
-  if (error) return json({ error: "claim" }, 500);
-  let sent = 0, gone = 0, failed = 0;
+  if (error) {
+    await sb.rpc("record_push_run", { p_due: 0, p_sent: 0, p_gone: 0, p_failed: 0, p_error: "claim: " + String(error.message ?? error) });
+    return json({ error: "claim" }, 500);
+  }
+  let sent = 0, gone = 0, failed = 0, firstError: string | null = null;
   await Promise.allSettled((due ?? []).map(async (r: Record<string, unknown>) => {
     try {
       await webpush.sendNotification(
@@ -44,8 +47,10 @@ Deno.serve(async (req) => {
     } catch (e) {
       const code = (e as { statusCode?: number }).statusCode;
       if (code === 404 || code === 410) { gone++; await sb.rpc("drop_push_subscription", { p_endpoint: r.r_endpoint }); }
-      else { failed++; console.error("push failed", code ?? "", String((e as Error).message ?? e).slice(0, 200)); }
+      else { failed++; firstError ??= `push ${code ?? ""} ${String((e as Error).message ?? e)}`; console.error("push failed", code ?? "", String((e as Error).message ?? e).slice(0, 200)); }
     }
   }));
+  // Heartbeat for the health check: records that the sender ran, and the outcome. Counts and a trimmed error only.
+  await sb.rpc("record_push_run", { p_due: (due ?? []).length, p_sent: sent, p_gone: gone, p_failed: failed, p_error: firstError });
   return json({ due: (due ?? []).length, sent, gone, failed });
 });
