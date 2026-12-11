@@ -1,5 +1,5 @@
 """Test server: serves public/ the way Cloudflare Pages does (public/_headers, and its clean addresses: /x.html and
-/x/index.html redirect with 308 to /x and /x/, and /x serves x.html) AND a small in-memory stand-in for Supabase at /__mock/*.
+/x/index.html redirect with 307 to /x and /x/, and /x serves x.html) AND a small in-memory stand-in for Supabase at /__mock/*.
 The stand-in copies the real database rules that matter to the app: one encrypted vault per user, optimistic
 version check (version_conflict), last-20 history, email confirmation before sign-in.
 Usage: python3 tests/mock_server.py [port]"""
@@ -109,7 +109,7 @@ class H(http.server.SimpleHTTPRequestHandler):
         else:
             if p != "/" and "." not in p.rsplit("/", 1)[-1] and (PUB / (p.lstrip("/") + ".html")).is_file(): self.path = p + ".html" + qs
             return False
-        self.send_response(308); self.send_header("Location", to + qs); self.send_header("Content-Length", "0"); self.end_headers(); return True
+        self.send_response(307); self.send_header("Location", to + qs); self.send_header("Content-Length", "0"); self.end_headers(); return True
     def do_HEAD(self):
         if not self.clean_address(): super().do_HEAD()
     def do_GET(self):

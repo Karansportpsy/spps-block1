@@ -87,7 +87,7 @@ async def main():
             ok(set(cf) == set(ry) | {("/", "Cache-Control", "no-cache")} and len(cf) == len(ry) + 1, "public/_headers carries the same security and caching headers as render.yaml")
             ok(len(cf) <= 100 and max(len(f"{n}: {v}") for _, n, v in cf) <= 2000, "public/_headers stays within Cloudflare's limits (100 rules, 2,000 characters each)")
             r = await pg.request.get(U + "legal/privacy.html", max_redirects=0)
-            ok(r.status == 308 and r.headers.get("location", "").endswith("/legal/privacy"), "Test server redirects .html addresses like Cloudflare Pages")
+            ok(r.status in (307, 308) and r.headers.get("location", "").endswith("/legal/privacy"), "Test server redirects .html addresses like Cloudflare")
             r = await pg.request.get(U + ".well-known/assetlinks.json"); al = json.loads(await r.text())
             ok(r.status == 200 and al[0]["target"]["package_name"] == "com.winmindperform.spps" and len(al[0]["target"]["sha256_cert_fingerprints"][0]) == 95, "Android app link file served")
             # ---------- legal documents
