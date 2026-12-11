@@ -1,0 +1,11 @@
+// Cloudflare hosting for SPPS: a Worker that only serves the static files in public/ (no Worker script).
+// Security and caching headers come from public/_headers. Name must match the Worker set up in the Cloudflare dashboard.
+{
+  "name": "spps-block1",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "none"
+  }
+}

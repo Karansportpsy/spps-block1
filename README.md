@@ -21,8 +21,9 @@ public/                 everything that is deployed
   vendor/               supabase-js 2.119.2, self-hosted (MIT, licence alongside)
   sw.js                 service worker: offline use and update prompt
   manifest.webmanifest  install settings
-  _headers              Cloudflare Pages: security + caching headers
+  _headers              Cloudflare: security + caching headers
   icons/  fonts/  logo.webp  favicon.svg
+wrangler.jsonc          Cloudflare: serve public/ as static files
 render.yaml             Render Blueprint (fallback host): same headers as public/_headers
 tests/                  automated checks (not deployed)
   e2e.py                end-to-end tests: sign-up, two devices, offline, conflict, history
@@ -48,7 +49,7 @@ python3 tests/e2e.py
 
 ## Deploy
 
-1. Push to a branch, open a pull request, review, merge to `main`. Cloudflare Pages redeploys `app.winmindperform.com` automatically (setup: docs/cloudflare-pages.md).
+1. Push to a branch, open a pull request, review, merge to `main`. Cloudflare redeploys `app.winmindperform.com` automatically (wrangler.jsonc; setup: docs/cloudflare-pages.md).
 2. Supabase Auth settings (dashboard): Site URL `https://app.winmindperform.com`; Redirect URLs `https://app.winmindperform.com/**`; Confirm email on; custom SMTP via Resend.
 
 ## Releasing an update
