@@ -3,6 +3,9 @@
 {
   "name": "spps-block1",
   "compatibility_date": "2026-12-01",
+  // No public preview address for each uploaded version. Keep the workers.dev address until app.winmindperform.com is live.
+  "preview_urls": false,
+  "workers_dev": true,
   "assets": {
     "directory": "./public",
     "html_handling": "auto-trailing-slash",
