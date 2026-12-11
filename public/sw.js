@@ -1,15 +1,21 @@
 /* SPPS Block 1 service worker: caches the app's own files so it opens offline.
    It never sees athlete records: those live in the page's local storage, not in network requests. */
-const VERSION = "spps-block1-v1.24.1";
+const VERSION = "spps-block1-v1.24.2";
 const SHELL = [
-  "./", "index.html", "app.js?v=1.24.1", "theme-init.js", "manifest.webmanifest", "logo.webp", "favicon.svg", "config.js", "vendor/supabase-2.119.2.js",
+  "./", "index.html", "app.js?v=1.24.2", "theme-init.js", "manifest.webmanifest", "logo.webp", "favicon.svg", "config.js", "vendor/supabase-2.119.2.js",
   "legal/terms.html", "legal/privacy.html", "legal/clinical-disclaimer.html", "legal/legal.css",
   "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "icons/apple-touch-icon.png", "icons/favicon-32.png",
   "fonts/poppins-latin-400-normal.woff2", "fonts/poppins-latin-500-normal.woff2",
   "fonts/poppins-latin-600-normal.woff2", "fonts/poppins-latin-700-normal.woff2"
 ];
+/* The host sends index.html and the legal pages through a redirect to their clean address (/, /legal/terms).
+   A browser will not open a page from a cached copy that came through a redirect, so each file is stored as a fresh copy. */
+const plain = res => res.redirected ? res.blob().then(b => new Response(b, { status: res.status, statusText: res.statusText, headers: res.headers })) : res;
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: "reload" })))));
+  e.waitUntil(caches.open(VERSION).then(c => Promise.all(SHELL.map(u => fetch(new Request(u, { cache: "reload" })).then(res => {
+    if (!res.ok) throw new Error("Could not cache " + u);
+    return Promise.resolve(plain(res)).then(r => c.put(u, r));
+  })))));
 });
 self.addEventListener("activate", e => {
   e.waitUntil((async () => {

@@ -1,11 +1,20 @@
-"""Test server: serves public/ with the render.yaml headers AND a small in-memory stand-in for Supabase at /__mock/*.
+"""Test server: serves public/ the way Cloudflare Pages does (public/_headers, and its clean addresses: /x.html and
+/x/index.html redirect with 308 to /x and /x/, and /x serves x.html) AND a small in-memory stand-in for Supabase at /__mock/*.
 The stand-in copies the real database rules that matter to the app: one encrypted vault per user, optimistic
 version check (version_conflict), last-20 history, email confirmation before sign-in.
 Usage: python3 tests/mock_server.py [port]"""
-import sys, json, fnmatch, http.server, functools, yaml, pathlib, threading, uuid, datetime
+import sys, json, fnmatch, http.server, functools, pathlib, threading, uuid, datetime
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-cfg = yaml.safe_load((ROOT / "render.yaml").read_text())["services"][0]
-HEADERS = cfg.get("headers", [])
+PUB = ROOT / "public"
+def parse_headers(text):
+    """Cloudflare Pages _headers: an unindented line is an address pattern, indented "Name: value" lines below it apply to it."""
+    out, cur = [], None
+    for line in text.splitlines():
+        if not line.strip() or line.lstrip().startswith("#"): continue
+        if not line[0].isspace(): cur = line.strip(); continue
+        n, v = line.strip().split(":", 1); out.append({"path": cur, "name": n.strip(), "value": v.strip()})
+    return out
+HEADERS = parse_headers((PUB / "_headers").read_text())
 MOCK_CLIENT = (ROOT / "tests" / "mock-supabase.js").read_bytes()
 LOCK = threading.Lock()
 DB = {"users": {}, "vaults": {}, "history": [], "hid": 0, "legal": [], "subs": {}, "rems": []}
@@ -87,12 +96,24 @@ def op(name, body, uid):
 class H(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".webmanifest": "application/manifest+json", ".woff2": "font/woff2", ".webp": "image/webp"}
     def end_headers(self):
-        p = self.path.split("?")[0]; p = "/index.html" if p == "/" else p
+        p = getattr(self, "asked", None) or self.path.split("?")[0]
         for h in HEADERS:
             if h["name"] == "Strict-Transport-Security": continue
             if fnmatch.fnmatch(p, h["path"]): self.send_header(h["name"], h["value"])
         super().end_headers()
+    def clean_address(self):
+        """Cloudflare Pages: True when a redirect was sent; may point self.path at the .html file it serves."""
+        p, _, q = self.path.partition("?"); self.asked = p; qs = "?" + q if q else ""
+        if p.endswith("/index.html"): to = p[:-len("index.html")]
+        elif p.endswith(".html") and (PUB / p.lstrip("/")).is_file(): to = p[:-len(".html")]
+        else:
+            if p != "/" and "." not in p.rsplit("/", 1)[-1] and (PUB / (p.lstrip("/") + ".html")).is_file(): self.path = p + ".html" + qs
+            return False
+        self.send_response(308); self.send_header("Location", to + qs); self.send_header("Content-Length", "0"); self.end_headers(); return True
+    def do_HEAD(self):
+        if not self.clean_address(): super().do_HEAD()
     def do_GET(self):
+        if self.clean_address(): return
         if self.path.startswith("/vendor/supabase-"):
             self.send_response(200); self.send_header("Content-Type", "text/javascript"); self.end_headers(); self.wfile.write(MOCK_CLIENT); return
         super().do_GET()
@@ -105,4 +126,4 @@ class H(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 
 port = int(sys.argv[1]) if len(sys.argv) > 1 else 8766
-http.server.ThreadingHTTPServer(("127.0.0.1", port), functools.partial(H, directory=str(ROOT / cfg["staticPublishPath"]))).serve_forever()
+http.server.ThreadingHTTPServer(("127.0.0.1", port), functools.partial(H, directory=str(PUB))).serve_forever()

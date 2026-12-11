@@ -1,4 +1,5 @@
-# Render Blueprint for SPPS Block 1 (device-only static app).
+# Render Blueprint for SPPS Block 1 (device-only static app). Fallback host: the app runs on Cloudflare Pages
+# (public/_headers, docs/cloudflare-pages.md). Keep these headers in step with public/_headers; tests/e2e.py checks.
 # Records never reach this server: the site only serves the app's own files.
 services:
   - type: web

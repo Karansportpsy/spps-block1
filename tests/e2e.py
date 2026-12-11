@@ -1,13 +1,22 @@
-"""End-to-end checks for the cloud build (email sign-in + end-to-end encrypted sync), run under the same security
-headers as Render, against an in-memory stand-in for Supabase (tests/mock_server.py + tests/mock-supabase.js).
+"""End-to-end checks for the cloud build (email sign-in + end-to-end encrypted sync), run the way Cloudflare Pages
+serves the app (public/_headers, clean addresses), against an in-memory stand-in for Supabase (tests/mock_server.py + tests/mock-supabase.js).
 Requires: pip install playwright pyyaml && playwright install chromium
 Run:      python3 tests/e2e.py"""
-import asyncio, subprocess, sys, time, pathlib, re, json, tempfile
+import asyncio, subprocess, sys, time, pathlib, re, json, tempfile, yaml
 from playwright.async_api import async_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PORT = 8766
 U = f"http://127.0.0.1:{PORT}/"
+
+def mock_server_rules():
+    """The rules in public/_headers, read the way Cloudflare Pages (and tests/mock_server.py) read them."""
+    out, cur = [], None
+    for line in (ROOT / "public" / "_headers").read_text().splitlines():
+        if not line.strip() or line.lstrip().startswith("#"): continue
+        if not line[0].isspace(): cur = line.strip(); continue
+        n, v = line.strip().split(":", 1); out.append({"path": cur, "name": n.strip(), "value": v.strip()})
+    return out
 FIXTURE = (ROOT / "tests" / "demo-fixture.js").read_text()
 EMAIL, PW, PASS = "karan@example.test", "sign-in-pass-1", "correct horse battery"
 results, warns = [], []
@@ -72,6 +81,13 @@ async def main():
             r = await pg.request.get(U); csp = r.headers.get("content-security-policy", "")
             ok("connect-src 'self' https://nvacgolfvkfaaispcsol.supabase.co" in csp and "frame-ancestors 'none'" in csp, "CSP allows only this app and its Supabase project")
 
+            # ---------- hosting: Cloudflare Pages reads public/_headers; render.yaml is kept as the fallback host and must match
+            cf = [(h["path"], h["name"], h["value"]) for h in mock_server_rules()]
+            ry = [(h["path"], h["name"], h["value"]) for h in yaml.safe_load((ROOT / "render.yaml").read_text())["services"][0]["headers"]]
+            ok(set(cf) == set(ry) | {("/", "Cache-Control", "no-cache")} and len(cf) == len(ry) + 1, "public/_headers carries the same security and caching headers as render.yaml")
+            ok(len(cf) <= 100 and max(len(f"{n}: {v}") for _, n, v in cf) <= 2000, "public/_headers stays within Cloudflare's limits (100 rules, 2,000 characters each)")
+            r = await pg.request.get(U + "legal/privacy.html", max_redirects=0)
+            ok(r.status == 308 and r.headers.get("location", "").endswith("/legal/privacy"), "Test server redirects .html addresses like Cloudflare Pages")
             r = await pg.request.get(U + ".well-known/assetlinks.json"); al = json.loads(await r.text())
             ok(r.status == 200 and al[0]["target"]["package_name"] == "com.winmindperform.spps" and len(al[0]["target"]["sha256_cert_fingerprints"][0]) == 95, "Android app link file served")
             # ---------- legal documents
@@ -1378,6 +1394,8 @@ async def main():
             cached = await pg.evaluate("caches.keys().then(k=>caches.open(k.find(x=>x.includes('spps')))).then(c=>c.match('index.html')).then(r=>r.text())")
             cjs = await pg.evaluate("v=>caches.keys().then(k=>caches.open(k.find(x=>x.includes('spps')))).then(c=>c.match('app.js?v='+v)).then(r=>r?r.text():'')", appv)
             ok(f'src="app.js?v={appv}"' in cached and "LEGAL_VERSION" in cjs, "Visiting a legal page does not overwrite the cached app, and its script is cached under the same version")
+            red = await pg.evaluate("caches.keys().then(k=>caches.open(k.find(x=>x.includes('spps')))).then(c=>Promise.all(['index.html','./','legal/privacy.html'].map(u=>c.match(u).then(r=>r?r.redirected:'missing'))))")
+            ok(red == [False, False, False], f"Offline copies of the app and legal pages are stored as clean pages, not redirects ({red})")
             await unlock(pg, "new passcode 2026")
 
             # ---------- lock, auto-lock wiring, sign out
