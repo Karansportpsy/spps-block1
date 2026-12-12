@@ -3,7 +3,7 @@
 The stand-in copies the real database rules that matter to the app: one encrypted vault per user, optimistic
 version check (version_conflict), last-20 history, email confirmation before sign-in.
 Usage: python3 tests/mock_server.py [port]"""
-import sys, json, fnmatch, http.server, functools, pathlib, threading, uuid, datetime
+import sys, re, json, fnmatch, http.server, functools, pathlib, threading, uuid, datetime
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PUB = ROOT / "public"
 def parse_headers(text):
@@ -129,6 +129,9 @@ class H(http.server.SimpleHTTPRequestHandler):
         if not self.clean_address(): super().do_HEAD()
     def do_GET(self):
         if self.clean_address(): return
+        if self.path.split("?")[0] == "/config.js":  # the real file carries the Turnstile site key; tests run with the check off unless they switch it on
+            data = re.sub(r'turnstileSiteKey:\s*"[^"]*"', 'turnstileSiteKey: ""', (PUB / "config.js").read_text()).encode()
+            self.send_response(200); self.send_header("Content-Type", "text/javascript"); self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data); return
         if self.path.startswith("/vendor/supabase-"):
             self.send_response(200); self.send_header("Content-Type", "text/javascript"); self.end_headers(); self.wfile.write(MOCK_CLIENT); return
         super().do_GET()

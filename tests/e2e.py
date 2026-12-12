@@ -1484,13 +1484,14 @@ async def main():
             errs2 += errs3; foreign2 += foreign3
 
             # ---------- v1.25.0 human check (Cloudflare Turnstile): off by default, enforced end to end when a key is set
-            ok((await pg.request.get(U + "config.js")).ok and 'turnstileSiteKey: ""' in cfgjs and await pg.locator("#cap").count() == 0, "The human check ships switched off (no site key, no widget)")
+            served = await (await pg.request.get(U + "config.js")).text()
+            ok(re.search(r'turnstileSiteKey: "0x4[A-Za-z0-9_-]{15,30}"', cfgjs) and 'turnstileSiteKey: ""' in served and await pg.locator("#cap").count() == 0, "config.js ships a Turnstile site key (public); the test server blanks it so the other tests run with the check off")
             STUB = """window.turnstile={_n:0,_c:0,_o:{},ready(f){f()},render(el,o){const id='w'+(++this._n);this._o[id]=o;(typeof el==='string'?document.querySelector(el):el).setAttribute('data-widget',id);
               const go=()=>setTimeout(()=>{if(window.__tsFail){o['error-callback']&&o['error-callback']('x');return}o.callback('tok-'+id+'-'+(++this._c))},30);this._go=go;go();return id},
               reset(id){setTimeout(()=>{const o=this._o[id];if(window.__tsFail||!o)return;o.callback('tok-'+id+'-'+(++this._c))},30)},remove(id){delete this._o[id]},getResponse(){return ''}};"""
             async def cap_ctx(fail=False):
                 c = await b.new_context(viewport={"width": 390, "height": 844}); p_ = await c.new_page(); e_, f_ = [], []; watch(p_, e_, f_)
-                await c.route("**/config.js", lambda r: r.fulfill(content_type="application/javascript", body=cfgjs.replace('turnstileSiteKey: ""', 'turnstileSiteKey: "test-site-key"')))
+                await c.route("**/config.js", lambda r: r.fulfill(content_type="application/javascript", body=re.sub(r'turnstileSiteKey: "[^"]*"', 'turnstileSiteKey: "test-site-key"', cfgjs)))
                 await c.route("https://challenges.cloudflare.com/turnstile/v0/api.js*", lambda r: r.fulfill(content_type="application/javascript", body=STUB))
                 if fail: await p_.add_init_script("window.__tsFail=true")
                 return c, p_, e_, f_
