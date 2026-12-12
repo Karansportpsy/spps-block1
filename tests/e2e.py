@@ -86,6 +86,7 @@ async def main():
             cf = [(h["path"], h["name"], h["value"]) for h in mock_server_rules()]
             sec = {n for p_, n, _ in cf if p_ == "/*"}
             ok({"Content-Security-Policy", "X-Frame-Options", "X-Content-Type-Options", "Referrer-Policy", "Permissions-Policy", "Strict-Transport-Security"} <= sec and ("/", "Cache-Control", "no-cache") in cf and ("/index.html", "Cache-Control", "no-cache") in cf, "public/_headers sets the security headers on every address and keeps the app page uncached")
+            ok(re.search(r"Referrer-Policy:\s*strict-origin\s*$", (ROOT / "public" / "_headers").read_text(), re.M) is not None, "Referrer-Policy sends the site address only (the Turnstile check needs it), never no-referrer")
             ok(len(cf) <= 100 and max(len(f"{n}: {v}") for _, n, v in cf) <= 2000, "public/_headers stays within Cloudflare's limits (100 rules, 2,000 characters each)")
             r = await pg.request.get(U + "legal/privacy.html", max_redirects=0)
             ok(r.status in (307, 308) and r.headers.get("location", "").endswith("/legal/privacy"), "Test server redirects .html addresses like Cloudflare")
@@ -1517,6 +1518,7 @@ async def main():
             await fp.fill("#ie", "cap@example.test"); await fp.fill("#ip", PW); await fp.click("button:has-text('Sign in')"); await fp.wait_for_timeout(600)
             t = await fp.inner_text("body")
             ok("security check" in t.lower() and "Try again" in t and await fp.evaluate("S.auth!=='in'") and (await mock(fp, "captcha_peek"))["verified"] == before and await fp.locator("button:has-text('Sign in')").is_enabled(), "If the check cannot run, sign-in explains it calmly, offers Try again and sends nothing")
+            ok("(code x)" in t, "When Cloudflare reports a problem, its error code is shown so it can be traced")
             await fc.close()
             # v1.25.2: if Cloudflare's script loads but never starts the check, the person is told within seconds, not left waiting in silence
             hc, hp, errs_h, foreign_h = await cap_ctx()

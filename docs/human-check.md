@@ -30,3 +30,5 @@ at once; the app then ignores the token. Nothing needs redeploying.
 - Cloudflare tells you not to host its script yourself, so the offline copy of the app does not include it.
 - Privacy: Turnstile reads some browser signals to tell people from bots. Mention it in the Privacy Policy before switching on.
 - Cloudflare publishes dummy keys for testing; the automated tests use a stand-in script instead and never contact Cloudflare.
+
+The check needs the site address to confirm the hostname, so `public/_headers` uses `Referrer-Policy: strict-origin` (address only, never a path). Do not set it back to `no-referrer`.
