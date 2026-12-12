@@ -2,7 +2,7 @@
 /* ================= Storage (same key as v1: existing records load unchanged) ================= */
 const KEY="spps_block1_v1";
 const LOGO="logo.webp";
-const APP_VERSION="1.24.3"; const LEGAL_VERSION="2026-12-11.1";
+const APP_VERSION="1.25.0"; const LEGAL_VERSION="2026-12-11.1";
 const SCHEMA=4;  /* 4 = interventions are tagged on sessions from a list the practitioner keeps (ivs, session.ivIds);  3 = appointments are their own records (a session keeps the agreed next step and links to one);  1 = records before 1.18 (ids and dates only); 2 = created/updated stamps on every record, measure id (mid) on every score */
 /* Interventions: a short starter list of general techniques (fixed ids, so every device starts with the same ones). The practitioner renames, archives, deletes and adds their own. */
 const IV_START=[["iv-breathing","Breathing and relaxation"],["iv-pmr","Progressive muscle relaxation"],["iv-imagery","Imagery and visualisation"],["iv-selftalk","Self-talk"],["iv-goals","Goal setting"],["iv-routine","Pre-performance routine"],["iv-mindful","Mindfulness and attention training"],["iv-arousal","Arousal regulation"],["iv-cbt","Cognitive restructuring"],["iv-exposure","Graded exposure or return to sport"],["iv-refocus","Refocusing cues"],["iv-confidence","Confidence building"],["iv-psychoed","Psychoeducation"],["iv-motiv","Motivational interviewing"],["iv-bio","Biofeedback or HRV"],["iv-coach","Coach or team consultation"]];
@@ -111,11 +111,11 @@ const DATA=(()=>{
    auth:{
     onChange:cb=>c.auth.onAuthStateChange(cb),
     session:()=>c.auth.getSession(),
-    signUp:(email,password,meta)=>c.auth.signUp({email,password,options:{emailRedirectTo:back,data:meta}}),
-    signIn:(email,password)=>c.auth.signInWithPassword({email,password}),
+    signUp:(email,password,meta,captchaToken)=>c.auth.signUp({email,password,options:{emailRedirectTo:back,data:meta,captchaToken:captchaToken||undefined}}),
+    signIn:(email,password,captchaToken)=>c.auth.signInWithPassword({email,password,options:{captchaToken:captchaToken||undefined}}),
     signOut:()=>c.auth.signOut(),
-    resendConfirmation:email=>c.auth.resend({type:"signup",email,options:{emailRedirectTo:back}}),
-    sendReset:email=>c.auth.resetPasswordForEmail(email,{redirectTo:back}),
+    resendConfirmation:(email,captchaToken)=>c.auth.resend({type:"signup",email,options:{emailRedirectTo:back,captchaToken:captchaToken||undefined}}),
+    sendReset:(email,captchaToken)=>c.auth.resetPasswordForEmail(email,{redirectTo:back,captchaToken:captchaToken||undefined}),
     setPassword:password=>c.auth.updateUser({password}),
     setMeta:data=>c.auth.updateUser({data})},
    vault:{
@@ -553,20 +553,26 @@ const A={
  /* ---- account */
  authView(v){if(v!=="sent")dropSignup();S.authView=v;S.authMsg=null;render();window.scrollTo(0,0);setTimeout(()=>{const i=document.querySelector(".auth input");i&&i.focus()},0)},
  async signIn(e){e.preventDefault();const f=new FormData(e.target),btn=e.target.querySelector("button:not(.rv)");btn.disabled=true;
-  const {error}=await DATA.auth.signIn((f.get("email")||"").trim(),f.get("password")||"");btn.disabled=false;
-  if(error){authMsg({err:true,t:/confirm/i.test(error.message)?"Confirm your email first: open the link we sent you.":/invalid/i.test(error.message)?"Email or password is not correct.":error.message,email:(f.get("email")||"").trim(),resend:/confirm/i.test(error.message)})}},
+  let tok;try{tok=await capGate(btn)}catch(x){btn.disabled=false;authMsg({err:true,t:capMsg(x)});return}
+  const {error}=await DATA.auth.signIn((f.get("email")||"").trim(),f.get("password")||"",tok);btn.disabled=false;
+  if(error){authMsg({err:true,t:/captcha/i.test(error.message)?CAP_FAIL:/confirm/i.test(error.message)?"Confirm your email first: open the link we sent you.":/invalid/i.test(error.message)?"Email or password is not correct.":error.message,email:(f.get("email")||"").trim(),resend:/confirm/i.test(error.message)})}},
  async signUp(e){e.preventDefault();const f=new FormData(e.target),email=(f.get("email")||"").trim(),p=f.get("password")||"",p2=f.get("password2")||"";
   if(p.length<8){authMsg({err:true,t:"Use at least 8 characters for your password."});return}
   if(p!==p2){authMsg({err:true,t:"The two passwords do not match."});return}
   if(!f.get("agree")){authMsg({err:true,t:"Please agree to the Terms of Use, Privacy Policy and Clinical Disclaimer to create an account."});return}
   const btn=e.target.querySelector("button[type=submit]")||e.target.querySelector("button:not(.rv)");btn.disabled=true;
-  const {error}=await DATA.auth.signUp(email,p,legalData());btn.disabled=false;
-  if(error){authMsg({err:true,t:error.message});return}
+  let tok;try{tok=await capGate(btn)}catch(x){btn.disabled=false;authMsg({err:true,t:capMsg(x)});return}
+  const {error}=await DATA.auth.signUp(email,p,legalData(),tok);btn.disabled=false;
+  if(error){authMsg({err:true,t:/captcha/i.test(error.message)?CAP_FAIL:error.message});return}
   S.sentKind="signup";S.authView="sent";S.authMsg={t:"We sent a confirmation link to "+email+". Open it on any device. This screen carries on by itself once you have.",email,resend:true};
   PEND_SIGNUP={email,p,tries:0};render();signupWatch()},
- async continueSignup(manual){const w=PEND_SIGNUP;if(!w||S.auth==="in"||signupBusy)return;signupBusy=true;
-  try{const {error}=await DATA.auth.signIn(w.email,w.p);
+ async continueSignup(manual){const w=PEND_SIGNUP;if(!w||S.auth==="in"||signupBusy)return;
+  if(capOn()&&!manual)return;   /* a silent background sign-in cannot pass the human check, so the person taps Continue instead */
+  signupBusy=true;
+  try{let tok="";if(capOn()){try{tok=await capGate(null)}catch(x){toast(capMsg(x));return}}
+   const {error}=await DATA.auth.signIn(w.email,w.p,tok);
    if(!error){PEND_SIGNUP=null;clearTimeout(signupT);return}
+   if(/captcha/i.test(error.message||"")){if(manual)toast(CAP_FAIL);return}
    if(/confirm/i.test(error.message||"")){if(manual)toast("Not confirmed yet. Open the link in the email, then tap this again.");return}
    PEND_SIGNUP=null;clearTimeout(signupT);S.authView="signin";S.authMsg={err:true,t:"Please sign in with your email and password.",email:w.email};render()}
   catch(e){if(manual)toast("Could not reach SPPS. Check your connection and try again.")}
@@ -588,10 +594,13 @@ const A={
   const btn=e.target.querySelector("button:not(.rv)");btn.disabled=true;const {data,error}=await DATA.auth.setMeta(legalData());btn.disabled=false;
   if(error){authMsg({err:true,t:navigator.onLine?error.message:"You're offline. Connect to the internet to accept and continue."});return}
   USER.meta=(data&&data.user&&data.user.user_metadata)||{...USER.meta,...legalData()};recordAcceptance();render()},
- async resend(){const em=S.authMsg&&S.authMsg.email;if(!em)return;const {error}=await DATA.auth.resendConfirmation(em);toast(error?error.message:"Confirmation link sent again to "+em+".")},
+ async resend(){const em=S.authMsg&&S.authMsg.email;if(!em)return;let tok;try{tok=await capGate(null)}catch(x){toast(capMsg(x));return}
+  const {error}=await DATA.auth.resendConfirmation(em,tok);toast(error?(/captcha/i.test(error.message)?CAP_FAIL:error.message):"Confirmation link sent again to "+em+".")},
+ capRetry(){CAP.ready=null;capMount()},
  async forgot(e){e.preventDefault();const email=(new FormData(e.target).get("email")||"").trim();const btn=e.target.querySelector("button:not(.rv)");btn.disabled=true;
-  const {error}=await DATA.auth.sendReset(email);btn.disabled=false;
-  S.sentKind="reset";S.authView="sent";S.authMsg=error?{err:true,t:error.message}:{t:"If an account exists for "+email+", we sent a link to set a new password. It works once and expires after an hour."};render()},
+  let tok;try{tok=await capGate(btn)}catch(x){btn.disabled=false;authMsg({err:true,t:capMsg(x)});return}
+  const {error}=await DATA.auth.sendReset(email,tok);btn.disabled=false;
+  S.sentKind="reset";S.authView="sent";S.authMsg=error?{err:true,t:/captcha/i.test(error.message)?CAP_FAIL:error.message}:{t:"If an account exists for "+email+", we sent a link to set a new password. It works once and expires after an hour."};render()},
  async newPassword(e){e.preventDefault();const f=new FormData(e.target),p=f.get("password")||"",p2=f.get("password2")||"";
   if(p.length<8){toast("Use at least 8 characters.");return}if(p!==p2){toast("The two passwords do not match.");return}
   const {error}=await DATA.auth.setPassword(p);if(error){toast(error.message);return}
@@ -1570,6 +1579,41 @@ async function recordAcceptance(){if(!USER||!legalOk())return;const k="spps_lega
 const authShell=inner=>`<div class="auth"><img src="${LOGO}" alt="SPPS – Sport Psychology Practitioner Suite" style="display:block;width:100%;max-width:300px;margin:0 auto 18px"><div class="card">${inner}</div><div class="row" style="justify-content:center;margin-top:14px">${themeBtn()}</div>${legalLinks()}</div>`;
 const msgInner=()=>S.authMsg?`<p class="msg ${S.authMsg.err?"err":"ok"}" role="status">${esc(S.authMsg.t)}${S.authMsg.resend?` <a href="#" data-onclick="A.resend();return false">Send the link again</a>`:""}</p>`:"";
 const msgHTML=()=>`<div id="authmsg">${msgInner()}</div>`;
+/* ================= Human check (Cloudflare Turnstile) =================
+   Off until config.js carries a site key, so nothing changes for anyone until the check is switched on at both ends
+   (docs/human-check.md). It runs only on the sign-up, sign-in and reset screens, in the quiet "interaction-only" mode:
+   people normally see nothing, and a tick box appears only when Cloudflare needs one. A token works once, so every
+   sign-in call takes a fresh one. Sessions that are already signed in never need it: refreshing a session is exempt. */
+const CAP={id:null,tok:"",ready:null,bad:false,wait:[]},CAP_FAIL="The security check did not pass. Please try again.";
+const capKey=()=>String((window.SPPS_CONFIG&&SPPS_CONFIG.turnstileSiteKey)||"").trim();
+const capOn=()=>!!capKey();
+const capBox=()=>capOn()?`<div id="cap" class="cap"></div><p class="small cap-note" id="capnote" role="status" hidden></p>`:"";
+function capNote(t){const n=$("capnote");if(!n)return;if(!t){n.hidden=true;n.textContent="";return}n.hidden=false;n.innerHTML=esc(t)+` <a href="#" data-onclick="A.capRetry();return false">Try again</a>`}
+function capLoad(){if(window.turnstile&&window.turnstile.render)return Promise.resolve();if(CAP.ready)return CAP.ready;
+  CAP.ready=new Promise((ok,no)=>{const s=document.createElement("script");s.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";s.async=true;
+    s.onload=()=>window.turnstile?window.turnstile.ready(ok):no(new Error("blocked"));s.onerror=()=>{s.remove();no(new Error("blocked"))};document.head.appendChild(s)});
+  CAP.ready.catch(()=>{CAP.ready=null});return CAP.ready}
+function capReset(){if(CAP.id!==null&&window.turnstile)try{window.turnstile.reset(CAP.id)}catch(e){}}
+function capDrop(){if(CAP.id!==null&&window.turnstile)try{window.turnstile.remove(CAP.id)}catch(e){}CAP.id=null;CAP.tok="";CAP.bad=false;CAP.wait.splice(0).forEach(w=>{clearTimeout(w.t);w.no(new Error("nobox"))})}
+function capMount(){capDrop();const el=$("cap");if(!el||!capOn())return;
+  capLoad().then(()=>{if($("cap")!==el)return;
+    CAP.id=window.turnstile.render(el,{sitekey:capKey(),appearance:"interaction-only",size:"flexible",theme:document.documentElement.dataset.theme==="dark"?"dark":"light",
+      callback:t=>{CAP.tok=t;CAP.bad=false;capNote("");capFlush()},
+      "error-callback":()=>{CAP.tok="";CAP.bad=true;capNote("The security check hit a problem.");capFlush(true)},
+      "expired-callback":()=>{CAP.tok=""},"timeout-callback":()=>{CAP.tok=""},"refresh-expired":"auto"})
+  }).catch(()=>{if($("cap")===el){CAP.bad=true;capNote("The security check could not load.");capFlush(true)}})}
+/* hands a waiting sign-in its token (or, when the check is broken, stops it waiting) */
+function capFlush(fail){if(fail){CAP.wait.splice(0).forEach(w=>{clearTimeout(w.t);w.no(new Error("blocked"))});return}
+  while(CAP.wait.length&&CAP.tok){const w=CAP.wait.shift(),t=CAP.tok;CAP.tok="";clearTimeout(w.t);w.ok(t);capReset()}}
+/* a fresh token, "" when the check is off; rejects with a reason capMsg() can word calmly */
+function capGet(){if(!capOn())return Promise.resolve("");
+  if(CAP.tok){const t=CAP.tok;CAP.tok="";capReset();return Promise.resolve(t)}
+  if(!$("cap"))return Promise.reject(new Error("nobox"));if(CAP.bad)return Promise.reject(new Error("blocked"));
+  return new Promise((ok,no)=>{const w={ok,no,t:setTimeout(()=>{CAP.wait=CAP.wait.filter(x=>x!==w);no(new Error("slow"))},20000)};CAP.wait.push(w)})}
+/* the same, with the button saying so while it waits */
+async function capGate(btn){if(!capOn())return "";const old=btn&&btn.textContent;if(btn&&!CAP.tok)btn.textContent="Checking…";
+  try{return await capGet()}finally{if(btn&&old!=null)btn.textContent=old}}
+const capMsg=x=>x&&x.message==="slow"?"The security check is taking longer than usual. Wait a moment, then try again.":"The security check could not run. Check your connection, or pause any ad blocker for this site, then try again.";
 function authMsg(m){S.authMsg=m;const el=$("authmsg");if(el)el.innerHTML=msgInner();else render()}
 /* ================= Landing page for signed-out visitors ================= */
 const showLanding=()=>{try{return !standalone()&&!/^#(signin|signup)/.test(location.hash)&&!localStorage.getItem("spps_returning")}catch(e){return true}};
@@ -1685,11 +1729,11 @@ function gateHTML(){
   if(S.recovery)return authShell(`<h2>Choose a new sign-in password</h2><form data-onsubmit="A.newPassword(event)"><label class="l" for="rp1">New password</label><input class="i" id="rp1" name="password" type="password" autocomplete="new-password" required minlength="8"><label class="l" for="rp2">Type it again</label><input class="i" id="rp2" name="password2" type="password" autocomplete="new-password" required><button class="b" style="width:100%;margin-top:14px">Save new password</button></form><p class="small mute" style="margin:12px 0 0">This changes how you sign in. Your records passcode stays the same.</p>`);
   if(S.auth!=="in"){const v=S.authView;
     if(v==="landing")return landingHTML();
-    if(v==="signup")return authShell(`${stepper(1)}<h2>Create your account</h2><p class="small mute" style="margin:-4px 0 6px">About two minutes · Free during the trial · No card needed</p><form data-onsubmit="A.signUp(event)"><label class="l" for="se">Email</label><input class="i" id="se" name="email" type="email" autocomplete="email" required><label class="l" for="sp1">Sign-in password</label>${pwInput("sp1","password","new-password",`required minlength="8" data-oninput="A.pwCheck('sp1','sp2','spfb','Password')"`,"sp2")}<label class="l" for="sp2">Type it again</label><input class="i" id="sp2" name="password2" type="password" autocomplete="new-password" required data-oninput="A.pwCheck('sp1','sp2','spfb','Password')">${feedbackBox("spfb")}${agreeBox()}<button class="b" type="submit" style="width:100%;margin-top:14px">Create account</button></form>${msgHTML()}<p class="small mute" style="margin:12px 0 0">We'll email you a link to confirm your address. No codes.</p><div class="alt"><a href="#" data-onclick="A.authView('signin');return false">I already have an account</a><a href="#" data-onclick="A.authView('landing');return false">What is SPPS?</a></div>`);
-    if(v==="forgot")return authShell(`<h2>Reset your sign-in password</h2><form data-onsubmit="A.forgot(event)"><label class="l" for="fe">Email</label><input class="i" id="fe" name="email" type="email" autocomplete="email" required><button class="b" style="width:100%;margin-top:14px">Email me a reset link</button></form>${msgHTML()}<p class="small mute" style="margin:12px 0 0">This resets how you sign in. A forgotten records passcode cannot be reset by anyone.</p><div class="alt"><a href="#" data-onclick="A.authView('signin');return false">Back to sign in</a></div>`);
+    if(v==="signup")return authShell(`${stepper(1)}<h2>Create your account</h2><p class="small mute" style="margin:-4px 0 6px">About two minutes · Free during the trial · No card needed</p><form data-onsubmit="A.signUp(event)"><label class="l" for="se">Email</label><input class="i" id="se" name="email" type="email" autocomplete="email" required><label class="l" for="sp1">Sign-in password</label>${pwInput("sp1","password","new-password",`required minlength="8" data-oninput="A.pwCheck('sp1','sp2','spfb','Password')"`,"sp2")}<label class="l" for="sp2">Type it again</label><input class="i" id="sp2" name="password2" type="password" autocomplete="new-password" required data-oninput="A.pwCheck('sp1','sp2','spfb','Password')">${feedbackBox("spfb")}${agreeBox()}${capBox()}<button class="b" type="submit" style="width:100%;margin-top:14px">Create account</button></form>${msgHTML()}<p class="small mute" style="margin:12px 0 0">We'll email you a link to confirm your address. No codes.</p><div class="alt"><a href="#" data-onclick="A.authView('signin');return false">I already have an account</a><a href="#" data-onclick="A.authView('landing');return false">What is SPPS?</a></div>`);
+    if(v==="forgot")return authShell(`<h2>Reset your sign-in password</h2><form data-onsubmit="A.forgot(event)"><label class="l" for="fe">Email</label><input class="i" id="fe" name="email" type="email" autocomplete="email" required>${capBox()}<button class="b" style="width:100%;margin-top:14px">Email me a reset link</button></form>${msgHTML()}<p class="small mute" style="margin:12px 0 0">This resets how you sign in. A forgotten records passcode cannot be reset by anyone.</p><div class="alt"><a href="#" data-onclick="A.authView('signin');return false">Back to sign in</a></div>`);
     if(v==="sent"){const em=S.authMsg&&S.authMsg.email,app=mailApp(em),su=S.sentKind==="signup";
-      return authShell(`${su?stepper(2):""}<h2>Check your email</h2>${msgHTML()}${app&&!(S.authMsg&&S.authMsg.err)?`<a class="b" style="width:100%;margin-top:12px;display:flex" href="${app[1]}" target="_blank" rel="noopener">${app[0]}</a>`:""}<ul class="kp"><li><i>1</i><span>Open the email from SPPS and tap the link${su?" to confirm your address":""}.</span></li><li><i>2</i><span>Not there after a minute? Check your spam or promotions folder.</span></li><li><i>3</i><span>${su?"You can open the link on your phone or this device. This screen carries on by itself afterwards.":"The link works on any device."}</span></li></ul>${su&&PEND_SIGNUP?`<button class="b sec" style="width:100%;margin-top:12px" data-onclick="A.continueSignup(true)">I've confirmed my email. Continue</button>`:""}<div class="alt"><a href="#" data-onclick="A.authView('signin');return false">Back to sign in</a></div>`)}
-    return authShell(`<h2>Sign in</h2><form data-onsubmit="A.signIn(event)"><label class="l" for="ie">Email</label><input class="i" id="ie" name="email" type="email" autocomplete="email" required value="${esc(S.authMsg&&S.authMsg.email||"")}"><label class="l" for="ip">Password</label>${pwInput("ip","password","current-password","required")}<button class="b" style="width:100%;margin-top:14px">Sign in</button></form>${msgHTML()}<div class="alt"><a href="#" data-onclick="A.authView('signup');return false">Create an account</a><a href="#" data-onclick="A.authView('forgot');return false">Forgot password?</a></div><p class="small" style="text-align:center;margin:14px 0 0"><a href="#" data-onclick="A.authView('landing');return false">What is SPPS?</a></p>`)}
+      return authShell(`${su?stepper(2):""}<h2>Check your email</h2>${msgHTML()}${app&&!(S.authMsg&&S.authMsg.err)?`<a class="b" style="width:100%;margin-top:12px;display:flex" href="${app[1]}" target="_blank" rel="noopener">${app[0]}</a>`:""}<ul class="kp"><li><i>1</i><span>Open the email from SPPS and tap the link${su?" to confirm your address":""}.</span></li><li><i>2</i><span>Not there after a minute? Check your spam or promotions folder.</span></li><li><i>3</i><span>${su?(capOn()?"You can open the link on your phone or this device. Then tap Continue below.":"You can open the link on your phone or this device. This screen carries on by itself afterwards."):"The link works on any device."}</span></li></ul>${su?capBox():""}${su&&PEND_SIGNUP?`<button class="b sec" style="width:100%;margin-top:12px" data-onclick="A.continueSignup(true)">I've confirmed my email. Continue</button>`:""}<div class="alt"><a href="#" data-onclick="A.authView('signin');return false">Back to sign in</a></div>`)}
+    return authShell(`<h2>Sign in</h2><form data-onsubmit="A.signIn(event)"><label class="l" for="ie">Email</label><input class="i" id="ie" name="email" type="email" autocomplete="email" required value="${esc(S.authMsg&&S.authMsg.email||"")}"><label class="l" for="ip">Password</label>${pwInput("ip","password","current-password","required")}${capBox()}<button class="b" style="width:100%;margin-top:14px">Sign in</button></form>${msgHTML()}<div class="alt"><a href="#" data-onclick="A.authView('signup');return false">Create an account</a><a href="#" data-onclick="A.authView('forgot');return false">Forgot password?</a></div><p class="small" style="text-align:center;margin:14px 0 0"><a href="#" data-onclick="A.authView('landing');return false">What is SPPS?</a></p>`)}
   if(!legalOk()){const upd=USER.meta&&USER.meta.legal_version;
     return authShell(`<h2>${upd?"We've updated our terms":"Before you continue"}</h2><p class="small mute">${upd?"Please read the updated documents and agree to continue using SPPS.":"Please read and agree to these documents to use SPPS."} The three points that matter most:</p><ul class="kp"><li><i>1</i><span>SPPS is a <b>trial version</b>, offered in India for now.</span></li><li><i>2</i><span>It is a record-keeping tool. It does not diagnose or give clinical advice, and it is <b>not an emergency service</b>.</span></li><li><i>3</i><span><b>Nobody can recover your records passcode</b>, and you remain responsible for athletes' consent.</span></li></ul><p class="small" style="margin:12px 0 0">Read in full: ${LEGAL_DOCS.map(([k,l])=>legalLink(k,l)).join(" · ")}</p><form data-onsubmit="A.acceptLegal(event)">${agreeBox()}<button class="b" style="width:100%;margin-top:14px">Agree and continue</button></form>${msgHTML()}<div class="alt"><span class="small mute">${esc(USER.email)}</span><a href="#" data-onclick="A.signOut();return false">Sign out</a></div>`)}
   if(S.vaultState==="offline-new")return authShell(`<h2>You're offline</h2><p class="small mute">Connect to the internet once so SPPS can fetch your encrypted records for this device.</p><button class="b" data-onclick="A.retryVault()">Try again</button>`);
@@ -1755,9 +1799,9 @@ function apGuard(q,go,setTime){const c=apClash(q);if(!c.hard.length&&!c.same.len
   ovl("clashroot",h,"Appointment clash")}
 function render(){
   const r=$("root");
-  const gate=gateHTML();if(gate!==null){closeModal();closeClash();r.innerHTML=gate;const i=r.querySelector("input:not([type=checkbox])");if(i&&!r.querySelector(".auth [data-nofocus]"))setTimeout(()=>i.focus(),0);return}
+  const gate=gateHTML();if(gate!==null){closeModal();closeClash();r.innerHTML=gate;capMount();const i=r.querySelector("input:not([type=checkbox])");if(i&&!r.querySelector(".auth [data-nofocus]"))setTimeout(()=>i.focus(),0);return}
   let v="";try{v=S.view==="home"?vHome():S.view==="athletes"?vAthletes():S.view==="athlete"?vAthlete():S.view==="privacy"?vPrivacy():S.view==="notifs"?vNotifs():vSettings()}catch(e){console.error(e);v=`<div class="card">Something went wrong: ${esc(e.message)}</div>`}
-  r.innerHTML=shell(v);
+  r.innerHTML=shell(v);capMount();
   const on=r.querySelector(".ptabs button.on");if(on&&on.parentElement.scrollWidth>on.parentElement.clientWidth){const p=on.parentElement;p.scrollLeft=Math.max(0,on.offsetLeft-(p.clientWidth-on.offsetWidth)/2)}
 }
 /* Auto-lock after inactivity */
