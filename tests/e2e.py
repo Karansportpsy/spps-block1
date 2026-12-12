@@ -1,8 +1,8 @@
 """End-to-end checks for the cloud build (email sign-in + end-to-end encrypted sync), run the way Cloudflare Pages
 serves the app (public/_headers, clean addresses), against an in-memory stand-in for Supabase (tests/mock_server.py + tests/mock-supabase.js).
-Requires: pip install playwright pyyaml && playwright install chromium
+Requires: pip install playwright && playwright install chromium
 Run:      python3 tests/e2e.py"""
-import asyncio, subprocess, sys, time, pathlib, re, json, tempfile, yaml
+import asyncio, subprocess, sys, time, pathlib, re, json, tempfile
 from playwright.async_api import async_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -81,10 +81,10 @@ async def main():
             r = await pg.request.get(U); csp = r.headers.get("content-security-policy", "")
             ok("connect-src 'self' https://nvacgolfvkfaaispcsol.supabase.co" in csp and "frame-ancestors 'none'" in csp, "CSP allows only this app and its Supabase project")
 
-            # ---------- hosting: Cloudflare Pages reads public/_headers; render.yaml is kept as the fallback host and must match
+            # ---------- hosting: Cloudflare serves public/_headers
             cf = [(h["path"], h["name"], h["value"]) for h in mock_server_rules()]
-            ry = [(h["path"], h["name"], h["value"]) for h in yaml.safe_load((ROOT / "render.yaml").read_text())["services"][0]["headers"]]
-            ok(set(cf) == set(ry) | {("/", "Cache-Control", "no-cache")} and len(cf) == len(ry) + 1, "public/_headers carries the same security and caching headers as render.yaml")
+            sec = {n for p_, n, _ in cf if p_ == "/*"}
+            ok({"Content-Security-Policy", "X-Frame-Options", "X-Content-Type-Options", "Referrer-Policy", "Permissions-Policy", "Strict-Transport-Security"} <= sec and ("/", "Cache-Control", "no-cache") in cf and ("/index.html", "Cache-Control", "no-cache") in cf, "public/_headers sets the security headers on every address and keeps the app page uncached")
             ok(len(cf) <= 100 and max(len(f"{n}: {v}") for _, n, v in cf) <= 2000, "public/_headers stays within Cloudflare's limits (100 rules, 2,000 characters each)")
             r = await pg.request.get(U + "legal/privacy.html", max_redirects=0)
             ok(r.status in (307, 308) and r.headers.get("location", "").endswith("/legal/privacy"), "Test server redirects .html addresses like Cloudflare")
