@@ -300,7 +300,9 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 .av.lg{width:72px;height:72px;font-size:24px}
 /* ---------- dashboard */
 .dash{display:grid;gap:18px;grid-template-columns:minmax(0,1fr) 310px;align-items:start}
+.statw{container-type:inline-size}
 .stats{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+@container (min-width:520px) and (max-width:719px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .stat{position:relative;border-radius:var(--r);padding:16px 18px;color:var(--navy);overflow:hidden;min-height:122px;border:0;text-align:left;cursor:pointer}
 .stat .k{font-size:13.5px;font-weight:500}
 .stat .v{font-size:34px;font-weight:600;line-height:1.1;margin:6px 0 4px}
@@ -308,6 +310,7 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 .stat svg.ill{position:absolute;right:-6px;bottom:-8px;width:96px;height:96px;opacity:.28}
 .s1{background:var(--teal)}.s2{background:var(--pink)}.s3{background:var(--ocean);color:#fff}.s4{background:var(--gold)}
 .g2{display:grid;gap:18px;grid-template-columns:minmax(0,1.7fr) minmax(260px,1fr)}
+.g2>.card{display:flex;flex-direction:column}.g2>.card>.chart{flex:1;display:flex;align-items:center}.g2>.card>.cal{flex:1;align-content:center}
 .g2b{display:grid;gap:18px;grid-template-columns:minmax(220px,.8fr) minmax(0,1.6fr);align-items:start}
 .legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12px;color:var(--mute);margin-top:6px}
 .legend i{display:inline-block;width:22px;height:0;border-top:3px solid var(--pu);vertical-align:middle;margin-right:6px}
@@ -330,7 +333,7 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 .bar .fl{width:100%;border-radius:99px}
 .bar .tip{position:absolute;top:-24px;left:50%;transform:translateX(-50%);font-size:11px;background:var(--ink);color:var(--bg);padding:1px 7px;border-radius:6px;white-space:nowrap}
 .bar span{font-size:12px;color:var(--mute)}.bar span.now{color:var(--ink);font-weight:600}.bars{container-type:inline-size}.lb1{display:none}@container (max-width:310px){.lb3{display:none}.lb1{display:inline}}.bars.dn{gap:4px}.bars.dn .bar .tr{width:100%;max-width:22px}.bars.dn .bar span{font-size:10px}
-.pvseg{display:inline-flex;max-width:100%;gap:2px;background:var(--card2);border-radius:11px;padding:3px}.pvseg button{flex:1 1 auto;min-width:0;border:0;background:none;color:var(--mute);min-height:36px;padding:0 9px;border-radius:8px;font-size:12px;font-weight:500;cursor:pointer}.pvseg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.25)}.pvseg button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}.pvnav{display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap}.pvnav button:disabled{opacity:.45;cursor:default}
+.pvseg{display:inline-flex;flex:0 0 auto;max-width:100%;gap:2px;background:var(--card2);border-radius:11px;padding:3px}.pvseg button{flex:1 1 auto;min-width:0;white-space:nowrap;border:0;background:none;color:var(--mute);min-height:36px;padding:0 9px;border-radius:8px;font-size:12px;font-weight:500;cursor:pointer}.pvseg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.25)}.pvseg button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}.pvnav{display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap}.pvnav button:disabled{opacity:.45;cursor:default}
 .list .it{display:flex;align-items:center;gap:12px;padding:10px;border-radius:16px;background:var(--card2);margin-bottom:8px}
 .list .it.hot{background:var(--brandgrad);color:#fff}
 .list .it.hot .mute{color:rgba(255,255,255,.85)}.list .it.hot .tag{background:rgba(255,255,255,.16);color:#fff}.list .it.hot .go{background:var(--gold)}
@@ -415,7 +418,7 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 @media(max-width:640px){.stk tr:first-child{display:none}.stk tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:10px 0;border-bottom:1px solid var(--line)}.stk td{border:0;padding:0}.stk td:nth-child(2){grid-column:1/-1;order:-1;font-weight:600}.stk td:nth-child(1){color:var(--mute);font-size:12.5px}.stk td:nth-child(3){font-weight:600;text-align:right}.stk td:nth-child(4){grid-column:1/-1;margin-top:4px}}
 @media(max-width:640px){.head .av.lg{width:56px;height:56px;font-size:20px}.head h1{font-size:24px!important}.hc{flex:1 1 100%;padding-top:12px;border-top:1px solid var(--line)}.ptabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.ptabs::-webkit-scrollbar{display:none}.ptabs button{flex:none}}
 @media(max-width:640px){.ifr{grid-template-columns:auto minmax(0,1fr)}}
-@media(max-width:1180px){.dash{grid-template-columns:minmax(0,1fr)}.rp{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}.rp>*+*{margin-top:0}}
+@media(max-width:1180px){.dash{grid-template-columns:minmax(0,1fr)}.rp{display:block;column-width:260px;column-gap:18px}.rp>*{break-inside:avoid;margin:0 0 18px}}
 @media(max-width:900px){.app{grid-template-columns:76px minmax(0,1fr)}.side{padding:18px 10px}.brand{padding:0 0 14px}.nb{justify-content:center;padding:0}.nb span{display:none}.g2,.g2b{grid-template-columns:minmax(0,1fr)}.me div{display:none}}
 @media(max-width:640px){.app{grid-template-columns:minmax(0,1fr)}.side{position:fixed;top:auto;bottom:0;left:0;right:0;height:auto;flex-direction:row;padding:6px;z-index:30;border-right:0;border-top:1px solid rgba(255,255,255,.08);justify-content:space-around;background:#0B2555}.nb.on{box-shadow:inset 0 -3px 0 var(--gold)}.brand,.side .sp,.side .lockb{display:none}.nb{min-height:52px;width:auto;flex:1}.main{padding-bottom:90px}.mlogo{display:block}.toast{bottom:80px}}
 .cuein{display:none}
@@ -449,6 +452,6 @@ details.more summary,details.fuh summary,details.ivd summary{cursor:pointer;font
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastBtn" hidden>Undo</button></div>
 <script src="config.js"></script>
 <script src="vendor/supabase-2.119.2.js"></script>
-<script src="app.js?v=1.25.4"></script>
+<script src="app.js?v=1.25.5"></script>
 </body>
 </html>
