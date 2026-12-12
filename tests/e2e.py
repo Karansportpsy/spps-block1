@@ -1486,9 +1486,12 @@ async def main():
             # ---------- v1.25.0 human check (Cloudflare Turnstile): off by default, enforced end to end when a key is set
             served = await (await pg.request.get(U + "config.js")).text()
             ok(re.search(r'turnstileSiteKey: "0x4[A-Za-z0-9_-]{15,30}"', cfgjs) and 'turnstileSiteKey: ""' in served and await pg.locator("#cap").count() == 0, "config.js ships a Turnstile site key (public); the test server blanks it so the other tests run with the check off")
-            STUB = """window.turnstile={_n:0,_c:0,_o:{},ready(f){f()},render(el,o){const id='w'+(++this._n);this._o[id]=o;(typeof el==='string'?document.querySelector(el):el).setAttribute('data-widget',id);
+            # the stand-in behaves like Cloudflare's api.js: ready() refuses a script added from code (async), and the onload hook named in the address is called once it has loaded
+            STUB = """(function(){const sc=document.currentScript,asy=!!(sc&&(sc.async||sc.defer));
+              window.turnstile={_n:0,_c:0,_o:{},ready(f){if(asy)throw new Error('Remove async/defer from the Turnstile api.js script tag before using turnstile.ready()');f()},render(el,o){const id='w'+(++this._n);this._o[id]=o;(typeof el==='string'?document.querySelector(el):el).setAttribute('data-widget',id);
               const go=()=>setTimeout(()=>{if(window.__tsFail){o['error-callback']&&o['error-callback']('x');return}o.callback('tok-'+id+'-'+(++this._c))},30);this._go=go;go();return id},
-              reset(id){setTimeout(()=>{const o=this._o[id];if(window.__tsFail||!o)return;o.callback('tok-'+id+'-'+(++this._c))},30)},remove(id){delete this._o[id]},getResponse(){return ''}};"""
+              reset(id){setTimeout(()=>{const o=this._o[id];if(window.__tsFail||!o)return;o.callback('tok-'+id+'-'+(++this._c))},30)},remove(id){delete this._o[id]},getResponse(){return ''}};
+              const m=/[?&]onload=([^&]+)/.exec((sc&&sc.src)||'');if(m&&typeof window[m[1]]==='function'&&!window.__tsNoHook)window[m[1]]()})();"""
             async def cap_ctx(fail=False):
                 c = await b.new_context(viewport={"width": 390, "height": 844}); p_ = await c.new_page(); e_, f_ = [], []; watch(p_, e_, f_)
                 await c.route("**/config.js", lambda r: r.fulfill(content_type="application/javascript", body=re.sub(r'turnstileSiteKey: "[^"]*"', 'turnstileSiteKey: "test-site-key"', cfgjs)))
@@ -1500,7 +1503,7 @@ async def main():
             cc, cp, errs_c, foreign_c = await cap_ctx()
             await cp.goto(U); await cp.wait_for_timeout(500); await cp.click(".lp .nav >> text=Sign in"); await cp.wait_for_timeout(700)
             r = await cp.evaluate("({box:!!document.getElementById('cap'),wid:document.getElementById('cap').getAttribute('data-widget'),vis:document.getElementById('cap').getBoundingClientRect().height})")
-            ok(r["box"] and r["wid"] and foreign_c == ["https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"], f"With a key, the sign-in screen loads the check from Cloudflare only ({foreign_c[:2]})")
+            ok(r["box"] and r["wid"] and foreign_c == ["https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=spsCapReady"], f"With a key, the sign-in screen loads the check from Cloudflare only ({foreign_c[:2]})")
             ok(r["vis"] == 0 and await cp.locator("#capnote").is_hidden(), "The check is invisible unless Cloudflare asks for a tick")
             await cp.fill("#ie", "cap@example.test"); await cp.fill("#ip", PW + "x"); await cp.click("button:has-text('Sign in')"); await cp.wait_for_timeout(500)
             ok("Email or password is not correct" in await cp.inner_text("body") and (await mock(cp, "captcha_peek"))["verified"] == 1, "A wrong password still gets the plain message, after the check passed")
@@ -1515,6 +1518,16 @@ async def main():
             t = await fp.inner_text("body")
             ok("security check" in t.lower() and "Try again" in t and await fp.evaluate("S.auth!=='in'") and (await mock(fp, "captcha_peek"))["verified"] == before and await fp.locator("button:has-text('Sign in')").is_enabled(), "If the check cannot run, sign-in explains it calmly, offers Try again and sends nothing")
             await fc.close()
+            # v1.25.2: if Cloudflare's script loads but never starts the check, the person is told within seconds, not left waiting in silence
+            hc, hp, errs_h, foreign_h = await cap_ctx()
+            await hp.add_init_script("window.__tsNoHook=true")
+            await hp.goto(U); await hp.wait_for_timeout(500); await hp.click(".lp .nav >> text=Sign in"); await hp.wait_for_timeout(600)
+            ok(await hp.locator("#capnote").is_hidden(), "While the check is starting, no warning shows")
+            await hp.wait_for_timeout(12500)
+            ok(await hp.locator("#capnote").is_visible() and "could not load" in (await hp.inner_text("#capnote")), "If the check never starts, the screen says it could not load, with Try again")
+            await hp.evaluate("window.__tsNoHook=false;A.capRetry()"); await hp.wait_for_timeout(900)
+            ok(await hp.evaluate("!!document.getElementById('cap').getAttribute('data-widget')") and await hp.locator("#capnote").is_hidden(), "Try again starts the check once Cloudflare answers")
+            await hc.close()
             # sign-up, Continue after confirming, and Send the link again
             await cp.evaluate("A.signOut()"); await cp.wait_for_timeout(900)
             await cp.evaluate("A.authView('signup')"); await cp.wait_for_timeout(700)
