@@ -1200,6 +1200,44 @@ async def main():
             await pg.click("#mroot label:has(input[name=iv][value=iv-psychoed])"); await pg.click("#mroot button:has-text('Save')"); await pg.wait_for_timeout(250)
             r = await pg.evaluate("id=>{const s=db.sessions.find(x=>x.id===id);return {ids:s.ivIds,done:s.done,edited:!!s.editedOn,note:s.note}}", sid2)
             ok("iv-psychoed" in r["ids"] and r["done"] and not r["edited"] and r["note"] == "ivnote two", f"A locked session takes tags and stays locked and unedited ({r})")
+            # ---- v1.24.3 Enter in "Another one" adds a tag; it never saves the session
+            await pg.evaluate("db.athletes.push({id:'ivB1',name:'Iv Bravo',sport:'x'});save();S.view='athlete';S.id='ivB1';S.tab='sessions';S.sedit=null;render()"); await pg.wait_for_timeout(200)
+            F = "form[data-onsubmit='A.addSession(event)']"
+            await pg.fill("#sn", "enter test"); await pg.fill("#ivqn", "Zed-One"); await pg.press("#ivqn", "Enter"); await pg.wait_for_timeout(250)
+            r = await pg.evaluate("({sess:db.sessions.filter(x=>x.athleteId==='ivB1').length,chips:[...document.querySelectorAll('#ivqp input[name=ivAdd]')].map(x=>x.value),box:document.getElementById('ivqn').value,focus:document.activeElement&&document.activeElement.id,inList:db.ivs.some(x=>x.name==='Zed-One')})")
+            ok(r["sess"] == 0 and r["chips"] == ["Zed-One"] and r["box"] == "" and r["focus"] == "ivqn" and not r["inList"], f"Enter in 'Another one' adds a tag, keeps the box ready, and does not log the session ({r})")
+            await pg.fill("#ivqn", "Zed-Two"); await pg.press("#ivqn", "Enter")
+            await pg.fill("#ivqn", "Zed-Three"); await pg.click(F + " button[data-onclick=\"A.ivAddTag('ivq')\"]"); await pg.wait_for_timeout(250)
+            ok(await pg.evaluate("[...document.querySelectorAll('#ivqp input[name=ivAdd]')].map(x=>x.value).join()") == "Zed-One,Zed-Two,Zed-Three" and await pg.evaluate("db.sessions.filter(x=>x.athleteId==='ivB1').length") == 0, "Several new interventions can be added in one go, by Enter or the Add button")
+            await pg.click("#ivqp .ivp:has-text('Zed-Two') .ivx"); await pg.wait_for_timeout(150)
+            ok(await pg.evaluate("[...document.querySelectorAll('#ivqp input[name=ivAdd]')].map(x=>x.value).join()") == "Zed-One,Zed-Three", "A new tag can be removed with its x before saving")
+            await pg.click(F + " label:has(input[name=iv][value=iv-breathing])"); await pg.fill("#ivqn", "Zed-Four")
+            await pg.click("button:has-text('Save session')"); await pg.wait_for_timeout(300)
+            r = await pg.evaluate("(()=>{const s=db.sessions.filter(x=>x.athleteId==='ivB1');return {n:s.length,names:s[0]?ivTags(s[0]):[],lib:db.ivs.filter(x=>/^Zed-/.test(x.name)).map(x=>x.name).sort()}})()")
+            ok(r["n"] == 1 and set(r["names"]) == {"Breathing and relaxation", "Zed-One", "Zed-Three", "Zed-Four"} and r["lib"] == ["Zed-Four", "Zed-One", "Zed-Three"], f"Save keeps the added tags, the typed name and the ticks; the removed one never joins the list ({r})")
+            # a name already in the list ticks that chip instead of making a copy
+            await pg.fill("#ivqn", "breathing AND relaxation"); await pg.press("#ivqn", "Enter"); await pg.wait_for_timeout(200)
+            ok(await pg.evaluate("document.querySelector(\"#ivqn\").closest('form').querySelector('input[name=iv][value=iv-breathing]').checked") and await pg.locator("#ivqp .ivp").count() == 0 and await pg.evaluate("db.sessions.filter(x=>x.athleteId==='ivB1').length") == 1, "A name already in the list ticks its chip (any case) and adds no copy")
+            # Edit session: Enter adds a tag and does not save; Cancel discards it
+            sidb = await pg.evaluate("db.sessions.filter(x=>x.athleteId==='ivB1')[0].id")
+            await pg.evaluate("id=>A.editSession(id)", sidb); await pg.wait_for_timeout(200)
+            await pg.fill("#iven", "Zed-Ghost"); await pg.press("#iven", "Enter"); await pg.wait_for_timeout(200)
+            r = await pg.evaluate("id=>({open:!!document.getElementById('sedit'),chips:document.querySelectorAll('#sedit .ivp').length,ids:db.sessions.find(x=>x.id===id).ivIds.length,ghost:db.ivs.some(x=>x.name==='Zed-Ghost')})", sidb)
+            ok(r["open"] and r["chips"] == 1 and r["ids"] == 4 and not r["ghost"], f"In Edit session, Enter adds a tag and the form stays open ({r})")
+            await pg.click("#sedit button:has-text('Cancel')"); await pg.wait_for_timeout(200)
+            ok(not await pg.evaluate("db.ivs.some(x=>x.name==='Zed-Ghost')") and await pg.evaluate("id=>db.sessions.find(x=>x.id===id).ivIds.length", sidb) == 4, "Cancel discards a tag that was never saved")
+            # Interventions-used pop-up (works on locked sessions too)
+            await pg.evaluate("id=>A.ivSession(id)", sidb); await pg.wait_for_timeout(200)
+            await pg.fill("#ivmn", "Zed-Locked"); await pg.press("#ivmn", "Enter"); await pg.wait_for_timeout(200)
+            ok(await pg.locator("#mroot form").count() == 1 and await pg.locator("#mroot .ivp").count() == 1 and not await pg.evaluate("db.sessions.find(x=>x.athleteId==='ivB1').ivIds.some(i=>(db.ivs.find(y=>y.id===i)||{}).name==='Zed-Locked')"), "In the Interventions pop-up, Enter adds a tag and does not close it")
+            await pg.click("#mroot button:has-text('Save')"); await pg.wait_for_timeout(250)
+            ok("Zed-Locked" in await pg.evaluate("ivTags(db.sessions.find(x=>x.athleteId==='ivB1')).join()"), "Saving the pop-up keeps the added tag")
+            # a half-written session keeps its added tags in the draft
+            await pg.evaluate("S.view='athlete';S.id='ivB1';S.tab='sessions';render()"); await pg.wait_for_timeout(200)
+            await pg.fill("#sn", "draft note"); await pg.fill("#ivqn", "Zed-Draft"); await pg.press("#ivqn", "Enter"); await pg.wait_for_timeout(900)
+            await pg.evaluate("render()"); await pg.wait_for_timeout(200)
+            ok(await pg.evaluate("[...document.querySelectorAll('#ivqp input[name=ivAdd]')].map(x=>x.value).join()") == "Zed-Draft", "A restored draft brings back the tags that were waiting to be saved")
+            await pg.evaluate("(()=>{db.athletes=db.athletes.filter(a=>a.id!=='ivB1');db.sessions=db.sessions.filter(s=>s.athleteId!=='ivB1');delete db.drafts['ivB1'];db.ivs=db.ivs.filter(x=>!/^Zed-/.test(x.name));save();S.view='home';render()})()"); await pg.wait_for_timeout(150)
             # insight and the Progress tile
             a = await pg.evaluate("""(()=>{const d={ivs:[{id:'a1',name:'Alpha'},{id:'b2',name:'Beta'},{id:'c3',name:'Gamma'}],sessions:[
               {athleteId:'x',date:'2026-03-05',ivIds:['a1','b2']},{athleteId:'x',date:'2026-03-01',ivIds:['a1','gone']},{athleteId:'x',date:'2026-03-09',ivIds:['b2']},{athleteId:'y',date:'2026-03-02',ivIds:['c3']}]};

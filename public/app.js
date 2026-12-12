@@ -2,7 +2,7 @@
 /* ================= Storage (same key as v1: existing records load unchanged) ================= */
 const KEY="spps_block1_v1";
 const LOGO="logo.webp";
-const APP_VERSION="1.24.2"; const LEGAL_VERSION="2026-12-11.1";
+const APP_VERSION="1.24.3"; const LEGAL_VERSION="2026-12-11.1";
 const SCHEMA=4;  /* 4 = interventions are tagged on sessions from a list the practitioner keeps (ivs, session.ivIds);  3 = appointments are their own records (a session keeps the agreed next step and links to one);  1 = records before 1.18 (ids and dates only); 2 = created/updated stamps on every record, measure id (mid) on every score */
 /* Interventions: a short starter list of general techniques (fixed ids, so every device starts with the same ones). The practitioner renames, archives, deletes and adds their own. */
 const IV_START=[["iv-breathing","Breathing and relaxation"],["iv-pmr","Progressive muscle relaxation"],["iv-imagery","Imagery and visualisation"],["iv-selftalk","Self-talk"],["iv-goals","Goal setting"],["iv-routine","Pre-performance routine"],["iv-mindful","Mindfulness and attention training"],["iv-arousal","Arousal regulation"],["iv-cbt","Cognitive restructuring"],["iv-exposure","Graded exposure or return to sport"],["iv-refocus","Refocusing cues"],["iv-confidence","Confidence building"],["iv-psychoed","Psychoeducation"],["iv-motiv","Motivational interviewing"],["iv-bio","Biofeedback or HRV"],["iv-coach","Coach or team consultation"]];
@@ -291,13 +291,21 @@ function ivRank(aid){const mine=new Map(),all=new Map(),last=new Map();db.sessio
   const pos=new Map(db.ivs.map((x,k)=>[x.id,k]));
   return db.ivs.filter(x=>x.on).slice().sort((a,b)=>(mine.get(b.id)||0)-(mine.get(a.id)||0)||String(last.get(b.id)||"").localeCompare(String(last.get(a.id)||""))||(all.get(b.id)||0)-(all.get(a.id)||0)||pos.get(a.id)-pos.get(b.id))}
 const IV_TOP=5;
-function ivPicker(sel,pre,aid){sel=sel||[];const chip=x=>`<label><input type="checkbox" name="iv" value="${esc(x.id)}" ${sel.includes(x.id)?"checked":""}><span>${esc(x.name)}${x.on?"":" (archived)"}</span></label>`;
+function ivPicker(sel,pre,aid,pend){sel=sel||[];pend=(pend||[]).filter(n=>typeof n==="string"&&n.trim());const chip=x=>`<label><input type="checkbox" name="iv" value="${esc(x.id)}" ${sel.includes(x.id)?"checked":""}><span>${esc(x.name)}${x.on?"":" (archived)"}</span></label>`;
   const rk=ivRank(aid),top=rk.filter((x,i)=>i<IV_TOP||sel.includes(x.id)),rest=rk.filter(x=>!top.includes(x)),arch=db.ivs.filter(x=>!x.on&&sel.includes(x.id));
   return `<div class="chips" role="group" aria-label="Interventions used">${top.concat(arch).map(chip).join("")}</div>${rest.length?`<details class="ivd" style="margin-top:6px"><summary>More interventions (${rest.length})</summary><div class="chips" role="group" aria-label="More interventions">${rest.map(chip).join("")}</div></details>`:""}
-   <label class="l" for="${pre}n" style="margin-top:8px">Another one <span class="mute small">(optional; it joins your list)</span></label><input class="i" id="${pre}n" name="ivNew" maxlength="60" style="max-width:320px" autocomplete="off">`}
-/* reads the picker from a form; a new name is added to the list (or reused if it is already there) */
-function ivRead(f){const ids=f.getAll("iv").filter(i=>db.ivs.some(x=>x.id===i)),nn=(f.get("ivNew")||"").trim().slice(0,60);
-  if(nn){let x=db.ivs.find(y=>y.name.toLowerCase()===nn.toLowerCase());if(!x){x={id:"i"+uid(),name:nn,on:true};db.ivs.push(x)}else x.on=true;if(!ids.includes(x.id))ids.push(x.id)}
+   <label class="l" for="${pre}n" style="margin-top:8px">Another one <span class="mute small">(optional; it joins your list when you save)</span></label>
+   <div class="ivpend" id="${pre}p" aria-live="polite">${pend.map(ivPend).join("")}</div>
+   <div class="row" style="margin-top:6px"><input class="i" id="${pre}n" name="ivNew" form="ivnoform" maxlength="60" style="max-width:320px" autocomplete="off" enterkeyhint="done" data-onkeydown="A.ivKey(event,'${pre}')"><button type="button" class="b sm sec" data-onclick="A.ivAddTag('${pre}')">Add</button></div>`}
+/* a new intervention waiting to be saved with the session: a tag with a remove button. The hidden field carries the name. */
+const ivPend=n=>`<span class="ivp"><input type="hidden" name="ivAdd" value="${esc(n)}"><span>${esc(n)}</span><button type="button" class="ivx" data-onclick="A.ivDrop(this)" aria-label="Remove ${esc(n)}">×</button></span>`;
+/* the form's data, plus any name typed in the box but not yet added (the box sits outside the form so Enter cannot submit it) */
+function fdOf(form){const f=new FormData(form),t=form.querySelector("input[name=ivNew]");if(t&&t.value.trim())f.set("ivNew",t.value);return f}
+/* reads the picker from a form; every new name is added to the list (or reused if it is already there), up to 12 tags */
+function ivRead(f){const ids=f.getAll("iv").filter(i=>db.ivs.some(x=>x.id===i));
+  f.getAll("ivAdd").concat([f.get("ivNew")||""]).forEach(raw=>{const nn=String(raw).trim().replace(/\s+/g," ").slice(0,60);if(!nn)return;
+    let x=db.ivs.find(y=>y.name.toLowerCase()===nn.toLowerCase());if(x&&ids.includes(x.id))return;if(ids.length>=12)return;
+    if(!x){x={id:"i"+uid(),name:nn,on:true};db.ivs.push(x)}else x.on=true;ids.push(x.id)});
   return [...new Set(ids)].slice(0,12)}
 const apOf=s=>s&&s.apptId?db.appts.find(q=>q.id===s.apptId):null;
 const stepAt=s=>{const q=apOf(s);return q&&q.st==="booked"?{due:q.date,dueTime:q.apTime||""}:{due:"",dueTime:""}};
@@ -627,13 +635,13 @@ const A={
  saveConsent(e){e.preventDefault();const a=ath(S.id),f=new FormData(e.target);
   a.consent={recorded:true,coach:f.get("coach")==="yes",name:f.get("rname")==="yes",coachName:f.get("coachName").trim(),date:f.get("date")||today(),note:f.get("note").trim(),fields:Object.fromEntries(SHARE_ITEMS.map(([k])=>[k,["yes","ask","no"].includes(f.get("r_"+k))?f.get("r_"+k):"no"]))};
   log("Updated sharing rules",a.id);render();toast("Sharing rules saved")},
- draft(form){clearTimeout(draftT);draftT=setTimeout(()=>{const f=new FormData(form);const d={date:f.get("date"),mood:f.get("mood")||"",note:f.get("note"),athNote:f.get("athNote"),tags:f.getAll("tag"),ivIds:f.getAll("iv"),nextStep:f.get("nextStep"),cue:f.get("cue"),due:f.get("due"),dueTime:f.get("dueTime")};
+ draft(form){clearTimeout(draftT);draftT=setTimeout(()=>{const f=new FormData(form);const d={date:f.get("date"),mood:f.get("mood")||"",note:f.get("note"),athNote:f.get("athNote"),tags:f.getAll("tag"),ivIds:f.getAll("iv"),ivAdd:f.getAll("ivAdd"),nextStep:f.get("nextStep"),cue:f.get("cue"),due:f.get("due"),dueTime:f.get("dueTime")};
   if(d.note||d.athNote||d.nextStep||d.cue){db.drafts[S.id]={...d,ts:new Date().toISOString()}}else delete db.drafts[S.id];save();const m=$("dmsg");if(m)m.textContent=db.drafts[S.id]?"Draft saved on this device "+new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):""},400)},
  discardDraft(){delete db.drafts[S.id];save();render();toast("Draft discarded")},
  autoDue(el){const i=el.form.querySelector("input[name=due]");if(i&&el.value.trim()&&!i.value){i.value=addDays(today(),7);const h=$("duehint");if(h)h.textContent="Follow-up set for "+fmt(i.value)+". Change it if you need to."}},
  due(n){const i=document.querySelector('input[name=due]');if(i){i.value=addDays(today(),n);A.draft(i.form)}},
  pickStep(t){const i=document.querySelector('input[name=nextStep]');if(i){i.value=t;i.focus();A.draft(i.form)}},
- addSession(e){e.preventDefault();const f=new FormData(e.target);const s={id:uid(),athleteId:S.id,date:f.get("date")||today(),note:f.get("note"),mood:f.get("mood")?+f.get("mood"):null,nextStep:f.get("nextStep").trim(),cue:(f.get("cue")||"").trim(),done:false};
+ addSession(e){e.preventDefault();const f=fdOf(e.target);const s={id:uid(),athleteId:S.id,date:f.get("date")||today(),note:f.get("note"),mood:f.get("mood")?+f.get("mood"):null,nextStep:f.get("nextStep").trim(),cue:(f.get("cue")||"").trim(),done:false};
   const due=f.get("due")||"",dueTime=due?(f.get("dueTime")||""):"";
   if(s.nextStep&&!due){toast("Add a follow-up date for the next step");e.target.querySelector('input[name=due]').focus();return}
   const an=(f.get("athNote")||"").trim(),tg=f.getAll("tag").filter(x=>NOTE_TAGS.some(t=>t[0]===x));
@@ -681,7 +689,7 @@ const A={
  ovlBack(e){if(e.target&&e.target.classList&&e.target.classList.contains("ovl")){const id=e.target.parentElement&&e.target.parentElement.id;if(id==="clashroot")closeClash();else closeModal()}},
  editSession(id){const s0=db.sessions.find(x=>x.id===id);if(!s0||s0.done){toast("This session is marked done, so it is locked. Use Reopen if it needs correcting.");return}S.sedit=id;render();setTimeout(()=>{const el=document.querySelector("#sedit textarea");el&&el.focus()},0)},
  cancelEdit(){S.sedit=null;render()},
- saveSession(e){e.preventDefault();const s=db.sessions.find(x=>x.id===S.sedit);if(!s)return;if(s.done){S.sedit=null;render();toast("This session is marked done, so it is locked. Use Reopen if it needs correcting.");return}const f=new FormData(e.target),ns=(f.get("nextStep")||"").trim(),due=f.get("due")||"",dueTime=due?(f.get("dueTime")||""):"";
+ saveSession(e){e.preventDefault();const s=db.sessions.find(x=>x.id===S.sedit);if(!s)return;if(s.done){S.sedit=null;render();toast("This session is marked done, so it is locked. Use Reopen if it needs correcting.");return}const f=fdOf(e.target),ns=(f.get("nextStep")||"").trim(),due=f.get("due")||"",dueTime=due?(f.get("dueTime")||""):"";
   if(!f.get("date")){toast("Add the session date.");return}
   const q0=apOf(s);
   if(ns&&!due&&(!q0||q0.st==="booked")){toast("Add a follow-up date for the next step");e.target.querySelector("input[name=due]").focus();return}
@@ -703,8 +711,19 @@ const A={
  goalTick(i){const a=ath(S.id);if(!a||!(a.goals||[])[i])return;const g=a.goals[i],dn=Array.isArray(a.goalsDone)?a.goalsDone:[],was=dn.includes(g),gp=goalProg(a),n=gp.done+(was?-1:1);
   undoable(was?"Reopen a goal":"Mark a goal as reached",()=>{a.goalsDone=was?dn.filter(x=>x!==g):dn.concat([g]);log(was?"Reopened a goal":"Marked a goal as reached",a.id)},
    was?"Goal reopened. "+n+" of "+gp.total+" reached.":n===gp.total?"All "+gp.total+" goals reached. When you and "+a.name+" are ready, edit the goals to set the next ones.":"Goal reached. "+n+" of "+gp.total+" so far.")},
+ ivKey(e,pre){if(e.key==="Enter"&&!e.isComposing){e.preventDefault();A.ivAddTag(pre)}},
+ ivAddTag(pre){const inp=$(pre+"n"),box=$(pre+"p");if(!inp||!box)return;const nm=inp.value.trim().replace(/\s+/g," ").slice(0,60);if(!nm){inp.focus();return}
+  const form=inp.closest("form")||document,low=nm.toLowerCase(),ex=db.ivs.find(y=>y.name.toLowerCase()===low),
+   cb=ex&&[...form.querySelectorAll("input[name=iv]")].find(c=>c.value===ex.id),
+   used=form.querySelectorAll("input[name=iv]:checked,input[name=ivAdd]").length,
+   same=[...box.querySelectorAll("input[name=ivAdd]")].some(x=>x.value.toLowerCase()===low);
+  if(same||(cb&&cb.checked)){inp.value="";inp.focus();toast((cb?ex.name:nm)+" is already on this session.");return}
+  if(used>=12){toast("Up to 12 interventions on one session.");inp.focus();return}
+  if(cb){cb.checked=true;const dt=cb.closest("details");if(dt)dt.open=true;inp.value="";inp.focus();inp.dispatchEvent(new Event("input",{bubbles:true}));toast("Ticked "+ex.name+" from your list.");return}
+  box.insertAdjacentHTML("beforeend",ivPend(nm));inp.value="";inp.focus();inp.dispatchEvent(new Event("input",{bubbles:true}))},
+ ivDrop(btn){const c=btn&&btn.closest(".ivp");if(!c)return;const form=c.closest("form"),inp=form&&form.querySelector("input[name=ivNew]");c.remove();if(inp){inp.focus();inp.dispatchEvent(new Event("input",{bubbles:true}))}},
  ivSession(id){const x=db.sessions.find(y=>y.id===id);if(x)ivForm(x)},
- ivSaveSession(e,id){e.preventDefault();const x=db.sessions.find(y=>y.id===id);if(!x){closeModal();return}x.ivIds=ivRead(new FormData(e.target));log("Updated interventions on a session",x.athleteId);save();closeModal();render();toast(x.ivIds.length?"Interventions saved.":"Interventions cleared.")},
+ ivSaveSession(e,id){e.preventDefault();const x=db.sessions.find(y=>y.id===id);if(!x){closeModal();return}x.ivIds=ivRead(fdOf(e.target));log("Updated interventions on a session",x.athleteId);save();closeModal();render();toast(x.ivIds.length?"Interventions saved.":"Interventions cleared.")},
  ivAdd(e){e.preventDefault();const nm=(new FormData(e.target).get("name")||"").trim().slice(0,60);if(!nm)return;const x=db.ivs.find(y=>y.name.toLowerCase()===nm.toLowerCase());
   if(x){if(x.on){toast("That one is already in your list.");return}x.on=true;save();render();toast("Restored "+x.name+".");return}
   db.ivs.push({id:"i"+uid(),name:nm,on:true});save();render();toast("Added "+nm+".")},
@@ -1111,7 +1130,7 @@ function tSessions(a){
    <label class="l" for="sdate">Session date</label><input class="i" id="sdate" type="date" name="date" value="${esc(d.date||today())}" style="max-width:210px" required>
    <label class="l" style="margin-top:12px">Mood today</label><div class="chips" role="radiogroup" aria-label="Mood rating">${moods.map(([v,l])=>`<label><input type="radio" name="mood" value="${v}" ${String(d.mood||"")===v?"checked":""}><span>${l}</span></label>`).join("")}</div>
    <label class="l" for="sn" style="margin-top:12px">Short note <span class="mute small">(only you see this; never in a coach summary)</span></label><textarea class="i" id="sn" name="note" rows="2" placeholder="One or two lines is enough" aria-label="Short private note">${esc(d.note||"")}</textarea>
-   <details class="ivd" style="margin-top:12px" open><summary>Interventions used <span class="mute small">(optional; only you see this)</span></summary><div style="margin-top:8px">${ivPicker(d.ivIds,"ivq",a.id)}</div></details>
+   <details class="ivd" style="margin-top:12px" open><summary>Interventions used <span class="mute small">(optional; only you see this)</span></summary><div style="margin-top:8px">${ivPicker(d.ivIds,"ivq",a.id,d.ivAdd)}</div></details>
    <label class="l" for="ns" style="margin-top:12px">One next step <span class="mute small">(optional)</span></label><input class="i" id="ns" name="nextStep" value="${esc(d.nextStep||"")}" placeholder="e.g. Rehearse pre-event plan" data-oninput="A.autoDue(this)">${recent.length?`<div class="recent"><span class="lb">Reuse a recent next step</span><div class="chips">${recent.map(r=>`<button type="button" class="b sm sec rc" data-onclick="A.pickStep(this.dataset.t)" data-t="${esc(r)}" title="${esc(r)}">${esc(r)}</button>`).join("")}</div></div>`:""}
    <label class="l" for="due" style="margin-top:12px">Follow-up date</label><div class="row"><input class="i" id="due" type="date" name="due" value="${esc(d.due||"")}" style="max-width:210px" aria-label="Follow-up date"><button type="button" class="b sm sec" data-onclick="A.due(3)">+3 days</button><button type="button" class="b sm sec" data-onclick="A.due(7)">+1 week</button><button type="button" class="b sm sec" data-onclick="A.due(14)">+2 weeks</button></div><p class="small mute" id="duehint" style="margin:6px 0 0">${d.nextStep&&d.due?"":"A next step needs a follow-up date. Typing one fills in one week ahead."}</p>
   </fieldset>
