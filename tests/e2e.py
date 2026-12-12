@@ -821,6 +821,18 @@ async def main():
             rows = [(dt.date.fromisoformat(d), bool(s)) for d, s in await pg.evaluate("db.sessions.map(s=>[s.date,s.nextStep])")]
             ok(await pg.locator(".pvseg").count() == 2, "The activity and sessions tiles each have a Days / Weeks / Months / Years switch")
             ok(await pg.locator(".pvseg").nth(0).locator("button.on").inner_text() == "Weeks" and await pg.locator(".pvseg").nth(1).locator("button.on").inner_text() == "Days" and await pg.locator("h2:has-text('Sessions this week')").count() == 1 and await pg.locator("text=Last 12 weeks").count() == 1, "The tiles open on weeks (activity) and days (sessions this week), as before")
+            # ---------- dashboard tile spacing
+            TOPS = "[...document.querySelectorAll('.stat')].map(e=>Math.round(e.getBoundingClientRect().top))"
+            await pg.set_viewport_size({"width": 1440, "height": 1000}); await pg.wait_for_timeout(300)
+            ok(len(set(await pg.evaluate(TOPS))) == 1, "The four summary tiles sit in one row on a wide screen")
+            await pg.set_viewport_size({"width": 1232, "height": 1000}); await pg.wait_for_timeout(300)
+            tp = await pg.evaluate(TOPS); ok(len(tp) == 4 and sorted(tp.count(t) for t in set(tp)) == [2, 2], f"On a mid-width screen the summary tiles make two rows of two, never three and one {tp}")
+            gh = await pg.evaluate("[...document.querySelectorAll('.g2>.card')].map(e=>Math.round(e.getBoundingClientRect().height))")
+            ok(len(gh) == 2 and gh[0] == gh[1], f"Activity and Calendar are the same height {gh}")
+            ok(await pg.evaluate("[...document.querySelectorAll('.pvseg')].every(s=>[...s.querySelectorAll('button')].every(b=>b.scrollWidth<=b.clientWidth+1))"), "No Days / Weeks / Months / Years label is clipped")
+            ok(await pg.evaluate("(()=>{const r=document.querySelector('.rp');return !!r&&r.querySelectorAll('.pvseg').length===1&&!document.querySelector('.g2b')})()"), "The sessions tile sits in the right-hand column, so the left column has no blank strip beside Needs attention")
+            ok(await pg.evaluate("(()=>{const b=[...document.querySelectorAll('.cal button')],n=b.length;return n%7===0&&n>=28&&b.slice(-7).some(x=>!x.classList.contains('out'))})()"), "The calendar shows no week made only of days from the next month")
+            await pg.set_viewport_size({"width": 1440, "height": 1000}); await pg.wait_for_timeout(300)
             POINTS = "[...document.querySelectorAll('.chart svg circle title')].map(e=>e.textContent)"
             BARS = "[...document.querySelectorAll('.bars .bar')].map(e=>+e.dataset.n)"
             for per, label, npts, rng in [("day", "Days", 30, "Last 30 days"), ("week", "Weeks", 12, "Last 12 weeks"), ("month", "Months", 12, "Last 12 months"), ("year", "Years", 5, "Last 5 years")]:
