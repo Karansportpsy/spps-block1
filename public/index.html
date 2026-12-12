@@ -310,7 +310,8 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 .stat svg.ill{position:absolute;right:-6px;bottom:-8px;width:96px;height:96px;opacity:.28}
 .s1{background:var(--teal)}.s2{background:var(--pink)}.s3{background:var(--ocean);color:#fff}.s4{background:var(--gold)}
 .g2{display:grid;gap:18px;grid-template-columns:minmax(0,1.7fr) minmax(260px,1fr)}
-.g2>.card{display:flex;flex-direction:column}.g2>.card>.chart{flex:1;display:flex;align-items:center}.g2>.card>.cal{flex:1;align-content:center}
+.dash .g2>.card{display:flex;flex-direction:column}.dash .g2>.card>.chart{flex:1;display:flex;align-items:center}.dash .g2>.card>.cal{flex:1;align-content:center}
+.g2.pcards{display:block;column-width:300px;column-gap:18px}.pcards>*{break-inside:avoid;margin:0 0 18px}
 .g2b{display:grid;gap:18px;grid-template-columns:minmax(220px,.8fr) minmax(0,1.6fr);align-items:start}
 .legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12px;color:var(--mute);margin-top:6px}
 .legend i{display:inline-block;width:22px;height:0;border-top:3px solid var(--pu);vertical-align:middle;margin-right:6px}
@@ -452,6 +453,6 @@ details.more summary,details.fuh summary,details.ivd summary{cursor:pointer;font
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastBtn" hidden>Undo</button></div>
 <script src="config.js"></script>
 <script src="vendor/supabase-2.119.2.js"></script>
-<script src="app.js?v=1.25.5"></script>
+<script src="app.js?v=1.25.6"></script>
 </body>
 </html>
