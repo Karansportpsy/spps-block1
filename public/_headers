@@ -1,6 +1,6 @@
-# Security and caching headers for Cloudflare Pages (the app's host).
-# Same rules as render.yaml, plus "/": Cloudflare matches the address requested, so /index.html alone does not cover the home page.
-# tests/e2e.py checks that the two files agree.
+# Security and caching headers for Cloudflare (the app's host).
+# "/" and "/index.html" both need their rule: Cloudflare matches the address requested.
+# tests/e2e.py checks the security headers are present.
 
 /.well-known/assetlinks.json
   Content-Type: application/json
