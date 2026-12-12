@@ -2,7 +2,7 @@
 /* ================= Storage (same key as v1: existing records load unchanged) ================= */
 const KEY="spps_block1_v1";
 const LOGO="logo.webp";
-const APP_VERSION="1.25.3"; const LEGAL_VERSION="2026-12-11.1";
+const APP_VERSION="1.25.4"; const LEGAL_VERSION="2026-12-11.1";
 const SCHEMA=4;  /* 4 = interventions are tagged on sessions from a list the practitioner keeps (ivs, session.ivIds);  3 = appointments are their own records (a session keeps the agreed next step and links to one);  1 = records before 1.18 (ids and dates only); 2 = created/updated stamps on every record, measure id (mid) on every score */
 /* Interventions: a short starter list of general techniques (fixed ids, so every device starts with the same ones). The practitioner renames, archives, deletes and adds their own. */
 const IV_START=[["iv-breathing","Breathing and relaxation"],["iv-pmr","Progressive muscle relaxation"],["iv-imagery","Imagery and visualisation"],["iv-selftalk","Self-talk"],["iv-goals","Goal setting"],["iv-routine","Pre-performance routine"],["iv-mindful","Mindfulness and attention training"],["iv-arousal","Arousal regulation"],["iv-cbt","Cognitive restructuring"],["iv-exposure","Graded exposure or return to sport"],["iv-refocus","Refocusing cues"],["iv-confidence","Confidence building"],["iv-psychoed","Psychoeducation"],["iv-motiv","Motivational interviewing"],["iv-bio","Biofeedback or HRV"],["iv-coach","Coach or team consultation"]];
@@ -1581,8 +1581,8 @@ const msgInner=()=>S.authMsg?`<p class="msg ${S.authMsg.err?"err":"ok"}" role="s
 const msgHTML=()=>`<div id="authmsg">${msgInner()}</div>`;
 /* ================= Human check (Cloudflare Turnstile) =================
    Off until config.js carries a site key, so nothing changes for anyone until the check is switched on at both ends
-   (docs/human-check.md). It runs only on the sign-up, sign-in and reset screens, in the quiet "interaction-only" mode:
-   people normally see nothing, and a tick box appears only when Cloudflare needs one. A token works once, so every
+   (docs/human-check.md). It runs only on the sign-up, sign-in and reset screens, with the Cloudflare box showing
+   ("always"), so people can see the check is working and tick it if Cloudflare asks. A token works once, so every
    sign-in call takes a fresh one. Sessions that are already signed in never need it: refreshing a session is exempt. */
 const CAP={id:null,tok:"",ready:null,bad:false,wait:[]},CAP_FAIL="The security check did not pass. Please try again.";
 const capKey=()=>String((window.SPPS_CONFIG&&SPPS_CONFIG.turnstileSiteKey)||"").trim();
@@ -1600,7 +1600,7 @@ function capReset(){if(CAP.id!==null&&window.turnstile)try{window.turnstile.rese
 function capDrop(){if(CAP.id!==null&&window.turnstile)try{window.turnstile.remove(CAP.id)}catch(e){}CAP.id=null;CAP.tok="";CAP.bad=false;CAP.wait.splice(0).forEach(w=>{clearTimeout(w.t);w.no(new Error("nobox"))})}
 function capMount(){capDrop();const el=$("cap");if(!el||!capOn())return;
   capLoad().then(()=>{if($("cap")!==el)return;
-    CAP.id=window.turnstile.render(el,{sitekey:capKey(),appearance:"interaction-only",size:"flexible",theme:document.documentElement.dataset.theme==="dark"?"dark":"light",
+    CAP.id=window.turnstile.render(el,{sitekey:capKey(),appearance:"always",size:"flexible",theme:document.documentElement.dataset.theme==="dark"?"dark":"light",
       callback:t=>{CAP.tok=t;CAP.bad=false;capNote("");capFlush()},
       "error-callback":c=>{CAP.tok="";CAP.bad=true;capNote("The security check hit a problem"+(c?" (code "+String(c).replace(/[^A-Za-z0-9_-]/g,"").slice(0,12)+")":"")+".");capFlush(true);return true},
       "expired-callback":()=>{CAP.tok=""},"timeout-callback":()=>{CAP.tok=""},"refresh-expired":"auto"})

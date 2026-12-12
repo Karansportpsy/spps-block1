@@ -1505,7 +1505,7 @@ async def main():
             await cp.goto(U); await cp.wait_for_timeout(500); await cp.click(".lp .nav >> text=Sign in"); await cp.wait_for_timeout(700)
             r = await cp.evaluate("({box:!!document.getElementById('cap'),wid:document.getElementById('cap').getAttribute('data-widget'),vis:document.getElementById('cap').getBoundingClientRect().height})")
             ok(r["box"] and r["wid"] and foreign_c == ["https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=spsCapReady"], f"With a key, the sign-in screen loads the check from Cloudflare only ({foreign_c[:2]})")
-            ok(r["vis"] == 0 and await cp.locator("#capnote").is_hidden(), "The check is invisible unless Cloudflare asks for a tick")
+            ok(await cp.evaluate("turnstile._o[document.getElementById('cap').getAttribute('data-widget')].appearance") == "always" and await cp.locator("#capnote").is_hidden(), "The Cloudflare box is shown on the sign-in screen, so people can see the check is running")
             await cp.fill("#ie", "cap@example.test"); await cp.fill("#ip", PW + "x"); await cp.click("button:has-text('Sign in')"); await cp.wait_for_timeout(500)
             ok("Email or password is not correct" in await cp.inner_text("body") and (await mock(cp, "captcha_peek"))["verified"] == 1, "A wrong password still gets the plain message, after the check passed")
             await cp.fill("#ip", PW); await cp.click("button:has-text('Sign in')"); await cp.wait_for_timeout(900)
