@@ -1,7 +1,7 @@
 # Human check at sign-up and sign-in (Cloudflare Turnstile)
 
 The check is built into the app but **off until a site key is set** in `public/config.js` (`turnstileSiteKey`). It is
-free. People normally see nothing: Cloudflare shows a tick box only when it is unsure. It runs on the sign-up, sign-in and
+free. Cloudflare's small box shows above the button (it says it is verifying, then success) and asks for a tick only when it is unsure. It runs on the sign-up, sign-in and
 password-reset screens only, and on "Send the link again". People who are already signed in are never asked, because
 refreshing a session does not need it.
 
