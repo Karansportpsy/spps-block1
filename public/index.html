@@ -371,6 +371,10 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left
 .chips label>span{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--card2);cursor:pointer;font-size:13px}
 .chips input:checked+span{background:var(--acc);color:var(--acc-ink);border-color:var(--acc);font-weight:600}
 .chips input:focus-visible+span{outline:3px solid var(--acc);outline-offset:2px}
+.ivpend{display:flex;gap:6px;flex-wrap:wrap}.ivpend:empty{display:none}.ivpend{margin-top:6px}
+.ivp{display:inline-flex;align-items:center;min-height:40px;padding:0 2px 0 14px;border-radius:99px;border:1px solid var(--acc);background:var(--acc);color:var(--acc-ink);font-size:13px;font-weight:600}
+.ivx{min-width:40px;min-height:40px;border:0;background:transparent;color:inherit;font-size:20px;line-height:1;cursor:pointer;border-radius:99px}
+.ivx:focus-visible{outline:3px solid var(--acc-ink);outline-offset:-3px}
 .jg{font-size:12.5px;margin-top:6px}
 .lock{max-width:380px;margin:14vh auto}
 .sheet{background:#fff;color:#111;border-radius:14px;padding:30px;max-width:740px;margin:0 auto}
@@ -444,6 +448,6 @@ details.more summary,details.fuh summary,details.ivd summary{cursor:pointer;font
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastBtn" hidden>Undo</button></div>
 <script src="config.js"></script>
 <script src="vendor/supabase-2.119.2.js"></script>
-<script src="app.js?v=1.24.2"></script>
+<script src="app.js?v=1.24.3"></script>
 </body>
 </html>
