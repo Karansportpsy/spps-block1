@@ -2,7 +2,7 @@
 /* ================= Storage (same key as v1: existing records load unchanged) ================= */
 const KEY="spps_block1_v1";
 const LOGO="logo.webp";
-const APP_VERSION="1.25.2"; const LEGAL_VERSION="2026-12-11.1";
+const APP_VERSION="1.25.3"; const LEGAL_VERSION="2026-12-11.1";
 const SCHEMA=4;  /* 4 = interventions are tagged on sessions from a list the practitioner keeps (ivs, session.ivIds);  3 = appointments are their own records (a session keeps the agreed next step and links to one);  1 = records before 1.18 (ids and dates only); 2 = created/updated stamps on every record, measure id (mid) on every score */
 /* Interventions: a short starter list of general techniques (fixed ids, so every device starts with the same ones). The practitioner renames, archives, deletes and adds their own. */
 const IV_START=[["iv-breathing","Breathing and relaxation"],["iv-pmr","Progressive muscle relaxation"],["iv-imagery","Imagery and visualisation"],["iv-selftalk","Self-talk"],["iv-goals","Goal setting"],["iv-routine","Pre-performance routine"],["iv-mindful","Mindfulness and attention training"],["iv-arousal","Arousal regulation"],["iv-cbt","Cognitive restructuring"],["iv-exposure","Graded exposure or return to sport"],["iv-refocus","Refocusing cues"],["iv-confidence","Confidence building"],["iv-psychoed","Psychoeducation"],["iv-motiv","Motivational interviewing"],["iv-bio","Biofeedback or HRV"],["iv-coach","Coach or team consultation"]];
@@ -1602,7 +1602,7 @@ function capMount(){capDrop();const el=$("cap");if(!el||!capOn())return;
   capLoad().then(()=>{if($("cap")!==el)return;
     CAP.id=window.turnstile.render(el,{sitekey:capKey(),appearance:"interaction-only",size:"flexible",theme:document.documentElement.dataset.theme==="dark"?"dark":"light",
       callback:t=>{CAP.tok=t;CAP.bad=false;capNote("");capFlush()},
-      "error-callback":()=>{CAP.tok="";CAP.bad=true;capNote("The security check hit a problem.");capFlush(true)},
+      "error-callback":c=>{CAP.tok="";CAP.bad=true;capNote("The security check hit a problem"+(c?" (code "+String(c).replace(/[^A-Za-z0-9_-]/g,"").slice(0,12)+")":"")+".");capFlush(true);return true},
       "expired-callback":()=>{CAP.tok=""},"timeout-callback":()=>{CAP.tok=""},"refresh-expired":"auto"})
   }).catch(()=>{if($("cap")===el){CAP.bad=true;capNote("The security check could not load.");capFlush(true)}})}
 /* hands a waiting sign-in its token (or, when the check is broken, stops it waiting) */
