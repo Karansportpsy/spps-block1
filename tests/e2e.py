@@ -833,6 +833,16 @@ async def main():
             ok(await pg.evaluate("(()=>{const r=document.querySelector('.rp');return !!r&&r.querySelectorAll('.pvseg').length===1&&!document.querySelector('.g2b')})()"), "The sessions tile sits in the right-hand column, so the left column has no blank strip beside Needs attention")
             ok(await pg.evaluate("(()=>{const b=[...document.querySelectorAll('.cal button')],n=b.length;return n%7===0&&n>=28&&b.slice(-7).some(x=>!x.classList.contains('out'))})()"), "The calendar shows no week made only of days from the next month")
             await pg.set_viewport_size({"width": 1440, "height": 1000}); await pg.wait_for_timeout(300)
+            # ---------- progress tab tile spacing
+            await pg.evaluate("""(()=>{const t=today(),a=db.athletes[0];'ABCDEFGH'.split('').forEach((n,i)=>[0,1].forEach(k=>db.assessments.push({id:uid(),athleteId:a.id,date:addDays(t,-20+k*10),instrument:'Tile '+n,mid:measureId('Tile '+n),score:3+i+k,baseline:k===0,dir:'higher'})));A.go('athlete',a.id,'progress')})()"""); await pg.wait_for_timeout(400)
+            PK = """(()=>{const c=[...document.querySelectorAll('.pcards>.card')].map(e=>{const r=e.getBoundingClientRect();return{l:Math.round(r.left),t:r.top,b:r.bottom,h:r.height}});const cols={};c.forEach(x=>(cols[x.l]=cols[x.l]||[]).push(x));
+              const L=Object.values(cols).map(a=>a.sort((p,q)=>p.t-q.t)),gap=Math.max(0,...L.flatMap(a=>a.slice(1).map((x,i)=>x.t-a[i].b))),ends=L.map(a=>a[a.length-1].b);return{n:c.length,cols:L.length,gap:Math.round(gap),spread:Math.round(Math.max(...ends)-Math.min(...ends)),tall:Math.round(Math.max(...c.map(x=>x.h))),disp:getComputedStyle(document.querySelector('.pcards>.card')).display}})()"""
+            pk = await pg.evaluate(PK)
+            ok(pk["n"] >= 8 and pk["cols"] >= 2, f"The Progress tab lays its cards out in columns {pk}")
+            ok(pk["gap"] <= 24, f"Progress cards sit one under another with no blank strip between them {pk}")
+            ok(pk["spread"] <= pk["tall"], f"The Progress columns end at about the same height {pk}")
+            ok(pk["disp"] != "flex", "The dashboard-only card styling does not leak into the Progress tab")
+            await pg.evaluate("db.assessments=db.assessments.filter(x=>!x.instrument.startsWith('Tile '));A.go('home')"); await pg.wait_for_timeout(300)
             POINTS = "[...document.querySelectorAll('.chart svg circle title')].map(e=>e.textContent)"
             BARS = "[...document.querySelectorAll('.bars .bar')].map(e=>+e.dataset.n)"
             for per, label, npts, rng in [("day", "Days", 30, "Last 30 days"), ("week", "Weeks", 12, "Last 12 weeks"), ("month", "Months", 12, "Last 12 months"), ("year", "Years", 5, "Last 5 years")]:
