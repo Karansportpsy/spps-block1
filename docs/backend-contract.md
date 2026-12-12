@@ -12,13 +12,15 @@ Return shapes follow `{ data, error }` unless noted. `error` is `null` on succes
 |---|---|
 | `onChange(cb)` | `cb(event, session)`; events include `PASSWORD_RECOVERY` and `USER_UPDATED`. `session.user` is `{ id, email, user_metadata }` or the session is null when signed out. |
 | `session()` | `{ data: { session } }` for the stored session. |
-| `signUp(email, password, meta)` | Creates an account and emails a confirmation link that returns to the app. `meta` is stored as user metadata (legal acceptance). |
-| `signIn(email, password)` | Error message contains "confirm" when the email is not confirmed, "invalid" for wrong credentials. |
+| `signUp(email, password, meta, captchaToken?)` | Creates an account and emails a confirmation link that returns to the app. `meta` is stored as user metadata (legal acceptance). |
+| `signIn(email, password, captchaToken?)` | Error message contains "confirm" when the email is not confirmed, "invalid" for wrong credentials, "captcha" when the human check failed. |
 | `signOut()` | Ends the session. |
-| `resendConfirmation(email)` | Sends the confirmation link again. |
-| `sendReset(email)` | Sends a password-reset link. |
+| `resendConfirmation(email, captchaToken?)` | Sends the confirmation link again. |
+| `sendReset(email, captchaToken?)` | Sends a password-reset link. |
 | `setPassword(password)` | Changes the sign-in password of the signed-in user. |
 | `setMeta(data)` | Merges `data` into user metadata; returns `{ data: { user } }`. |
+
+`captchaToken` is a single-use token from the human check (docs/human-check.md). It is optional: when the check is off the app passes nothing. Refreshing an existing session never needs one.
 
 ## DATA.vault (one encrypted envelope per user; the server never sees plaintext)
 | Method | Purpose |

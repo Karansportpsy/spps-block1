@@ -17,11 +17,26 @@ def parse_headers(text):
 HEADERS = parse_headers((PUB / "_headers").read_text())
 MOCK_CLIENT = (ROOT / "tests" / "mock-supabase.js").read_bytes()
 LOCK = threading.Lock()
-DB = {"users": {}, "vaults": {}, "history": [], "hid": 0, "legal": [], "subs": {}, "rems": []}
+DB = {"users": {}, "vaults": {}, "history": [], "hid": 0, "legal": [], "subs": {}, "rems": [], "captcha": False, "used": [], "capn": 0}
 now = lambda: datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+def cap_ok(body):
+    """Stands in for Supabase's CAPTCHA check: when switched on, a request needs a token that has not been used before."""
+    if not DB["captcha"]: return True
+    t = body.get("captchaToken")
+    if not t or t in DB["used"]: return False
+    DB["used"].append(t); DB["capn"] += 1; return True
+
+CAP_ERR = {"error": "captcha verification process failed"}
 
 def op(name, body, uid):
     u = DB["users"]
+    if name == "captcha_set":  # test helper
+        DB["captcha"] = bool(body.get("on")); return {"ok": True}
+    if name == "captcha_peek":  # test helper
+        return {"on": DB["captcha"], "verified": DB["capn"], "used": list(DB["used"])}
+    if name in ("signup", "signin", "resend", "reset") and not cap_ok(body): return CAP_ERR
+    if name in ("resend", "reset"): return {"ok": True}
     if name == "signup":
         if body["email"] in u: return {"error": "User already registered"}
         u[body["email"]] = {"id": str(uuid.uuid4()), "password": body["password"], "confirmed": False, "meta": body.get("data") or {}}; return {"ok": True}

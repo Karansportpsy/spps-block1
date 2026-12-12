@@ -2,5 +2,7 @@
    lets each signed-in practitioner reach only their own encrypted record. */
 window.SPPS_CONFIG = {
   url: "https://nvacgolfvkfaaispcsol.supabase.co",
-  key: "sb_publishable_hRvfTka8j-LFnDjAabfNPQ_tqxoFuZA"
+  key: "sb_publishable_hRvfTka8j-LFnDjAabfNPQ_tqxoFuZA",
+  /* Cloudflare Turnstile site key (public). Empty = no human check. Steps: docs/human-check.md */
+  turnstileSiteKey: ""
 };

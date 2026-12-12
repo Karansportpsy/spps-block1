@@ -79,7 +79,8 @@ async def main():
             cfgjs = (ROOT / "public" / "config.js").read_text()
             ok("sb_publishable_" in cfgjs and "service_role" not in cfgjs and "sb_secret" not in cfgjs, "Only the publishable key is shipped")
             r = await pg.request.get(U); csp = r.headers.get("content-security-policy", "")
-            ok("connect-src 'self' https://nvacgolfvkfaaispcsol.supabase.co" in csp and "frame-ancestors 'none'" in csp, "CSP allows only this app and its Supabase project")
+            ok("connect-src 'self' https://nvacgolfvkfaaispcsol.supabase.co" in csp and "frame-ancestors 'none'" in csp, "CSP allows only this app and its Supabase project for data")
+            ok("frame-src https://challenges.cloudflare.com;" in csp and "challenges.cloudflare.com" not in re.search(r"connect-src ([^;]*)", csp).group(1), "CSP lets only the Turnstile check be framed, and gives it no data connection")
 
             # ---------- hosting: Cloudflare serves public/_headers
             cf = [(h["path"], h["name"], h["value"]) for h in mock_server_rules()]
@@ -990,7 +991,7 @@ async def main():
             ok(not re.search(r"javascript:|eval\(|new Function|setTimeout\(\s*[\"'`]", appjs), "No javascript: links, eval or string timers")
             r = await pg.request.get(U); csp = r.headers.get("content-security-policy", "")
             sp = re.search(r"script-src ([^;]*)", csp).group(1)
-            ok(sp == "'self'" and "script-src-attr 'none'" in csp and "unsafe-eval" not in csp, f"CSP allows scripts only from this site, no inline handlers, no eval ({sp})")
+            ok(sp == "'self' https://challenges.cloudflare.com" and "script-src-attr 'none'" in csp and "unsafe-eval" not in csp and "unsafe-inline" not in sp, f"CSP allows scripts only from this site and the Turnstile check, no inline handlers, no eval ({sp})")
             # every handler written in the source is one the dispatcher accepts
             vals = re.findall(r'data-on(?:click|submit|input|change|keyup|keydown)="([^"]*)"', appjs)
             vals = [re.sub(r"\$\{[^}]*\}", "1", v) for v in vals if "`" not in v and not v.strip().startswith("${")]
@@ -1482,6 +1483,61 @@ async def main():
             await ep.goto(U); await ep.wait_for_timeout(600); await ep.screenshot(path=str(out / "phone-agree.png"))
             errs2 += errs3; foreign2 += foreign3
 
+            # ---------- v1.25.0 human check (Cloudflare Turnstile): off by default, enforced end to end when a key is set
+            ok((await pg.request.get(U + "config.js")).ok and 'turnstileSiteKey: ""' in cfgjs and await pg.locator("#cap").count() == 0, "The human check ships switched off (no site key, no widget)")
+            STUB = """window.turnstile={_n:0,_c:0,_o:{},ready(f){f()},render(el,o){const id='w'+(++this._n);this._o[id]=o;(typeof el==='string'?document.querySelector(el):el).setAttribute('data-widget',id);
+              const go=()=>setTimeout(()=>{if(window.__tsFail){o['error-callback']&&o['error-callback']('x');return}o.callback('tok-'+id+'-'+(++this._c))},30);this._go=go;go();return id},
+              reset(id){setTimeout(()=>{const o=this._o[id];if(window.__tsFail||!o)return;o.callback('tok-'+id+'-'+(++this._c))},30)},remove(id){delete this._o[id]},getResponse(){return ''}};"""
+            async def cap_ctx(fail=False):
+                c = await b.new_context(viewport={"width": 390, "height": 844}); p_ = await c.new_page(); e_, f_ = [], []; watch(p_, e_, f_)
+                await c.route("**/config.js", lambda r: r.fulfill(content_type="application/javascript", body=cfgjs.replace('turnstileSiteKey: ""', 'turnstileSiteKey: "test-site-key"')))
+                await c.route("https://challenges.cloudflare.com/turnstile/v0/api.js*", lambda r: r.fulfill(content_type="application/javascript", body=STUB))
+                if fail: await p_.add_init_script("window.__tsFail=true")
+                return c, p_, e_, f_
+            await mock(pg, "signup", {"email": "cap@example.test", "password": PW}); await mock(pg, "confirm", {"email": "cap@example.test"})
+            await mock(pg, "captcha_set", {"on": True})
+            cc, cp, errs_c, foreign_c = await cap_ctx()
+            await cp.goto(U); await cp.wait_for_timeout(500); await cp.click(".lp .nav >> text=Sign in"); await cp.wait_for_timeout(700)
+            r = await cp.evaluate("({box:!!document.getElementById('cap'),wid:document.getElementById('cap').getAttribute('data-widget'),vis:document.getElementById('cap').getBoundingClientRect().height})")
+            ok(r["box"] and r["wid"] and foreign_c == ["https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"], f"With a key, the sign-in screen loads the check from Cloudflare only ({foreign_c[:2]})")
+            ok(r["vis"] == 0 and await cp.locator("#capnote").is_hidden(), "The check is invisible unless Cloudflare asks for a tick")
+            await cp.fill("#ie", "cap@example.test"); await cp.fill("#ip", PW + "x"); await cp.click("button:has-text('Sign in')"); await cp.wait_for_timeout(500)
+            ok("Email or password is not correct" in await cp.inner_text("body") and (await mock(cp, "captcha_peek"))["verified"] == 1, "A wrong password still gets the plain message, after the check passed")
+            await cp.fill("#ip", PW); await cp.click("button:has-text('Sign in')"); await cp.wait_for_timeout(900)
+            pk = await mock(cp, "captcha_peek")
+            ok(await cp.evaluate("S.auth==='in'") and pk["verified"] == 2 and len(set(pk["used"])) == 2, f"Each attempt takes a fresh single-use token, and the second sign-in works ({pk['verified']})")
+            # a broken or blocked check stops quietly before anything is sent
+            fc, fp, errs_f, foreign_f = await cap_ctx(fail=True)
+            await fp.goto(U); await fp.wait_for_timeout(500); await fp.click(".lp .nav >> text=Sign in"); await fp.wait_for_timeout(500)
+            before = (await mock(fp, "captcha_peek"))["verified"]
+            await fp.fill("#ie", "cap@example.test"); await fp.fill("#ip", PW); await fp.click("button:has-text('Sign in')"); await fp.wait_for_timeout(600)
+            t = await fp.inner_text("body")
+            ok("security check" in t.lower() and "Try again" in t and await fp.evaluate("S.auth!=='in'") and (await mock(fp, "captcha_peek"))["verified"] == before and await fp.locator("button:has-text('Sign in')").is_enabled(), "If the check cannot run, sign-in explains it calmly, offers Try again and sends nothing")
+            await fc.close()
+            # sign-up, Continue after confirming, and Send the link again
+            await cp.evaluate("A.signOut()"); await cp.wait_for_timeout(900)
+            await cp.evaluate("A.authView('signup')"); await cp.wait_for_timeout(700)
+            await cp.fill("#se", "cap2@example.test"); await cp.fill("#sp1", PW); await cp.fill("#sp2", PW); await cp.check("input[name=agree]")
+            await cp.click("button:has-text('Create account')"); await cp.wait_for_timeout(700)
+            ok("Check your email" in await cp.inner_text("body") and await cp.locator("#cap").count() == 1 and "tap Continue" in await cp.inner_text("body"), "Sign-up passes the check, then the waiting screen says to tap Continue")
+            await mock(cp, "confirm", {"email": "cap2@example.test"})
+            await cp.evaluate("A.continueSignup(false)"); await cp.wait_for_timeout(500)
+            ok(await cp.evaluate("S.auth!=='in'"), "A silent background sign-in is not attempted while the check is on")
+            await cp.evaluate("S.authMsg={t:'x',email:'cap2@example.test',resend:true};render()"); await cp.wait_for_timeout(500)
+            n0 = (await mock(cp, "captcha_peek"))["verified"]; await cp.evaluate("A.resend()"); await cp.wait_for_timeout(500)
+            ok((await mock(cp, "captcha_peek"))["verified"] == n0 + 1 and "sent again" in await cp.inner_text("#toastMsg"), "Send the link again takes its own token")
+            await cp.click("button:has-text('Continue')"); await cp.wait_for_timeout(900)
+            ok(await cp.evaluate("S.auth==='in'"), "Tapping Continue after confirming signs in with a fresh token")
+            # forgot password
+            await cp.evaluate("A.signOut()"); await cp.wait_for_timeout(900)
+            await cp.evaluate("A.authView('forgot')"); await cp.wait_for_timeout(600)
+            n0 = (await mock(cp, "captcha_peek"))["verified"]
+            await cp.fill("#fe", "cap@example.test"); await cp.click("button:has-text('Email me a reset link')"); await cp.wait_for_timeout(700)
+            ok("we sent a link" in await cp.inner_text("body") and (await mock(cp, "captcha_peek"))["verified"] == n0 + 1, "Password reset passes the check")
+            # a request with no token is refused by the server (what Supabase does), and the app words it plainly
+            ok((await mock(cp, "signin", {"email": "cap@example.test", "password": PW}))["error"] == "captcha verification process failed", "The test server refuses a sign-in with no token, as Supabase does")
+            await cc.close(); await mock(pg, "captcha_set", {"on": False})
+            errs2 += errs_c + errs_f
             csp_errs = [e for e in errs + errs2 if "Content Security Policy" in e or "Refused" in e]
             ok(not csp_errs, f"No security-policy violations {csp_errs[:2]}")
             ok(not foreign and not foreign2, f"No requests to other websites {(foreign + foreign2)[:3]}")

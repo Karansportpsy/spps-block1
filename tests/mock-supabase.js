@@ -10,10 +10,10 @@
     const auth={
       onAuthStateChange(cb){subs.push(cb);setTimeout(()=>cb("INITIAL_SESSION",session),0);return {data:{subscription:{unsubscribe(){}}}}},
       async getSession(){return {data:{session}}},
-      async signInWithPassword({email,password}){const r=await call("signin",{email,password});if(r.error)return {error:err(r.error)};session={user:r.user,access_token:"t"};localStorage.setItem(SK,JSON.stringify(session));emit("SIGNED_IN");return {data:{session},error:null}},
-      async signUp({email,password,options}){const r=await call("signup",{email,password,data:options&&options.data});return r.error?{error:err(r.error)}:{data:{},error:null}},
-      async resend(){return {error:null}},
-      async resetPasswordForEmail(){return {error:null}},
+      async signInWithPassword({email,password,options}){const r=await call("signin",{email,password,captchaToken:options&&options.captchaToken});if(r.error)return {error:err(r.error)};session={user:r.user,access_token:"t"};localStorage.setItem(SK,JSON.stringify(session));emit("SIGNED_IN");return {data:{session},error:null}},
+      async signUp({email,password,options}){const r=await call("signup",{email,password,data:options&&options.data,captchaToken:options&&options.captchaToken});return r.error?{error:err(r.error)}:{data:{},error:null}},
+      async resend({options}){const r=await call("resend",{captchaToken:options&&options.captchaToken});return r.error?{error:err(r.error)}:{error:null}},
+      async resetPasswordForEmail(email,o){const r=await call("reset",{email,captchaToken:o&&o.captchaToken});return r.error?{error:err(r.error)}:{error:null}},
       async updateUser({password,data}){const r=await call("setpw",{password,data},uid());if(r.error)return {data:null,error:err(r.error)};session={...session,user:r.user};localStorage.setItem(SK,JSON.stringify(session));emit("USER_UPDATED");return {data:{user:r.user},error:null}},
       async signOut(){session=null;localStorage.removeItem(SK);emit("SIGNED_OUT");return {error:null}}
     };
