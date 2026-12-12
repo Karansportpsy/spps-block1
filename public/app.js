@@ -2,7 +2,7 @@
 /* ================= Storage (same key as v1: existing records load unchanged) ================= */
 const KEY="spps_block1_v1";
 const LOGO="logo.webp";
-const APP_VERSION="1.25.1"; const LEGAL_VERSION="2026-12-11.1";
+const APP_VERSION="1.25.2"; const LEGAL_VERSION="2026-12-11.1";
 const SCHEMA=4;  /* 4 = interventions are tagged on sessions from a list the practitioner keeps (ivs, session.ivIds);  3 = appointments are their own records (a session keeps the agreed next step and links to one);  1 = records before 1.18 (ids and dates only); 2 = created/updated stamps on every record, measure id (mid) on every score */
 /* Interventions: a short starter list of general techniques (fixed ids, so every device starts with the same ones). The practitioner renames, archives, deletes and adds their own. */
 const IV_START=[["iv-breathing","Breathing and relaxation"],["iv-pmr","Progressive muscle relaxation"],["iv-imagery","Imagery and visualisation"],["iv-selftalk","Self-talk"],["iv-goals","Goal setting"],["iv-routine","Pre-performance routine"],["iv-mindful","Mindfulness and attention training"],["iv-arousal","Arousal regulation"],["iv-cbt","Cognitive restructuring"],["iv-exposure","Graded exposure or return to sport"],["iv-refocus","Refocusing cues"],["iv-confidence","Confidence building"],["iv-psychoed","Psychoeducation"],["iv-motiv","Motivational interviewing"],["iv-bio","Biofeedback or HRV"],["iv-coach","Coach or team consultation"]];
@@ -1589,9 +1589,12 @@ const capKey=()=>String((window.SPPS_CONFIG&&SPPS_CONFIG.turnstileSiteKey)||"").
 const capOn=()=>!!capKey();
 const capBox=()=>capOn()?`<div id="cap" class="cap"></div><p class="small cap-note" id="capnote" role="status" hidden></p>`:"";
 function capNote(t){const n=$("capnote");if(!n)return;if(!t){n.hidden=true;n.textContent="";return}n.hidden=false;n.innerHTML=esc(t)+` <a href="#" data-onclick="A.capRetry();return false">Try again</a>`}
+/* Cloudflare's own "onload" hook starts the check. turnstile.ready() is not used: it refuses a script added from code
+   (async), so the check would never start and nothing would say why. If the hook never fires, say so after 12 seconds. */
 function capLoad(){if(window.turnstile&&window.turnstile.render)return Promise.resolve();if(CAP.ready)return CAP.ready;
-  CAP.ready=new Promise((ok,no)=>{const s=document.createElement("script");s.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";s.async=true;
-    s.onload=()=>window.turnstile?window.turnstile.ready(ok):no(new Error("blocked"));s.onerror=()=>{s.remove();no(new Error("blocked"))};document.head.appendChild(s)});
+  CAP.ready=new Promise((ok,no)=>{const t=setTimeout(()=>no(new Error("blocked")),12000);window.spsCapReady=()=>{clearTimeout(t);ok()};
+    const s=document.createElement("script");s.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=spsCapReady";
+    s.onerror=()=>{clearTimeout(t);s.remove();no(new Error("blocked"))};document.head.appendChild(s)});
   CAP.ready.catch(()=>{CAP.ready=null});return CAP.ready}
 function capReset(){if(CAP.id!==null&&window.turnstile)try{window.turnstile.reset(CAP.id)}catch(e){}}
 function capDrop(){if(CAP.id!==null&&window.turnstile)try{window.turnstile.remove(CAP.id)}catch(e){}CAP.id=null;CAP.tok="";CAP.bad=false;CAP.wait.splice(0).forEach(w=>{clearTimeout(w.t);w.no(new Error("nobox"))})}

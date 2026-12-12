@@ -10,12 +10,12 @@ refreshing a session does not need it.
    Save, then copy the **Site key** (public) and the **Secret key** (private; never put it in the repo or in chat).
 2. **App**: put the Site key in `public/config.js` as `turnstileSiteKey`, merge, and wait for the Cloudflare deploy.
    Until the next step, the check runs but nothing enforces it, so nobody is affected.
-3. **Supabase** (project spps-block1): Authentication, Settings, Bot and Abuse Protection, turn on **Enable CAPTCHA
+3. **Supabase** (project spps-block1): Authentication, Attack Protection, turn on **Enable CAPTCHA
    protection**, choose **Turnstile**, paste the Secret key, save.
 4. Test: open the app in a private tab, sign in, then try Create account and Forgot password.
 
 ## Switching it off (if sign-in ever fails for everyone)
-Supabase, Authentication, Settings, Bot and Abuse Protection, turn **Enable CAPTCHA protection** off. Sign-in works again
+Supabase, Authentication, Attack Protection, turn **Enable CAPTCHA protection** off. Sign-in works again
 at once; the app then ignores the token. Nothing needs redeploying.
 
 ## What people may notice
